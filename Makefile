@@ -4,7 +4,7 @@ GO_FILES := cmd internal web/embed.go
 # 面板要求的 sing-box 核心：官方发行版没有编译 V2Ray API（with_v2ray_api），而按用户统计流量只能靠它，
 # 所以要自己编译。其余 tag 是七种入站的需要：QUIC（Hysteria2、TUIC、Naive）、uTLS（Reality）；
 # WireGuard 出站（Warp，5.4）要 with_wireguard，它的用户态网络栈要 with_gvisor。
-SING_BOX_VERSION ?= 1.14.4
+SING_BOX_VERSION ?= 1.14.7
 SING_BOX_TAGS := with_v2ray_api,with_quic,with_utls,with_clash_api,with_gvisor,with_wireguard
 CORE_BIN := .tools/sing-box/sing-box
 

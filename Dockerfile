@@ -5,7 +5,7 @@
 # 多架构构建时不用 QEMU 模拟 Go 编译，只有最终阶段的 apk 在模拟下跑。
 
 # 与 Makefile 的 SING_BOX_VERSION / SING_BOX_TAGS 保持一致（`make docker` 会把它们作为参数传进来）。
-ARG SING_BOX_VERSION=1.14.4
+ARG SING_BOX_VERSION=1.14.7
 ARG SING_BOX_TAGS=with_v2ray_api,with_quic,with_utls,with_clash_api,with_gvisor,with_wireguard
 
 FROM --platform=$BUILDPLATFORM node:22-alpine AS web
