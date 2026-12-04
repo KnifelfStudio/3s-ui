@@ -57,7 +57,7 @@ export default {
     general: 'General',
     security: 'Security & account',
     notify: 'Notifications',
-    template: 'Core template',
+    template: 'Subscription template',
     about: 'About',
     logout: 'Log out',
     search: 'Search',

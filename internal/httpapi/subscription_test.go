@@ -27,6 +27,11 @@ type fakeSubscriptions struct {
 	custom    string
 }
 
+func (f *fakeSubscriptions) Template(context.Context, string) (string, error) { return "", nil }
+func (f *fakeSubscriptions) SetTemplate(_ context.Context, _, text string) (string, error) {
+	return text, nil
+}
+
 func (f *fakeSubscriptions) CustomRules(context.Context) (string, error) { return f.custom, nil }
 func (f *fakeSubscriptions) SetCustomRules(_ context.Context, text string) (string, error) {
 	f.custom = text

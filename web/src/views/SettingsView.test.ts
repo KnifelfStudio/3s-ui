@@ -22,8 +22,7 @@ const stub = vi.hoisted(() => async (name: string) => {
   }
 })
 vi.mock('../components/GeneralPanel.vue', () => stub('general'))
-vi.mock('../components/CoreTemplateCard.vue', () => stub('template'))
-vi.mock('../components/CustomRulesCard.vue', () => stub('customRules'))
+vi.mock('../components/SubscriptionCustomPanel.vue', () => stub('template'))
 vi.mock('../components/AccountCard.vue', () => stub('account'))
 vi.mock('../components/TwoFactorCard.vue', () => stub('twoFactor'))
 vi.mock('../components/ApiTokensCard.vue', () => stub('tokens'))
@@ -97,8 +96,8 @@ describe('SettingsView tabs', () => {
     expect(mounts.count).toEqual({ general: 1 })
 
     await openTab(el, t('nav.template'))
-    expect(cards(el).sort()).toEqual(['customRules', 'general', 'template'])
-    expect(mounts.count).toEqual({ customRules: 1, general: 1, template: 1 })
+    expect(cards(el).sort()).toEqual(['general', 'template'])
+    expect(mounts.count).toEqual({ general: 1, template: 1 })
   })
 
   it('keeps a visited tab mounted but hidden, so unsaved edits survive a round trip', async () => {

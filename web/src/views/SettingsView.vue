@@ -4,11 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import AccountCard from '../components/AccountCard.vue'
 import ApiTokensCard from '../components/ApiTokensCard.vue'
-import CoreTemplateCard from '../components/CoreTemplateCard.vue'
-import CustomRulesCard from '../components/CustomRulesCard.vue'
 import GeneralPanel from '../components/GeneralPanel.vue'
 import NotifyCard from '../components/NotifyCard.vue'
 import PageHeader from '../components/PageHeader.vue'
+import SubscriptionCustomPanel from '../components/SubscriptionCustomPanel.vue'
 import TgBotCard from '../components/TgBotCard.vue'
 import TurnstileCard from '../components/TurnstileCard.vue'
 import TwoFactorCard from '../components/TwoFactorCard.vue'
@@ -83,10 +82,7 @@ const tgbotCard = ref<InstanceType<typeof TgBotCard> | null>(null)
       </TabsContent>
 
       <TabsContent value="template" force-mount :class="PANE">
-        <div v-if="visited.has('template')" class="flex flex-col gap-4">
-          <CustomRulesCard />
-          <CoreTemplateCard />
-        </div>
+        <SubscriptionCustomPanel v-if="visited.has('template')" />
       </TabsContent>
     </Tabs>
   </div>

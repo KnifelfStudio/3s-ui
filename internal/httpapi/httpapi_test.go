@@ -50,7 +50,6 @@ type harness struct {
 	certs *fakeCertBackend
 	bak   *fakeBackup
 	logs  *fakeLogs
-	ctpl  *fakeCoreTemplate
 	db    *store.DB // 证书服务用的真实数据库：测试直接往里放引用证书的入站
 	// httpsAddr 是面板 HTTPS 的监听地址：真实的 panelhttps.Service，用与 HTTP 同一个 handler（h）。不管设置里是哪个端口都监听在这里。
 	httpsAddr string
@@ -148,7 +147,6 @@ func newHarness(t *testing.T) *harness {
 	}
 	fbak := &fakeBackup{}
 	flogs := newFakeLogs()
-	fctpl := &fakeCoreTemplate{}
 	// 真实的定时备份（真实数据库与注册表里的目标），只是不启动 Run：规则在 backup 包里测，这里看路由、权限与不回显。
 	bakSvc, err := backup.NewService(backup.Config{DataDir: t.TempDir(), DB: db, Log: log,
 		Prepare: func(context.Context, string, string, string) (backup.DBInfo, error) { return backup.DBInfo{}, nil }})
@@ -266,7 +264,6 @@ func newHarness(t *testing.T) *harness {
 		Notify:         notifySvc,
 		TgBot:          tgbotSvc,
 		Logs:           flogs,
-		CoreTemplate:   fctpl,
 		PanelUpdate:    fpupd,
 		Turnstile:      turnSvc,
 		Log:            log,
@@ -277,7 +274,7 @@ func newHarness(t *testing.T) *harness {
 	if err := panelHTTPS.Start(ctx, h); err != nil {
 		t.Fatal(err)
 	}
-	return &harness{h: h, creds: *creds, clock: clock, core: fc, vers: fv, ins: fi, users: fu, traf: ft, conns: fconns, hlth: fhealth, share: fs, subs: fsub, sys: fsys, certs: fcert, bak: fbak, logs: flogs, ctpl: fctpl, db: db, httpsAddr: httpsAddr, restarts: &restarts, binaryChecks: &checks, telegram: tg, outApplyErr: outApplyErr, warp: fwarp, pupd: fpupd, turnMissing: turnMissing, routes: srv.routes}
+	return &harness{h: h, creds: *creds, clock: clock, core: fc, vers: fv, ins: fi, users: fu, traf: ft, conns: fconns, hlth: fhealth, share: fs, subs: fsub, sys: fsys, certs: fcert, bak: fbak, logs: flogs, db: db, httpsAddr: httpsAddr, restarts: &restarts, binaryChecks: &checks, telegram: tg, outApplyErr: outApplyErr, warp: fwarp, pupd: fpupd, turnMissing: turnMissing, routes: srv.routes}
 }
 
 type reqOpt func(*http.Request)
@@ -726,7 +723,6 @@ func TestNewValidatesConfig(t *testing.T) {
 		Notify:         &notify.Service{},
 		TgBot:          &tgbot.Service{},
 		Logs:           newFakeLogs(),
-		CoreTemplate:   &fakeCoreTemplate{},
 		PanelUpdate:    &fakePanelUpdate{},
 		Turnstile:      &turnstile.Service{},
 		Log:            slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -764,7 +760,6 @@ func TestNewValidatesConfig(t *testing.T) {
 		{"missing notify", func(c *Config) { c.Notify = nil }},
 		{"missing tgbot", func(c *Config) { c.TgBot = nil }},
 		{"missing logs", func(c *Config) { c.Logs = nil }},
-		{"missing core template", func(c *Config) { c.CoreTemplate = nil }},
 		{"missing panel update", func(c *Config) { c.PanelUpdate = nil }},
 		{"missing turnstile", func(c *Config) { c.Turnstile = nil }},
 	}

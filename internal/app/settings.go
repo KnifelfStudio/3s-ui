@@ -71,19 +71,16 @@ func (s subscriptionStore) Period(ctx context.Context, userID int64) (user.Perio
 	return periods[userID], err
 }
 
-// settingCustomRules 是 settings 里订阅自定义规则的键（Clash 语法的文本，见 rules.ParseCustom），缺失表示没有。
-const settingCustomRules = "subscription.custom_rules"
-
-func (s subscriptionStore) CustomRules(ctx context.Context) (string, error) {
-	v, err := store.NewSettings(s.db).Get(ctx, settingCustomRules)
+func (s subscriptionStore) Text(ctx context.Context, key string) (string, error) {
+	v, err := store.NewSettings(s.db).Get(ctx, key)
 	if errors.Is(err, store.ErrNotFound) {
 		return "", nil
 	}
 	return v, err
 }
 
-func (s subscriptionStore) SetCustomRules(ctx context.Context, text string) error {
-	return store.NewSettings(s.db).Set(ctx, settingCustomRules, text)
+func (s subscriptionStore) SetText(ctx context.Context, key, text string) error {
+	return store.NewSettings(s.db).Set(ctx, key, text)
 }
 
 func newSubscriptionService(db *store.DB, settings subscription.Settings, ruleSets subscription.RuleSets, log *slog.Logger) (*subscription.Service, error) {

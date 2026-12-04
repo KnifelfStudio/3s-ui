@@ -141,28 +141,11 @@ func (b Builder) Build(ctx context.Context, q store.Querier, f Features) ([]byte
 	if err != nil {
 		return nil, fmt.Errorf("marshal sing-box config: %w", err)
 	}
-	out = append(out, '\n')
-	// 基础模板是最底下一层：面板生成的内容盖在它上面（见 mergeTemplate）。没有模板时不碰 out。
-	tmpl, err := BaseTemplate(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	if tmpl == "" {
-		return out, nil
-	}
-	// 库里的模板坏了（保存时校验过，只可能是手工改库）就让构建失败而不是悄悄忽略：模板是用户特意写的内容。
-	merged, err := mergeTemplate(tmpl, out)
-	if err != nil {
-		return nil, fmt.Errorf("base template: %w", err)
-	}
-	return merged, nil
+	return append(out, '\n'), nil
 }
 
 // SettingLogLevel 是 settings 里 sing-box 日志级别的键（日志页设置）；缺失时是 info。
 const SettingLogLevel = "core.log_level"
-
-// SettingBaseTemplate 是 settings 里基础模板的键（设置页的「核心模板」）：一段 JSON 对象文本，缺失或空表示没有模板。
-const SettingBaseTemplate = "core.base_template"
 
 // LogLevels 是核心可用的日志级别。不提供 warn 及以上：Supervisor 靠 info 级的 "sing-box started" 判断启动成功
 // （见 readyMarker），级别更高这行就没了，每次启动都会被当成失败；想少看日志应在日志页按级别过滤显示。

@@ -186,6 +186,8 @@ func (s *server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeErrorBody(w, http.StatusNotFound, "inbound_not_found", "no such inbound")
 	case errors.Is(err, route.ErrNotFound):
 		writeErrorBody(w, http.StatusNotFound, "outbound_not_found", "no such outbound")
+	case errors.Is(err, subscription.ErrNoTemplate):
+		writeErrorBody(w, http.StatusNotFound, "not_found", "this subscription format has no template")
 	case errors.Is(err, route.ErrRuleNotFound):
 		writeErrorBody(w, http.StatusNotFound, "route_rule_not_found", "no such route rule")
 	case errors.Is(err, route.ErrDNSServerNotFound):

@@ -70,8 +70,6 @@ type Config struct {
 	TgBot TgBotService
 	// Logs 是日志页：sing-box 与面板的日志缓冲区（一次性读取与 SSE），以及两个日志级别。
 	Logs LogService
-	// CoreTemplate 是设置里的「核心模板」：用户写的一段 JSON，作为 sing-box 配置的最底层（面板生成的内容盖在它上面）。
-	CoreTemplate CoreTemplateService
 	// PanelUpdate 是面板自己的版本检查与自更新（6.5）。
 	PanelUpdate PanelUpdateService
 	// Turnstile 是登录页的 Cloudflare 人机验证：设置与登录时的校验。
@@ -118,8 +116,8 @@ func build(cfg Config) (*server, http.Handler, error) {
 		return nil, nil, fmt.Errorf("panel path %q is invalid: want 1-64 characters of [A-Za-z0-9_-], not \"sub\"", cfg.PanelPath)
 	}
 	if cfg.Auth == nil || cfg.Core == nil || cfg.CoreVersions == nil || cfg.Inbounds == nil || cfg.Outbounds == nil || cfg.RouteRules == nil || cfg.DNS == nil || cfg.Users == nil || cfg.Traffic == nil || cfg.Connections == nil || cfg.Health == nil || cfg.Settings == nil ||
-		cfg.Share == nil || cfg.Subscriptions == nil || cfg.Certs == nil || cfg.System == nil || cfg.PanelHTTPS == nil || cfg.Restart == nil || cfg.Backup == nil || cfg.BackupSchedule == nil || cfg.Notify == nil || cfg.TgBot == nil || cfg.Logs == nil || cfg.CoreTemplate == nil || cfg.PanelUpdate == nil || cfg.Turnstile == nil || cfg.Static == nil || cfg.Log == nil {
-		return nil, nil, errors.New("httpapi: Static, Auth, Core, CoreVersions, Inbounds, Outbounds, RouteRules, DNS, Users, Traffic, Connections, Health, Settings, Share, Subscriptions, Certs, System, PanelHTTPS, Restart, Backup, BackupSchedule, Notify, TgBot, Logs, CoreTemplate, PanelUpdate, Turnstile and Log are required")
+		cfg.Share == nil || cfg.Subscriptions == nil || cfg.Certs == nil || cfg.System == nil || cfg.PanelHTTPS == nil || cfg.Restart == nil || cfg.Backup == nil || cfg.BackupSchedule == nil || cfg.Notify == nil || cfg.TgBot == nil || cfg.Logs == nil || cfg.PanelUpdate == nil || cfg.Turnstile == nil || cfg.Static == nil || cfg.Log == nil {
+		return nil, nil, errors.New("httpapi: Static, Auth, Core, CoreVersions, Inbounds, Outbounds, RouteRules, DNS, Users, Traffic, Connections, Health, Settings, Share, Subscriptions, Certs, System, PanelHTTPS, Restart, Backup, BackupSchedule, Notify, TgBot, Logs, PanelUpdate, Turnstile and Log are required")
 	}
 	s := &server{cfg: cfg, base: "/" + cfg.PanelPath + "/", humanLimit: newHumanLimiter()}
 
@@ -264,6 +262,8 @@ func (s *server) panel() http.Handler {
 	api.Handle("POST /api/v1/users/{id}/subscription/reset", s.requireSession(s.handleResetSubscription))
 	api.Handle("GET /api/v1/subscription/custom-rules", s.requireAuth(s.handleGetCustomRules))
 	api.Handle("PUT /api/v1/subscription/custom-rules", s.requireSession(s.handleUpdateCustomRules))
+	api.Handle("GET /api/v1/subscription/templates/{format}", s.requireAuth(s.handleGetSubscriptionTemplate))
+	api.Handle("PUT /api/v1/subscription/templates/{format}", s.requireSession(s.handleUpdateSubscriptionTemplate))
 	// 设置与分享链接：只认登录会话。分享链接里是用户的凭据（见 handleShareLinks）。
 	api.Handle("GET /api/v1/settings", s.requireSession(s.handleGetSettings))
 	api.Handle("PUT /api/v1/settings", s.requireSession(s.handleUpdateSettings))
@@ -316,8 +316,6 @@ func (s *server) panel() http.Handler {
 	api.Handle("PUT /api/v1/logs/settings", s.requireSession(s.handleUpdateLogSettings))
 	// 核心模板：只认登录会话（读取也是）。保存会重启核心、断开所有连接，模板还能让核心做它支持的事（日志写到哪个文件、
 	// 缓存文件放哪里……），模板里也可能有密钥；与改核心路径、日志级别同理，没有让脚本调它的理由。
-	api.Handle("GET /api/v1/core/template", s.requireSession(s.handleGetCoreTemplate))
-	api.Handle("PUT /api/v1/core/template", s.requireSession(s.handleUpdateCoreTemplate))
 	api.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, &httpError{http.StatusNotFound, "not_found", "no such API endpoint"})
 	})

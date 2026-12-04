@@ -20,6 +20,10 @@ type SubscriptionService interface {
 	CustomRules(ctx context.Context) (string, error)
 	// SetCustomRules 保存自定义规则并返回保存后的文本；不合法返回 *subscription.InputError。
 	SetCustomRules(ctx context.Context, text string) (string, error)
+	// Template 与 SetTemplate 读写某种格式（sing-box、clash）的模板；没有模板的格式返回 subscription.ErrNoTemplate，
+	// 形状不对返回 *subscription.InputError。
+	Template(ctx context.Context, format string) (string, error)
+	SetTemplate(ctx context.Context, format, text string) (string, error)
 }
 
 // subscriptionPath 是订阅端点的位置：/sub/<令牌>，在面板路径之外（理由见 New）。路由与订阅地址都从它来。
@@ -139,4 +143,33 @@ func (s *server) handleUpdateCustomRules(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	writeJSON(w, http.StatusOK, customRulesBody{Rules: text})
+}
+
+// templateBody 是订阅模板：sing-box 是 JSON、Clash 是 YAML 的文本，空串表示没有模板。
+type templateBody struct {
+	Template string `json:"template"`
+}
+
+func (s *server) handleGetSubscriptionTemplate(w http.ResponseWriter, r *http.Request, _ auth.Principal) {
+	text, err := s.cfg.Subscriptions.Template(r.Context(), r.PathValue("format"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, templateBody{Template: text})
+}
+
+// handleUpdateSubscriptionTemplate 整体替换一种格式的模板；只影响之后拉取的订阅，不重启核心。
+func (s *server) handleUpdateSubscriptionTemplate(w http.ResponseWriter, r *http.Request, _ auth.Principal) {
+	var req templateBody
+	if err := decodeJSON(w, r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	text, err := s.cfg.Subscriptions.SetTemplate(r.Context(), r.PathValue("format"), req.Template)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, templateBody{Template: text})
 }

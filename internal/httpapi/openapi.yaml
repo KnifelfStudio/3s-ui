@@ -510,54 +510,6 @@ paths:
         '422': { $ref: '#/components/responses/ConfigRejected' }
         '500': { $ref: '#/components/responses/StartFailed' }
 
-  /api/v1/core/template:
-    get:
-      operationId: getCoreTemplate
-      tags: [核心]
-      summary: 核心基础模板
-      description: |
-        设置里的「核心模板」：一段 JSON 对象文本，没有模板时是空串。sing-box 配置里面板没有页面的通用项（`ntp`、`certificate`、`log.output`、
-        `experimental.cache_file` 之类）写在这里，面板生成的配置盖在它上面。只认登录会话（模板里可能有密钥）。
-      security:
-        - sessionCookie: []
-      x-session-only: true
-      responses:
-        '200':
-          description: 当前模板
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/CoreTemplate' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/SessionRequired' }
-    put:
-      operationId: updateCoreTemplate
-      tags: [核心]
-      summary: 修改核心基础模板
-      description: |
-        整体替换模板。**内容变了会在同一个事务里落库并重启核心**（断开所有连接，`sing-box check` 不过或核心起不来就整个回滚，模板不变），
-        没变不碰核心。合并规则：两边都是对象就按键递归合并，其余情况（数组、标量、类型对不上）以面板生成的值为准，面板没写的键保留模板的值；
-        空串、只有空白与 `{}` 都等于没有模板，此时生成的配置与没有这个功能时逐字节相同。
-        模板必须是 JSON 对象、不超过 32 KiB（按字节），顶层不得有 `inbounds`、`outbounds`、`endpoints`（由入站、出站页面生成）；返回的是去掉首尾空白后保存的文本。
-      security:
-        - sessionCookie: []
-      x-session-only: true
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/CoreTemplate' }
-      responses:
-        '200':
-          description: 保存后的模板
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/CoreTemplate' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/SessionRequired' }
-        '422': { $ref: '#/components/responses/ConfigRejected' }
-        '500': { $ref: '#/components/responses/StartFailed' }
-
   /api/v1/core/versions:
     get:
       operationId: listCoreVersions
@@ -1081,6 +1033,52 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/subscription/templates/{format}:
+    parameters:
+      - name: format
+        in: path
+        required: true
+        schema: { type: string, enum: [sing-box, clash] }
+        description: 订阅格式；v2ray 订阅只有节点链接，没有模板（404）
+    get:
+      operationId: getSubscriptionTemplate
+      tags: [订阅]
+      summary: 订阅模板
+      description: sing-box 是 JSON、Clash 是 YAML 的对象文本，空串表示没有模板。
+      responses:
+        '200':
+          description: 模板
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubscriptionTemplate' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: updateSubscriptionTemplate
+      tags: [订阅]
+      summary: 修改订阅模板
+      description: >-
+        只认登录会话。整体替换，只影响之后拉取的订阅，不重启核心。渲染时与面板生成的配置合并：对象按键递归合并，
+        列表接起来（模板的在前），其余以模板为准。只在用户有节点时合并。不是对象或超过 32 KiB 时 400。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubscriptionTemplate' }
+      responses:
+        '200':
+          description: 保存后的模板（去掉首尾空白）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubscriptionTemplate' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /api/v1/users/{id}/connections:
     delete:
@@ -3714,6 +3712,11 @@ components:
       required: [rules]
       properties:
         rules: { type: string, description: 'Clash 语法的规则文本，一行一条；空串表示没有' }
+    SubscriptionTemplate:
+      type: object
+      required: [template]
+      properties:
+        template: { type: string, description: 'sing-box 是 JSON、Clash 是 YAML 的对象文本；空串表示没有模板' }
     RuleCondition:
       type: object
       required: [id, label, kind, group, advanced]
@@ -4049,12 +4052,6 @@ components:
         time: { type: string, format: date-time }
         level: { type: string, enum: [trace, debug, info, warn, error] }
         text: { type: string, description: '一行日志（ANSI 转义与控制字符已去掉）' }
-    CoreTemplate:
-      type: object
-      required: [template]
-      properties:
-        template: { type: string, description: 'JSON 对象文本；空串表示没有模板' }
-
     LogSettings:
       type: object
       required: [panel_level, core_level, panel_levels, core_levels]

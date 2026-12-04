@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -28,9 +29,16 @@ type Store interface {
 	Bindings(ctx context.Context) ([]user.Binding, error)          // 含停用与被暂停用户的，按入站 id 排序
 	Period(ctx context.Context, userID int64) (user.Period, error) // 当前周期累计；没有记录时是零值
 	SetSubToken(ctx context.Context, userID int64, token string) error
-	CustomRules(ctx context.Context) (string, error) // 自定义规则的文本，没设置过是空串
-	SetCustomRules(ctx context.Context, text string) error
+	// Text 与 SetText 读写管理员写的一段文本设置（自定义规则、各格式的模板），键见 settingCustomRules 与 templateKey；没设置过是空串。
+	Text(ctx context.Context, key string) (string, error)
+	SetText(ctx context.Context, key, text string) error
 }
+
+// settingCustomRules 是自定义规则（Clash 语法，见 rules.ParseCustom）的设置键。
+const settingCustomRules = "subscription.custom_rules"
+
+// templateKey 是格式 f 的模板的设置键。
+func templateKey(f format) string { return "subscription.template." + string(f) }
 
 // Settings 是订阅用到的两项设置，由 settings.Service 实现。
 type Settings interface {
@@ -173,6 +181,16 @@ func (s *Service) Render(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	// 模板只在有节点时合并：没有节点的订阅拒绝一切，模板里的出站与规则不该让它悄悄放行。
+	if len(nodes) > 0 && slices.Contains(templateFormats, f) {
+		tmpl, err := s.cfg.Store.Text(ctx, templateKey(f))
+		if err != nil {
+			return Result{}, err
+		}
+		if body, err = applyTemplate(f, tmpl, body); err != nil {
+			return Result{}, err
+		}
+	}
 	return Result{ContentType: r.ContentType(), Body: body, Headers: responseHeaders(u, period, s.cfg.Now(), s.cfg.Loc)}, nil
 }
 
@@ -300,7 +318,7 @@ func (s *Service) Reset(ctx context.Context, userID int64) error {
 
 // CustomRules 返回已保存的自定义规则文本（Clash 语法，见 rules.ParseCustom）；没有时是空串。
 func (s *Service) CustomRules(ctx context.Context) (string, error) {
-	return s.cfg.Store.CustomRules(ctx)
+	return s.cfg.Store.Text(ctx, settingCustomRules)
 }
 
 // SetCustomRules 整体替换自定义规则并返回保存后的文本（去掉首尾空白）。只影响之后拉取的订阅，不碰核心。
@@ -310,7 +328,7 @@ func (s *Service) SetCustomRules(ctx context.Context, text string) (string, erro
 	if _, err := rules.ParseCustom(text); err != nil {
 		return "", &InputError{Msg: err.Error()}
 	}
-	if err := s.cfg.Store.SetCustomRules(ctx, text); err != nil {
+	if err := s.cfg.Store.SetText(ctx, settingCustomRules, text); err != nil {
 		return "", err
 	}
 	return text, nil
@@ -318,9 +336,46 @@ func (s *Service) SetCustomRules(ctx context.Context, text string) (string, erro
 
 // customRules 读出并解析自定义规则（保存时校验过；库里的坏了只可能是手工改库，让订阅失败而不是悄悄丢掉规则）。
 func (s *Service) customRules(ctx context.Context) ([]rules.Entry, error) {
-	text, err := s.cfg.Store.CustomRules(ctx)
+	text, err := s.cfg.Store.Text(ctx, settingCustomRules)
 	if err != nil {
 		return nil, err
 	}
 	return rules.ParseCustom(text)
+}
+
+// ErrNoTemplate 表示这种格式没有模板（v2ray，或认不出的格式名）。
+var ErrNoTemplate = errors.New("this subscription format has no template")
+
+// templateFormat 把格式名（sing-box、clash）换成有模板的格式。
+func templateFormat(name string) (format, error) {
+	if f := format(name); slices.Contains(templateFormats, f) {
+		return f, nil
+	}
+	return "", ErrNoTemplate
+}
+
+// Template 返回格式 name 的模板（sing-box 是 JSON、Clash 是 YAML 的文本）；没有时是空串。
+func (s *Service) Template(ctx context.Context, name string) (string, error) {
+	f, err := templateFormat(name)
+	if err != nil {
+		return "", err
+	}
+	return s.cfg.Store.Text(ctx, templateKey(f))
+}
+
+// SetTemplate 整体替换格式 name 的模板并返回保存后的文本（去掉首尾空白）。只影响之后拉取的订阅，不碰核心。
+// 形状不对（不是对象、太大）返回 *InputError。
+func (s *Service) SetTemplate(ctx context.Context, name, text string) (string, error) {
+	f, err := templateFormat(name)
+	if err != nil {
+		return "", err
+	}
+	text = strings.TrimSpace(text)
+	if err := checkTemplate(f, text); err != nil {
+		return "", err
+	}
+	if err := s.cfg.Store.SetText(ctx, templateKey(f), text); err != nil {
+		return "", err
+	}
+	return text, nil
 }

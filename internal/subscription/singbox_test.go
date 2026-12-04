@@ -378,6 +378,22 @@ func TestSingBoxPassesRealSingBoxCheck(t *testing.T) {
 			t.Errorf("%s: sing-box check: %v\n%s", name, err, out)
 		}
 	}
+	// 模板合并后的配置（加一个入站、一个 DNS 服务器、改日志级别）同样要被接受。
+	body, err := singBox{}.Render(withTable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	merged, err := applyTemplate(formatSingBox, `{"log":{"level":"warn"},"inbounds":[{"type":"mixed","tag":"mixed-in","listen":"127.0.0.1","listen_port":2080}],"dns":{"servers":[{"type":"udp","tag":"cf","server":"1.1.1.1"}]}}`, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "merged.json")
+	if err := os.WriteFile(path, merged, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(bin, "check", "-c", path, "--disable-color").CombinedOutput(); err != nil || len(out) != 0 {
+		t.Errorf("merged with a template: sing-box check: %v\n%s", err, out)
+	}
 }
 
 // tunedCert 在 testCert 上叠加 SNI、ALPN 这类调节项（不改共用的 testCert）。

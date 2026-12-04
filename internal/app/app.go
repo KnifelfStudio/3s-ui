@@ -241,7 +241,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 		Static: web.FS(), PanelPath: panelPath, Auth: authSvc, Core: coreMgr, CoreVersions: coreVersions, Inbounds: inboundSvc, Outbounds: outboundSvc, RouteRules: routeRuleSvc, DNS: dnsSvc, Users: userSvc,
 		Traffic: trafficSvc, Connections: conns.NewService(core.NewConnSource(coreMgr, connUsers)), Health: healthSvc, Settings: settingsSvc, Share: shareSvc, Subscriptions: subSvc, Certs: certSvc, System: sampler,
 		PanelHTTPS: panelHTTPS, HTTPPort: panelPort, Restart: restart, Backup: backupSvc, BackupSchedule: scheduler, Notify: notifier, TgBot: bot, PanelUpdate: panelUpdate, Turnstile: turnstileSvc,
-		Logs: newLogService(db, coreMgr, level, panelLogs, coreLogs), CoreTemplate: newTemplateService(db, coreMgr), Log: log,
+		Logs: newLogService(db, coreMgr, level, panelLogs, coreLogs), Log: log,
 	})
 	if err != nil {
 		return fmt.Errorf("build http handler: %w", err)
