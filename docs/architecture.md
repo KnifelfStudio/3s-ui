@@ -8,7 +8,7 @@
   internal/
     app/                   依赖组装与启动/关闭（唯一知道所有模块的地方）
     config/                面板自身配置（监听地址、数据目录、面板路径）
-    store/                 SQLite 访问与建表（schema.sql），每个模块一个 repository 文件
+    store/                 SQLite 访问、建表（schema.sql）与按库版本升级（upgrade/N.sql），每个模块一个 repository 文件
     auth/                  登录、会话、2FA、限速、API Token
     turnstile/             登录页的 Cloudflare Turnstile 人机验证：站点密钥与秘密密钥（只写不读，经 secret.Box 加密）、向 Cloudflare 校验令牌
     core/                  sing-box 进程管理、配置生成、校验、应用与回滚
@@ -46,6 +46,8 @@
 - 全局可变状态一律不用，`context.Context` 贯穿调用链。
 
 ## 数据模型（概要，具体字段见 `internal/store/schema.sql`）
+
+库版本记在 SQLite 文件头的 `user_version` 里（代码要求的版本是 1 加 `store/upgrade/` 里的脚本数）。`DB.Init` 在启动时：空库按 `schema.sql` 建表；版本低的在一个事务里依次执行缺的 `upgrade/N.sql`，失败整体回滚；版本比代码高（面板被换回了旧版本）就拒绝启动，以免写坏库。导入备份时 `store.OpenRestore` 对暂存的那份库做同样的事，出自更新面板的备份报 `backup_too_new`。面板自更新失败回滚时连库一起换回更新前的快照，所以旧版本不会遇到被新版本升过的库。
 
 | 表 | 用途 |
 |---|---|

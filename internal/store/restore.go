@@ -21,9 +21,9 @@ func (db *DB) Snapshot(ctx context.Context, path string) error {
 	return nil
 }
 
-// OpenRestore 打开待恢复的数据库 path（导入时暂存的那一份），确认它是这个版本的面板能用的库：SQLite 文件完好、
-// 带面板自己的表。不建表：建表在换上它之后的那次启动里照常执行。
-// 不能用时返回 *backup.InvalidError。
+// OpenRestore 打开待恢复的数据库 path（导入时暂存的那一份），确认它是面板的库（SQLite 文件完好、带面板自己的表），
+// 并把它升到当前库版本：之后的 PrepareRestore 与读设置都只需认识当前的结构。改的是暂存的那一份，不影响正在用的库。
+// 不能用时返回 *backup.InvalidError，库出自更新的面板时返回包着 backup.ErrTooNew 的错误。
 func OpenRestore(ctx context.Context, path string) (*DB, error) {
 	db, err := Open(ctx, path)
 	if err != nil {
@@ -33,6 +33,13 @@ func OpenRestore(ctx context.Context, path string) (*DB, error) {
 	if err := db.checkRestore(ctx); err != nil {
 		_ = db.Close()
 		return nil, err
+	}
+	if err := db.Init(ctx); err != nil {
+		_ = db.Close()
+		if errors.Is(err, errSchemaTooNew) {
+			return nil, fmt.Errorf("%w: %w", backup.ErrTooNew, err)
+		}
+		return nil, fmt.Errorf("upgrade restored database: %w", err)
 	}
 	return db, nil
 }

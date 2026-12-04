@@ -511,7 +511,7 @@ func newAuthService(db *store.DB, log *slog.Logger) *auth.Service {
 	return auth.NewService(store.NewAdmins(db), store.NewSessions(db), store.NewTokens(db), store.NewAuthTx(db), auth.NewLimiter(auth.LimiterConfig{}), log, nil)
 }
 
-// openStore 创建数据目录、打开数据库并建表。
+// openStore 创建数据目录、打开数据库，建表或把老库升到当前版本（store.DB.Init）。
 func openStore(ctx context.Context, cfg config.Config, _ *slog.Logger) (*store.DB, error) {
 	// 数据目录里有数据库、证书私钥和备份，只允许运行面板的用户访问。
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
@@ -523,7 +523,7 @@ func openStore(ctx context.Context, cfg config.Config, _ *slog.Logger) (*store.D
 	}
 	if err := db.Init(ctx); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("create database schema: %w", err)
+		return nil, fmt.Errorf("init database: %w", err)
 	}
 	return db, nil
 }

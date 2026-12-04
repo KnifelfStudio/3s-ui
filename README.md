@@ -97,7 +97,7 @@ docker compose pull && docker compose up -d  # 用发布的镜像
 git pull && make docker && docker compose up -d  # 自己构建的 3s-ui:local
 ```
 
-数据卷保留；数据库表在启动时自动建好。有新版本时面板顶部会提示，「总览」操作栏的「面板更新」里能看到详情；Docker 下面板不自己换二进制（镜像就是版本）。
+数据卷保留；数据库在启动时自动建好，老版本的库会自动升级（升级前建议先备份）。有新版本时面板顶部会提示，「总览」操作栏的「面板更新」里能看到详情；Docker 下面板不自己换二进制（镜像就是版本）。
 
 ## 不用 Docker：脚本 + systemd
 

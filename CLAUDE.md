@@ -63,7 +63,7 @@ sing-box 服务端管理面板，从零构建。单用户（单管理员），�
 
 ## 数据库
 
-表结构只在 `internal/store/schema.sql`，它就是初始库结构，`DB.Init` 每次启动都执行它（`CREATE ... IF NOT EXISTS`，幂等）。不做数据库升级与迁移，代码里不写 `ALTER TABLE`、版本号或兼容旧库/旧备份的分支。
+`internal/store/schema.sql` 是最新的完整表结构，只用来建新库。库版本存在 SQLite 的 `PRAGMA user_version` 里：启动时 `DB.Init` 发现库版本低于代码要求，就在一个事务里依次执行 `internal/store/upgrade/N.sql`（把版本 N-1 升到 N），库比代码新则拒绝启动。改表结构必须同时改 `schema.sql` 并加一份升级脚本（规则见 `upgrade/README.md`，`TestUpgradeMatchesSchema` 盯着两边一致）。升级只写在脚本里，Go 代码里不写 `ALTER TABLE` 或兼容旧库/旧备份的分支；导入的旧备份同样经这些脚本升级。
 
 ## 必守规则
 

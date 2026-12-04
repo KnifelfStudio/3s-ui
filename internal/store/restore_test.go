@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -48,6 +49,13 @@ func TestOpenRestoreRejects(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, isInvalid},
+		{"made by a newer panel", func(t *testing.T, path string) {
+			db := migratedDB(t, path)
+			defer db.Close()
+			if _, err := db.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion+1)); err != nil {
+				t.Fatal(err)
+			}
+		}, func(err error) bool { return errors.Is(err, backup.ErrTooNew) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
