@@ -208,6 +208,23 @@ func replacePaths(v any, dir string) any {
 	return v
 }
 
+// 自定义规则排在面板规则之前（优先级最高），与面板规则同一套 sniff/resolve 与规则集处理。
+func TestBuilderCustomRulesComeFirst(t *testing.T) {
+	db := newBuilderDB(t)
+	seedOutbounds(t, db, allOutbounds)
+	seedRules(t, db, []route.Rule{via("direct", route.Match{DomainSuffix: []string{"a.com"}})})
+	if err := store.NewRouteRules(db).SetCustomRules(context.Background(), "DOMAIN-SUFFIX,a.com,REJECT\nGEOSITE,apple,DIRECT"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := buildRoute(t, Builder{ruleSets: ruleSetCache(t)}, db) // apple 没下载：那一行跳过
+	want := list(map[string]any{"action": "sniff"},
+		map[string]any{"domain_suffix": list("a.com"), "action": "reject"},
+		map[string]any{"domain_suffix": list("a.com"), "action": "route", "outbound": "direct"})
+	if !reflect.DeepEqual(got["rules"], want) {
+		t.Errorf("rules = %v\nwant %v", got["rules"], want)
+	}
+}
+
 // 没有（启用的、能输出的）规则且兜底是 direct 时没有 route 一节，配置与 5.2 之前逐字节相同。
 func TestBuilderWithoutRoutesIsUnchanged(t *testing.T) {
 	ctx := context.Background()

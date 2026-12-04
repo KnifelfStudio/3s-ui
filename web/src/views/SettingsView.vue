@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import AccountCard from '../components/AccountCard.vue'
 import ApiTokensCard from '../components/ApiTokensCard.vue'
 import CoreTemplateCard from '../components/CoreTemplateCard.vue'
+import CustomRulesCard from '../components/CustomRulesCard.vue'
 import GeneralPanel from '../components/GeneralPanel.vue'
 import NotifyCard from '../components/NotifyCard.vue'
 import PageHeader from '../components/PageHeader.vue'
@@ -82,7 +83,10 @@ const tgbotCard = ref<InstanceType<typeof TgBotCard> | null>(null)
       </TabsContent>
 
       <TabsContent value="template" force-mount :class="PANE">
-        <CoreTemplateCard v-if="visited.has('template')" />
+        <div v-if="visited.has('template')" class="flex flex-col gap-4">
+          <CustomRulesCard />
+          <CoreTemplateCard />
+        </div>
       </TabsContent>
     </Tabs>
   </div>

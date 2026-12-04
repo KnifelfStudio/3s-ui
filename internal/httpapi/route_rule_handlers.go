@@ -19,6 +19,8 @@ type RouteRuleService interface {
 	Reorder(ctx context.Context, ids []int64) ([]route.Rule, error)
 	Settings(ctx context.Context) (route.Settings, error)
 	UpdateSettings(ctx context.Context, v route.Settings) (route.Settings, error)
+	CustomRules(ctx context.Context) (string, error)
+	SetCustomRules(ctx context.Context, text string) (string, error)
 }
 
 func (s *server) handleRouteRuleConditions(w http.ResponseWriter, _ *http.Request, _ auth.Principal) {
@@ -161,4 +163,33 @@ func (s *server) handleUpdateRouteSettings(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
+}
+
+// customRulesBody 是自定义规则（Clash 语法的文本，见 route.ParseCustomRules）。
+type customRulesBody struct {
+	Rules string `json:"rules"`
+}
+
+func (s *server) handleGetCustomRules(w http.ResponseWriter, r *http.Request, _ auth.Principal) {
+	text, err := s.cfg.RouteRules.CustomRules(r.Context())
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, customRulesBody{Rules: text})
+}
+
+// handleUpdateCustomRules 整体替换自定义规则；内容变了会重启核心，失败整体回滚。
+func (s *server) handleUpdateCustomRules(w http.ResponseWriter, r *http.Request, _ auth.Principal) {
+	var req customRulesBody
+	if err := decodeJSON(w, r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	text, err := s.cfg.RouteRules.SetCustomRules(context.WithoutCancel(r.Context()), req.Rules)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, customRulesBody{Rules: text})
 }

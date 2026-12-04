@@ -214,6 +214,8 @@ func (s *server) panel() http.Handler {
 	api.Handle("DELETE /api/v1/route-rules/{id}", s.requireSession(s.handleDeleteRouteRule))
 	api.Handle("GET /api/v1/route/settings", s.requireAuth(s.handleGetRouteSettings))
 	api.Handle("PUT /api/v1/route/settings", s.requireSession(s.handleUpdateRouteSettings))
+	api.Handle("GET /api/v1/route/custom-rules", s.requireAuth(s.handleGetCustomRules))
+	api.Handle("PUT /api/v1/route/custom-rules", s.requireSession(s.handleUpdateCustomRules))
 	// DNS：读取（类型与条件定义、服务器、规则、设置）令牌也可以用，里面没有凭据。所有写入只认登录会话，理由同路由规则：
 	// DNS 决定客户端的连接最终连到哪个地址（规则可以把任意域名交给任意服务器、FakeIP 与接管改写客户端的 DNS 应答），
 	// 泄露的令牌借此能把用户的流量引到别处；新建与编辑服务器还会让服务器去连接请求里给的任意地址（同出站的理由）。

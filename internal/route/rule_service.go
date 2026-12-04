@@ -47,7 +47,7 @@ func (s *RuleService) Get(ctx context.Context, id int64) (Rule, error) {
 	return s.cfg.Store.Rules().Get(ctx, id)
 }
 
-// RuleSets 是全部路由规则与 DNS 规则（5.3；含停用的：启用之后不必再等下载）引用的规则集，rules.Updater 据此让它们的 srs 保持新鲜。
+// RuleSets 是自定义规则、全部路由规则与 DNS 规则（5.3；含停用的：启用之后不必再等下载）引用的规则集，rules.Updater 据此让它们的 srs 保持新鲜。
 // DNS 规则也在这里：sing-box 里两种规则引用的都是 route.rule_set 里同一批 local 规则集，Updater 只需要看一个来源。
 func (s *RuleService) RuleSets(ctx context.Context) ([]rules.Set, error) {
 	all, err := s.List(ctx)
@@ -58,7 +58,11 @@ func (s *RuleService) RuleSets(ctx context.Context) ([]rules.Set, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(allSets(all), dnsRuleSets(dns)...), nil
+	custom, err := customRules(ctx, s.cfg.Store.Rules())
+	if err != nil {
+		return nil, err
+	}
+	return append(allSets(append(custom, all...)), dnsRuleSets(dns)...), nil
 }
 
 func allSets(all []Rule) []rules.Set {

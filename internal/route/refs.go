@@ -108,13 +108,22 @@ func outboundReferrers(ctx context.Context, st Store, tag string) ([]string, err
 	return out, nil
 }
 
-// ruleReferrers 是路由规则（含停用的：启用时不能指向一个不存在的出站）与兜底出站。
+// ruleReferrers 是自定义规则、路由规则（含停用的：启用时不能指向一个不存在的出站）与兜底出站。
 func ruleReferrers(ctx context.Context, st Store, tag string) ([]string, error) {
+	custom, err := customRules(ctx, st.Rules())
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, r := range custom {
+		if r.Action == ActionRoute && r.Outbound == tag {
+			out = append(out, r.Name)
+		}
+	}
 	all, err := st.Rules().List(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list route rules: %w", err)
 	}
-	var out []string
 	for i, r := range all {
 		if r.Action == ActionRoute && r.Outbound == tag {
 			out = append(out, r.Label(i))

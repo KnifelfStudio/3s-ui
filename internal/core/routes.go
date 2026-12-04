@@ -129,16 +129,31 @@ func (b Builder) buildRoute(ctx context.Context, q store.Querier, dns dnsPlan) (
 	if err != nil {
 		return nil, err
 	}
+	// 自定义规则（Clash 语法）排在面板的规则之前，优先级最高；它们与面板规则走同一套跳过、sniff、resolve 的处理。
+	// ID 是负的行号，与面板规则的 id 不会撞。保存时校验过，解析失败只可能是手工改库，让构建失败而不是悄悄丢掉。
+	text, err := rs.CustomRules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	custom, err := route.ParseCustomRules(text)
+	if err != nil {
+		return nil, err
+	}
 	results := map[int64]skipResult{}
 	var emitted []route.Rule
-	for i, r := range all {
-		if !r.Enabled {
-			continue
-		}
+	keep := func(r route.Rule, label string) {
 		problem := b.missingRuleSet(r.Sets())
-		results[r.ID] = skipResult{name: r.Label(i), err: problem}
+		results[r.ID] = skipResult{name: label, err: problem}
 		if problem == nil {
 			emitted = append(emitted, r)
+		}
+	}
+	for _, r := range custom {
+		keep(r, r.Name)
+	}
+	for i, r := range all {
+		if r.Enabled {
+			keep(r, r.Label(i))
 		}
 	}
 	b.ruleSkips.report(results)

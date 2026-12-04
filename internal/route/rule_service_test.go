@@ -344,3 +344,29 @@ func TestRuleServiceRuleSets(t *testing.T) {
 		t.Errorf("too many rule sets in all = %v", err)
 	}
 }
+
+// 自定义规则：引用的出站必须存在；保存后保护它引用的出站，规则集进 RuleSets。
+func TestRuleServiceCustomRules(t *testing.T) {
+	ctx := context.Background()
+	outs, rs, _, _ := newRouteServices(t)
+	up := mustCreate(t, outs, proxy("up", ""))
+	var input *route.InputError
+	if _, err := rs.SetCustomRules(ctx, "DOMAIN,a.com,nope"); !errors.As(err, &input) || !strings.Contains(err.Error(), "line 1") {
+		t.Errorf("missing outbound = %v, want InputError naming line 1", err)
+	}
+	text, err := rs.SetCustomRules(ctx, "\n# x\nGEOSITE,apple,up\n")
+	if err != nil || text != "# x\nGEOSITE,apple,up" {
+		t.Fatalf("SetCustomRules = %q, %v", text, err)
+	}
+	if got, _ := rs.CustomRules(ctx); got != text {
+		t.Errorf("CustomRules = %q, want %q", got, text)
+	}
+	var conflict *route.ConflictError
+	if err := outs.Delete(ctx, up.ID); !errors.As(err, &conflict) || !strings.Contains(err.Error(), "custom rule (line 2)") {
+		t.Errorf("delete outbound used by a custom rule = %v", err)
+	}
+	sets, err := rs.RuleSets(ctx)
+	if want := []rules.Set{{Kind: rules.Loyalsoldier, Name: "apple"}}; err != nil || !slices.Equal(sets, want) {
+		t.Errorf("RuleSets = %v, %v; want %v", sets, err, want)
+	}
+}

@@ -135,4 +135,12 @@ export default {
     restartCore: 'restarts the core',
     restartSubmit: 'Save and restart',
   },
+  customRules: {
+    title: 'Custom rules',
+    intro: 'Server-side routing rules in Clash rule syntax, one per line. They come before the rules on the Routing page and take precedence over them. Leave empty for none.',
+    syntax: 'Format: TYPE,VALUE,POLICY[,no-resolve]. Supported types: DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, GEOSITE, IP-CIDR, IP-CIDR6, GEOIP, SRC-IP-CIDR, DST-PORT; the policy is DIRECT, REJECT or an outbound tag (case-sensitive). Lines starting with # are comments; the list under rules: in a Clash config can be pasted as is.',
+    label: 'Custom rules (Clash syntax)',
+    saved: 'Saved. The core was restarted with the new rules.',
+    restartText: 'Saving the rules regenerates the config and {restart}. All proxy connections drop; clients usually reconnect automatically. If sing-box rejects the result or the core cannot start, everything is rolled back and the rules stay as they were.',
+  },
 } satisfies typeof zh

@@ -77,3 +77,12 @@ export const deleteRouteRule = (id: number) => request<void>('DELETE', `route-ru
 export const reorderRouteRules = (ids: number[]) => request<RouteRule[]>('PUT', 'route-rules/order', { ids })
 export const getRouteSettings = () => request<RouteSettings>('GET', 'route/settings')
 export const updateRouteSettings = (final: string) => request<RouteSettings>('PUT', 'route/settings', { final })
+
+/** 自定义规则：Clash 语法的文本，一行一条，排在路由规则之前；空串表示没有。 */
+export interface CustomRules {
+  rules: string
+}
+
+export const getCustomRules = () => request<CustomRules>('GET', 'route/custom-rules')
+/** 整体替换。内容变了会重启核心；失败时整体回滚，错误里有出错的行号。 */
+export const setCustomRules = (rules: string) => request<CustomRules>('PUT', 'route/custom-rules', { rules })

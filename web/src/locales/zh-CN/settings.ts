@@ -134,4 +134,12 @@ export default {
     restartCore: '重启核心',
     restartSubmit: '保存并重启',
   },
+  customRules: {
+    title: '自定义规则',
+    intro: '按 Clash 规则语法写服务端分流规则，一行一条，排在「路由」页的规则之前，优先级最高。留空就是没有。',
+    syntax: '格式：类型,值,策略[,no-resolve]。类型支持 DOMAIN、DOMAIN-SUFFIX、DOMAIN-KEYWORD、GEOSITE、IP-CIDR、IP-CIDR6、GEOIP、SRC-IP-CIDR、DST-PORT；策略是 DIRECT、REJECT 或出站的标签（区分大小写）。# 开头是注释，可以直接粘贴 Clash 配置 rules: 下的列表。',
+    label: '自定义规则（Clash 语法）',
+    saved: '已保存，核心已按新规则重启。',
+    restartText: '保存规则要重新生成配置并{restart}，所有代理连接会断开，客户端通常会自动重连。sing-box 检查不通过或核心起不来时整体回滚，规则保持原样。',
+  },
 }

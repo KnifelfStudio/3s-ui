@@ -60,7 +60,7 @@
 | traffic_daily | 按天汇总，用于历史图表，不随重置清零 |
 | certs | 证书记录与状态 |
 | outbounds | 出站：`tag`（唯一，即 sing-box 标签与引用名）、`type`、`options`（一列 JSON，结构见 `internal/route`）；内置的 direct 不在表里。分组成员与 detour 按 tag 引用其他出站，存在 JSON 里，删除与改 tag 时由 `route` 在事务里检查引用。`sealed_key` 是 WireGuard 私钥经 `secret.Box` 加密后的 base64，单独一列、不进 `options` 与 API；生成配置时 WireGuard 写进 sing-box 的顶层 `endpoints`（与出站共用 tag） |
-| route_rules | 路由规则：`position`（顺序，重排时整体改写）、`name`（备注）、`enabled`、`match`（一列 JSON，结构见 `internal/route` 的 `Match`；入站与用户按 id，用户条件在配置里是 `auth_user: <用户名称>`）、`action`（route/reject）、`outbound`（tag，reject 时为空）；兜底出站记在 settings 的 `route.final`（缺省 direct）。引用的出站、入站与用户存在 JSON 里，删除（出站还有改 tag）时在事务里检查，被引用的 409 |
+| route_rules | 路由规则：`position`（顺序，重排时整体改写）、`name`（备注）、`enabled`、`match`（一列 JSON，结构见 `internal/route` 的 `Match`；入站与用户按 id，用户条件在配置里是 `auth_user: <用户名称>`）、`action`（route/reject）、`outbound`（tag，reject 时为空）；兜底出站记在 settings 的 `route.final`（缺省 direct）。自定义规则（设置里 Clash 语法的文本）记在 settings 的 `route.custom_rules`，由 `route.ParseCustomRules` 解析成同样的规则，生成配置时排在所有路由规则之前；引用的出站同样受删除与改名保护。引用的出站、入站与用户存在 JSON 里，删除（出站还有改 tag）时在事务里检查，被引用的 409 |
 | dns_servers | DNS 服务器：`tag`（唯一，即 sing-box 标签与引用名）、`type`（https/tls/udp/tcp）、`options`（一列 JSON，结构见 `internal/route` 的 `DNSOptions`；detour 按 tag 引用出站，domain_resolver 引用其他服务器）；内置的 local 与 fakeip 不在表里 |
 | dns_rules | DNS 规则：与 `route_rules` 同形（`position`、`name`、`enabled`、`match`、`action`），去向列是 `server`（DNS 服务器 tag，reject 时为空）；全局设置（兜底、策略、接管、FakeIP）是 settings 里一个键 `dns.settings`（JSON） |
 
