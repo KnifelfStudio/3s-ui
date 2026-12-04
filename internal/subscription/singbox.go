@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/knifelf/3s-ui/internal/inbound"
 	"github.com/knifelf/3s-ui/internal/rules"
@@ -83,7 +86,7 @@ func (singBox) Render(p Profile) ([]byte, error) {
 			}
 			outbounds = append(outbounds, o)
 		}
-		moreRules, dnsRules, ruleSets := singBoxRouting(p.RuleSets)
+		moreRules, dnsRules, ruleSets := singBoxRouting(p.Custom, p.RuleSets)
 		routeRules = append(routeRules, moreRules...)
 		if len(dnsRules) > 0 {
 			dns["rules"] = dnsRules
@@ -101,14 +104,14 @@ func (singBox) Render(p Profile) ([]byte, error) {
 	return json.MarshalIndent(cfg, "", "  ")
 }
 
-// singBoxRouting 把分流表（rules.Table）写成路由规则、DNS 规则与规则集定义：每个 Loyalsoldier 规则集是一条规则，
+// singBoxRouting 把自定义规则与分流表（rules.Table，自定义的在前）写成路由规则、DNS 规则与规则集定义：每个 Loyalsoldier 规则集是一条规则，
 // 规则集定义是面板编译好的 srs（远程）。拿不到文件的规则集连同它的规则一起省略（sing-box 没有内置的同名数据）。
 // 表里的 GEOIP 行不写：sing-box 没有内置的 GEOIP 数据，局域网与国内网段由 lancidr、cncidr 两个规则集覆盖；
 // MATCH 就是 route.final，也不写。
 // 域名类的规则（域名行为的规则集与 DOMAIN 行）另抄一份进 DNS 规则：直连的域名用本地 DNS 解析（拿到离自己近的 CDN 地址，也不必绕代理），
 // 走代理的用远端；网段类与进程名的不进 DNS（1.14 起 DNS 规则按 IP 匹配要改用应答匹配），拒绝的不用解析。
-func singBoxRouting(sets map[rules.Set]string) (route, dnsRules, ruleSets []any) {
-	for _, e := range rules.Table() {
+func singBoxRouting(custom []rules.Entry, sets map[rules.Set]string) (route, dnsRules, ruleSets []any) {
+	for _, e := range slices.Concat(custom, rules.Table()) {
 		match := map[string]any{}
 		domain := true // 能进 DNS 规则
 		switch e.Type {
@@ -123,8 +126,11 @@ func singBoxRouting(sets map[rules.Set]string) (route, dnsRules, ruleSets []any)
 			domain = rules.IsDomainSet(e.Value)
 		case "DOMAIN":
 			match["domain"] = []string{e.Value}
-		default:
-			continue
+		default: // 自定义规则的其他类型；GEOIP、GEOSITE（sing-box 没有内置数据）与 MATCH（就是 route.final）不写
+			var ok bool
+			if domain, ok = sbCustomMatch(e, match); !ok {
+				continue
+			}
 		}
 		rule := maps.Clone(match)
 		switch e.Target {
@@ -146,6 +152,36 @@ func singBoxRouting(sets map[rules.Set]string) (route, dnsRules, ruleSets []any)
 		}
 	}
 	return route, dnsRules, ruleSets
+}
+
+// sbCustomMatch 把自定义规则（rules.ParseCustom）里 sing-box 写得出的类型写成路由规则的匹配字段，返回它是否域名类
+// （域名类的另抄一份进 DNS 规则）；写不出的返回 ok=false。值已由 ParseCustom 规范过。
+func sbCustomMatch(e rules.Entry, match map[string]any) (domain, ok bool) {
+	v := []string{e.Value}
+	switch e.Type {
+	case "DOMAIN-SUFFIX":
+		match["domain_suffix"] = v
+		return true, true
+	case "DOMAIN-KEYWORD":
+		match["domain_keyword"] = v
+		return true, true
+	case "IP-CIDR", "IP-CIDR6":
+		match["ip_cidr"] = v
+	case "SRC-IP-CIDR":
+		match["source_ip_cidr"] = v
+	case "PROCESS-NAME":
+		match["process_name"] = v
+	case "DST-PORT": // 443 是 port（数字），1000-2000 是 port_range（"1000:2000"）
+		if lo, hi, isRange := strings.Cut(e.Value, "-"); isRange {
+			match["port_range"] = []string{lo + ":" + hi}
+		} else {
+			n, _ := strconv.Atoi(e.Value)
+			match["port"] = []int{n}
+		}
+	default:
+		return false, false
+	}
+	return false, true
 }
 
 // singBoxProtocols 一种协议一条：协议专属的字段（身份与协议参数）。服务器、TLS、传输对七种协议是共通的，由 singBoxOutbound 统一生成。

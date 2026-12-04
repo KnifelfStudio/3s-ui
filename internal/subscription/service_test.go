@@ -21,6 +21,13 @@ type fakeStore struct {
 	inbounds []inbound.Inbound
 	bindings []user.Binding
 	periods  map[int64]user.Period
+	custom   string
+}
+
+func (f *fakeStore) CustomRules(context.Context) (string, error) { return f.custom, nil }
+func (f *fakeStore) SetCustomRules(_ context.Context, text string) error {
+	f.custom = text
+	return nil
 }
 
 func (f *fakeStore) UserByToken(_ context.Context, token string) (user.User, error) {

@@ -260,7 +260,7 @@
 
 ### 模板
 
-**自定义规则**：按 Clash 规则语法写服务端分流规则，一行一条，格式 `类型,值,策略[,no-resolve]`，例如 `DOMAIN-SUFFIX,openai.com,warp`、`GEOIP,cn,REJECT`。它们排在「路由」页的规则之前，优先级最高。类型支持 DOMAIN、DOMAIN-SUFFIX、DOMAIN-KEYWORD、GEOSITE、IP-CIDR、IP-CIDR6、GEOIP、SRC-IP-CIDR、DST-PORT；策略是 `DIRECT`、`REJECT` 或出站的标签（出站必须已存在，被引用的出站删不掉）。`#` 开头是注释，Clash 配置里 `rules:` 下的列表可以直接粘贴；`no-resolve` 接受但不起作用，`MATCH` 不支持（改兜底出站）。GEOSITE 用的是 Loyalsoldier 的规则集名，与路由规则相同。出错时提示会指出是第几行。保存会重新生成配置并重启核心。
+**订阅自定义规则**：按 Clash 规则语法写客户端分流规则，一行一条，格式 `类型,值,策略[,no-resolve]`，例如 `DOMAIN-SUFFIX,example.com,DIRECT`。它们写进 Clash 与 sing-box 订阅、排在内置分流表之前，优先级最高；v2ray 订阅不带分流。类型支持 DOMAIN、DOMAIN-SUFFIX、DOMAIN-KEYWORD、IP-CIDR、IP-CIDR6、SRC-IP-CIDR、DST-PORT、PROCESS-NAME，GEOIP 与 GEOSITE 只写进 Clash 订阅（sing-box 客户端没有内置数据）；策略是 `DIRECT`、`REJECT` 或 `PROXY`（节点选择）。`#` 开头是注释，Clash 配置里 `rules:` 下的列表可以直接粘贴；`MATCH` 不支持。出错时提示会指出是第几行。保存不重启核心，客户端更新订阅后生效。
 
 **sing-box 基础模板**：填一个 JSON 对象，写面板没有页面的通用配置（如 `ntp`、`log.output`、`experimental.cache_file`），作为 sing-box 配置的最底层，面板生成的内容盖在它上面。入站、出站、路由等由面板生成的顶层键不能写。留空就是没有模板。保存会重新生成配置并重启核心，检查不通过则整体回滚。
 

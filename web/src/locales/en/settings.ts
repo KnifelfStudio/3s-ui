@@ -136,11 +136,10 @@ export default {
     restartSubmit: 'Save and restart',
   },
   customRules: {
-    title: 'Custom rules',
-    intro: 'Server-side routing rules in Clash rule syntax, one per line. They come before the rules on the Routing page and take precedence over them. Leave empty for none.',
-    syntax: 'Format: TYPE,VALUE,POLICY[,no-resolve]. Supported types: DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, GEOSITE, IP-CIDR, IP-CIDR6, GEOIP, SRC-IP-CIDR, DST-PORT; the policy is DIRECT, REJECT or an outbound tag (case-sensitive). Lines starting with # are comments; the list under rules: in a Clash config can be pasted as is.',
-    label: 'Custom rules (Clash syntax)',
-    saved: 'Saved. The core was restarted with the new rules.',
-    restartText: 'Saving the rules regenerates the config and {restart}. All proxy connections drop; clients usually reconnect automatically. If sing-box rejects the result or the core cannot start, everything is rolled back and the rules stay as they were.',
+    title: 'Subscription custom rules',
+    intro: 'Client routing rules in Clash rule syntax, one per line. They are written into Clash and sing-box subscriptions ahead of the built-in routing table and take precedence over it (v2ray subscriptions carry no routing). They take effect when clients update the subscription; the core is not restarted. Leave empty for none.',
+    syntax: 'Format: TYPE,VALUE,POLICY[,no-resolve]. Supported types: DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, IP-CIDR, IP-CIDR6, SRC-IP-CIDR, DST-PORT, PROCESS-NAME, plus GEOIP and GEOSITE, which only go into Clash subscriptions; the policy is DIRECT, REJECT or PROXY (node selection). Lines starting with # are comments; the list under rules: in a Clash config can be pasted as is.',
+    label: 'Subscription custom rules (Clash syntax)',
+    saved: 'Saved. Clients pick it up when they update the subscription.',
   },
 } satisfies typeof zh

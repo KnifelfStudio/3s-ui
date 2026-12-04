@@ -3,6 +3,7 @@ package subscription
 import (
 	"bytes"
 	"fmt"
+	"slices"
 
 	"go.yaml.in/yaml/v3"
 
@@ -175,7 +176,7 @@ func (clash) Render(p Profile) ([]byte, error) {
 			{Name: clashSelect, Type: "select", Proxies: append([]string{clashAuto}, tags...)},
 			{Name: clashAuto, Type: "url-test", Proxies: tags, URL: clashTest, Interval: 300},
 		}
-		cfg.Rules, cfg.RuleProviders = clashTableRules(p.RuleSets)
+		cfg.Rules, cfg.RuleProviders = clashTableRules(p.Custom, p.RuleSets)
 	}
 
 	var buf bytes.Buffer
@@ -187,11 +188,11 @@ func (clash) Render(p Profile) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// clashTableRules 把分流表写成规则行，规则集写成 rule-providers（键就是规则集名，yaml 原文，mihomo 自己定时下载）。
+// clashTableRules 把自定义规则与分流表（自定义的在前）写成规则行，规则集写成 rule-providers（键就是规则集名，yaml 原文，mihomo 自己定时下载）。
 // 规则集没缓存、或缓存了但给不出下载地址（没设面板对外地址）时省略那一行：Loyalsoldier 的规则集没有 mihomo 内置的同名数据可退回，
 // 表末尾的 GEOIP 规则用内置数据，所以国内流量仍直连。
-func clashTableRules(sets map[rules.Set]string) (lines []string, providers map[string]clashProvider) {
-	for _, e := range rules.Table() {
+func clashTableRules(custom []rules.Entry, sets map[rules.Set]string) (lines []string, providers map[string]clashProvider) {
+	for _, e := range slices.Concat(custom, rules.Table()) {
 		target := clashTarget(e.Target)
 		switch e.Type {
 		case "RULE-SET":
@@ -207,7 +208,7 @@ func clashTableRules(sets map[rules.Set]string) (lines []string, providers map[s
 			lines = append(lines, "RULE-SET,"+e.Value+","+target)
 		case "MATCH":
 			lines = append(lines, "MATCH,"+target)
-		default: // DOMAIN、GEOIP
+		default: // DOMAIN、GEOIP 与自定义规则的各类型：Clash 原样认得
 			line := e.Type + "," + e.Value + "," + target
 			if e.NoResolve {
 				line += ",no-resolve"

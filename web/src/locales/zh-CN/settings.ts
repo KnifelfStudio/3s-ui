@@ -135,11 +135,10 @@ export default {
     restartSubmit: '保存并重启',
   },
   customRules: {
-    title: '自定义规则',
-    intro: '按 Clash 规则语法写服务端分流规则，一行一条，排在「路由」页的规则之前，优先级最高。留空就是没有。',
-    syntax: '格式：类型,值,策略[,no-resolve]。类型支持 DOMAIN、DOMAIN-SUFFIX、DOMAIN-KEYWORD、GEOSITE、IP-CIDR、IP-CIDR6、GEOIP、SRC-IP-CIDR、DST-PORT；策略是 DIRECT、REJECT 或出站的标签（区分大小写）。# 开头是注释，可以直接粘贴 Clash 配置 rules: 下的列表。',
-    label: '自定义规则（Clash 语法）',
-    saved: '已保存，核心已按新规则重启。',
-    restartText: '保存规则要重新生成配置并{restart}，所有代理连接会断开，客户端通常会自动重连。sing-box 检查不通过或核心起不来时整体回滚，规则保持原样。',
+    title: '订阅自定义规则',
+    intro: '按 Clash 规则语法写客户端分流规则，一行一条，写进 Clash 与 sing-box 订阅、排在内置分流表之前，优先级最高（v2ray 订阅不带分流）。保存后客户端更新订阅即生效，不重启核心。留空就是没有。',
+    syntax: '格式：类型,值,策略[,no-resolve]。类型支持 DOMAIN、DOMAIN-SUFFIX、DOMAIN-KEYWORD、IP-CIDR、IP-CIDR6、SRC-IP-CIDR、DST-PORT、PROCESS-NAME，以及只写进 Clash 订阅的 GEOIP、GEOSITE；策略是 DIRECT、REJECT 或 PROXY（节点选择）。# 开头是注释，可以直接粘贴 Clash 配置 rules: 下的列表。',
+    label: '订阅自定义规则（Clash 语法）',
+    saved: '已保存，客户端更新订阅后生效。',
   },
 }

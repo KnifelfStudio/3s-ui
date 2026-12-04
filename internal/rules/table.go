@@ -2,10 +2,12 @@ package rules
 
 // Entry 是分流表里的一行，对应 Clash 配置里的一条规则；三种订阅都按这张表渲染，分流行为因此一致。
 type Entry struct {
-	Type      string // "RULE-SET"（Value 是 Loyalsoldier 规则集名）、"DOMAIN"、"GEOIP"、"MATCH"（没有 Value）
+	// Type 是 Clash 的规则类型：分流表用 "RULE-SET"（Value 是 Loyalsoldier 规则集名）、"DOMAIN"、"GEOIP"、"MATCH"（没有 Value），
+	// 自定义规则（ParseCustom）还有 customTypes 里的其他类型。
+	Type      string
 	Value     string
 	Target    Target
-	NoResolve bool // 只用于 GEOIP：不为了匹配 IP 而解析域名
+	NoResolve bool // 只用于按 IP 匹配的类型：不为了匹配 IP 而解析域名
 }
 
 // Table 返回订阅的分流表，自上而下第一条命中的生效，每次一份新的。

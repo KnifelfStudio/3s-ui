@@ -24,6 +24,13 @@ type fakeSubscriptions struct {
 	resets    []int64
 	resetErr  error
 	ruleDir   string // RuleSet 从这里开文件
+	custom    string
+}
+
+func (f *fakeSubscriptions) CustomRules(context.Context) (string, error) { return f.custom, nil }
+func (f *fakeSubscriptions) SetCustomRules(_ context.Context, text string) (string, error) {
+	f.custom = text
+	return text, nil
 }
 
 func (f *fakeSubscriptions) Render(_ context.Context, req subscription.Request) (subscription.Result, error) {

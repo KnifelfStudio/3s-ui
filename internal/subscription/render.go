@@ -27,6 +27,8 @@ type Profile struct {
 	// 地址为空表示文件有、但没设置面板对外地址给不出地址。不在其中的规则集（还没下载到）一律省略，
 	// 对应的分流规则也随之不写：Loyalsoldier 的规则集没有客户端内置的同名数据可以退回。没有节点时渲染器不用它。
 	RuleSets map[rules.Set]string
+	// Custom 是管理员写的自定义规则（rules.ParseCustom），排在分流表之前；渲染器表示不了的类型略过。没有节点时渲染器不用它。
+	Custom []rules.Entry
 }
 
 // format 是订阅的输出格式。

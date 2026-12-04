@@ -87,19 +87,6 @@ func (s *RouteRules) SetFinal(ctx context.Context, tag string) error {
 	return NewSettings(s.q).Set(ctx, route.SettingFinal, tag)
 }
 
-// CustomRules 读自定义规则的文本（Clash 语法，见 route.ParseCustomRules）；没设置过是空串。
-func (s *RouteRules) CustomRules(ctx context.Context) (string, error) {
-	v, err := NewSettings(s.q).Get(ctx, route.SettingCustomRules)
-	if errors.Is(err, ErrNotFound) {
-		return "", nil
-	}
-	return v, err
-}
-
-func (s *RouteRules) SetCustomRules(ctx context.Context, text string) error {
-	return NewSettings(s.q).Set(ctx, route.SettingCustomRules, text)
-}
-
 // InboundIDs 返回全部入站的 id（含停用的）。
 func (s *RouteRules) InboundIDs(ctx context.Context) ([]int64, error) {
 	all, err := NewInbounds(s.q).List(ctx)

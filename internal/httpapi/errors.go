@@ -21,6 +21,7 @@ import (
 	"github.com/knifelf/3s-ui/internal/route"
 	"github.com/knifelf/3s-ui/internal/selfupdate"
 	"github.com/knifelf/3s-ui/internal/settings"
+	"github.com/knifelf/3s-ui/internal/subscription"
 	"github.com/knifelf/3s-ui/internal/sysinfo"
 	"github.com/knifelf/3s-ui/internal/tgbot"
 	"github.com/knifelf/3s-ui/internal/user"
@@ -74,6 +75,7 @@ func (s *server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		ns *notify.SendError
 		ti *tgbot.InputError
 		pu *selfupdate.InputError
+		bs *subscription.InputError
 		pn *selfupdate.UnsupportedError
 	)
 	if status, code, message, ok := turnstileError(err); ok {
@@ -117,6 +119,8 @@ func (s *server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeErrorBody(w, http.StatusBadGateway, cmp.Or(code, "warp_bad_response"), we.Msg)
 	case errors.As(err, &ui):
 		writeErrorBody(w, http.StatusBadRequest, "invalid_input", ui.Msg)
+	case errors.As(err, &bs):
+		writeErrorBody(w, http.StatusBadRequest, "invalid_input", bs.Msg)
 	case errors.As(err, &uc):
 		writeErrorBody(w, http.StatusConflict, "conflict", uc.Msg)
 	case errors.Is(err, settings.ErrNodeAddressRequired):

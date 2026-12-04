@@ -1,25 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
-import * as api from '../api/routeRules'
+import * as api from '../api/customRules'
 import { useSavedText } from '../composables/useSavedText'
 import { t } from '../i18n'
 import Notice from './Notice.vue'
 import SectionCard from './SectionCard.vue'
 
-// 语法只由后端校验（错误里带行号），前端不再实现一遍解析。
+// 语法只由后端校验（错误里带行号），前端不再实现一遍解析。保存只影响之后拉取的订阅，不碰核心，所以不用确认。
 const { saved, error, saving, save } = useSavedText(
   async () => (await api.getCustomRules()).rules,
   async (text) => (await api.setCustomRules(text)).rules,
@@ -35,19 +26,12 @@ watch(
 )
 const dirty = computed(() => saved.value !== null && draft.value.trim() !== saved.value)
 
-const example = '# DOMAIN-SUFFIX,openai.com,warp\n# GEOSITE,category-ads-all,REJECT\n# IP-CIDR,10.0.0.0/8,DIRECT,no-resolve'
+const example = '# DOMAIN-SUFFIX,example.com,DIRECT\n# DOMAIN-KEYWORD,ads,REJECT\n# IP-CIDR,10.0.0.0/8,DIRECT,no-resolve\n# PROCESS-NAME,Telegram Desktop,PROXY'
 
 const notice = ref('')
-const confirming = ref(false)
-
-async function confirm() {
+async function submit() {
   notice.value = ''
   if (await save(draft.value)) notice.value = t('customRules.saved')
-  confirming.value = false
-}
-
-function onOpenChange(open: boolean) {
-  if (!open && !saving.value) confirming.value = false
 }
 </script>
 
@@ -73,31 +57,13 @@ function onOpenChange(open: boolean) {
           :aria-label="t('customRules.label')"
         />
         <div class="flex flex-wrap items-center gap-2">
-          <Button type="button" :disabled="!dirty" @click="confirming = true">{{ t('common.save') }}</Button>
+          <Button type="button" :disabled="!dirty || saving" @click="submit">
+            <Spinner v-if="saving" data-icon="inline-start" />
+            {{ t('common.save') }}
+          </Button>
           <Button type="button" variant="outline" :disabled="!draft || saving" @click="draft = ''">{{ t('coreTemplate.clear') }}</Button>
-          <span class="text-sm text-muted-foreground">{{ t('coreTemplate.saveHint') }}</span>
         </div>
       </template>
     </div>
   </SectionCard>
-
-  <AlertDialog :open="confirming" @update:open="onOpenChange">
-    <AlertDialogContent>
-      <AlertDialogHeader>
-        <AlertDialogTitle>{{ t('coreTemplate.restartTitle') }}</AlertDialogTitle>
-        <AlertDialogDescription>
-          <i18n-t keypath="customRules.restartText" tag="span" scope="global">
-            <template #restart><strong>{{ t('coreTemplate.restartCore') }}</strong></template>
-          </i18n-t>
-        </AlertDialogDescription>
-      </AlertDialogHeader>
-      <AlertDialogFooter>
-        <AlertDialogCancel :disabled="saving">{{ t('common.cancel') }}</AlertDialogCancel>
-        <Button type="button" :disabled="saving" @click="confirm">
-          <Spinner v-if="saving" data-icon="inline-start" />
-          {{ t('coreTemplate.restartSubmit') }}
-        </Button>
-      </AlertDialogFooter>
-    </AlertDialogContent>
-  </AlertDialog>
 </template>

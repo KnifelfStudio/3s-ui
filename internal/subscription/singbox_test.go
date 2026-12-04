@@ -286,6 +286,54 @@ func realNodes(t *testing.T) []share.Node {
 // 包括每个预设模板与用到每种匹配的模板生成的规则、规则集、DNS 规则与 HTTP 客户端。
 // 面板的核心不带 with_naive_outbound（Naive 出站要 cronet，服务端用不着），这时 Naive 节点单独校验：
 // 它只应在初始化出站时因为没编译进来而失败，说明字段都通过了解析（sing-box 拒绝未知字段）。
+func testCustomRules(t *testing.T) []rules.Entry {
+	t.Helper()
+	custom, err := rules.ParseCustom(strings.Join([]string{
+		"DOMAIN-SUFFIX,knifelf.club,DIRECT", "DOMAIN-KEYWORD,ads,REJECT", "IP-CIDR6,2001:db8::/32,PROXY",
+		"SRC-IP-CIDR,192.168.1.0/24,DIRECT", "DST-PORT,443,PROXY", "DST-PORT,6881-6889,REJECT",
+		"PROCESS-NAME,Telegram Desktop,PROXY", "GEOIP,cn,DIRECT", "GEOSITE,google,PROXY",
+	}, "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return custom
+}
+
+// 自定义规则排在分流表之前；GEOIP、GEOSITE 没有内置数据，略过；域名类的另进 DNS 规则（直连用本地、代理用远端）。
+func TestSingBoxCustomRules(t *testing.T) {
+	p := tableProfile(rules.SRS)
+	p.Custom = testCustomRules(t)
+	body, err := singBox{}.Render(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		DNS   struct{ Rules []map[string]any }
+		Route struct{ Rules []map[string]any }
+	}
+	if err := json.Unmarshal(body, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	want := []map[string]any{
+		{"domain_suffix": []any{"knifelf.club"}, "outbound": "direct"},
+		{"domain_keyword": []any{"ads"}, "action": "reject"},
+		{"ip_cidr": []any{"2001:db8::/32"}, "outbound": "proxy"},
+		{"source_ip_cidr": []any{"192.168.1.0/24"}, "outbound": "direct"},
+		{"port": []any{443.0}, "outbound": "proxy"},
+		{"port_range": []any{"6881:6889"}, "action": "reject"},
+		{"process_name": []any{"Telegram Desktop"}, "outbound": "proxy"},
+	}
+	if got := cfg.Route.Rules[3 : 3+len(want)]; !reflect.DeepEqual(got, want) { // 前三条是 sniff、hijack-dns 与私有地址直连
+		t.Errorf("route rules = %v\nwant %v", got, want)
+	}
+	if got := cfg.Route.Rules[3+len(want)]["rule_set"]; !reflect.DeepEqual(got, []any{"loyalsoldier-applications"}) {
+		t.Errorf("the table does not follow the custom rules: %v", cfg.Route.Rules[3+len(want)])
+	}
+	if got := cfg.DNS.Rules[0]; !reflect.DeepEqual(got, map[string]any{"domain_suffix": []any{"knifelf.club"}, "server": "local"}) {
+		t.Errorf("first DNS rule = %v", got)
+	}
+}
+
 func TestSingBoxPassesRealSingBoxCheck(t *testing.T) {
 	bin, err := filepath.Abs("../../.tools/sing-box/sing-box")
 	if err != nil {
@@ -323,7 +371,8 @@ func TestSingBoxPassesRealSingBoxCheck(t *testing.T) {
 	}
 	withTable := tableProfile(rules.SRS)
 	withTable.Nodes = all
-	cases := map[string]Profile{"every protocol": {Nodes: all}, "no nodes": {}, "the whole routing table": withTable}
+	withTable.Custom = testCustomRules(t)
+	cases := map[string]Profile{"every protocol": {Nodes: all}, "no nodes": {}, "the whole routing table with custom rules": withTable}
 	for name, p := range cases {
 		if out, err := check(p); err != nil || out != "" {
 			t.Errorf("%s: sing-box check: %v\n%s", name, err, out)

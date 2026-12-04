@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,6 +28,8 @@ type Store interface {
 	Bindings(ctx context.Context) ([]user.Binding, error)          // 含停用与被暂停用户的，按入站 id 排序
 	Period(ctx context.Context, userID int64) (user.Period, error) // 当前周期累计；没有记录时是零值
 	SetSubToken(ctx context.Context, userID int64, token string) error
+	CustomRules(ctx context.Context) (string, error) // 自定义规则的文本，没设置过是空串
+	SetCustomRules(ctx context.Context, text string) error
 }
 
 // Settings 是订阅用到的两项设置，由 settings.Service 实现。
@@ -80,6 +83,11 @@ func NewService(cfg Config) (*Service, error) {
 // ErrNotFound 表示这个令牌没有可给的订阅：令牌不存在，或用户被管理员停用。两者对外不加区分，
 // 拿着旧地址的人看不出这个令牌是否存在过。
 var ErrNotFound = errors.New("subscription not found")
+
+// InputError 表示提交的内容不合法（自定义规则），Msg 可以直接给用户看。httpapi 映射成 400。
+type InputError struct{ Msg string }
+
+func (e *InputError) Error() string { return e.Msg }
 
 // Request 是一次订阅拉取。
 type Request struct {
@@ -155,6 +163,9 @@ func (s *Service) Render(ctx context.Context, req Request) (Result, error) {
 	p := Profile{Nodes: nodes}
 	if rf := r.RuleSetFormat(); len(nodes) > 0 && rf != "" { // 没有节点时一律拒绝，用不到分流
 		if p.RuleSets, err = s.ruleSetLinks(ctx, f, rf, req.Origin, req.RuleSetPath); err != nil {
+			return Result{}, err
+		}
+		if p.Custom, err = s.customRules(ctx); err != nil {
 			return Result{}, err
 		}
 	}
@@ -285,4 +296,31 @@ func (s *Service) Reset(ctx context.Context, userID int64) error {
 		return err
 	}
 	return s.cfg.Store.SetSubToken(ctx, userID, token)
+}
+
+// CustomRules 返回已保存的自定义规则文本（Clash 语法，见 rules.ParseCustom）；没有时是空串。
+func (s *Service) CustomRules(ctx context.Context) (string, error) {
+	return s.cfg.Store.CustomRules(ctx)
+}
+
+// SetCustomRules 整体替换自定义规则并返回保存后的文本（去掉首尾空白）。只影响之后拉取的订阅，不碰核心。
+// 不合法时返回 *InputError，信息里有出错的行号。
+func (s *Service) SetCustomRules(ctx context.Context, text string) (string, error) {
+	text = strings.TrimSpace(text)
+	if _, err := rules.ParseCustom(text); err != nil {
+		return "", &InputError{Msg: err.Error()}
+	}
+	if err := s.cfg.Store.SetCustomRules(ctx, text); err != nil {
+		return "", err
+	}
+	return text, nil
+}
+
+// customRules 读出并解析自定义规则（保存时校验过；库里的坏了只可能是手工改库，让订阅失败而不是悄悄丢掉规则）。
+func (s *Service) customRules(ctx context.Context) ([]rules.Entry, error) {
+	text, err := s.cfg.Store.CustomRules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return rules.ParseCustom(text)
 }

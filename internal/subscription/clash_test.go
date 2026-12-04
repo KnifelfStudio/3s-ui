@@ -388,6 +388,24 @@ func TestClashTable(t *testing.T) {
 	}
 }
 
+// 自定义规则排在分流表之前，Clash 原样认得每种类型；no-resolve 只留在按 IP 匹配的行上。
+func TestClashCustomRulesComeFirst(t *testing.T) {
+	p := tableProfile(rules.YAML)
+	var err error
+	if p.Custom, err = rules.ParseCustom("DOMAIN-SUFFIX,knifelf.club,DIRECT\nGEOIP,cn,PROXY,no-resolve\nPROCESS-NAME,Telegram Desktop,REJECT"); err != nil {
+		t.Fatal(err)
+	}
+	body, err := clash{}.Render(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := clashRuleLines(t, parseClash(t, body))
+	want := []string{"DOMAIN-SUFFIX,knifelf.club,DIRECT", "GEOIP,cn,PROXY,no-resolve", "PROCESS-NAME,Telegram Desktop,REJECT", "RULE-SET,applications,DIRECT"}
+	if !reflect.DeepEqual(got[:4], want) {
+		t.Errorf("rules = %q\nwant prefix %q", got, want)
+	}
+}
+
 // 规则集没缓存、或缓存了但没设面板对外地址（给不出地址）：省略对应的规则与 provider，订阅照常。
 // 表末尾的 GEOIP 用 mihomo 内置数据，国内流量仍直连；缺的 google 就是少了一条代理规则。
 func TestClashTableMissingSets(t *testing.T) {

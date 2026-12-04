@@ -17,6 +17,9 @@ type SubscriptionService interface {
 	RuleSet(ctx context.Context, token, file string) (subscription.RuleSetFile, error)
 	URLs(ctx context.Context, path string) (map[int64]string, error)
 	Reset(ctx context.Context, userID int64) error
+	CustomRules(ctx context.Context) (string, error)
+	// SetCustomRules 保存自定义规则并返回保存后的文本；不合法返回 *subscription.InputError。
+	SetCustomRules(ctx context.Context, text string) (string, error)
 }
 
 // subscriptionPath 是订阅端点的位置：/sub/<令牌>，在面板路径之外（理由见 New）。路由与订阅地址都从它来。
@@ -107,4 +110,33 @@ func (s *server) handleResetSubscription(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// customRulesBody 是订阅的自定义规则（Clash 语法的文本，见 rules.ParseCustom）。
+type customRulesBody struct {
+	Rules string `json:"rules"`
+}
+
+func (s *server) handleGetCustomRules(w http.ResponseWriter, r *http.Request, _ auth.Principal) {
+	text, err := s.cfg.Subscriptions.CustomRules(r.Context())
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, customRulesBody{Rules: text})
+}
+
+// handleUpdateCustomRules 整体替换自定义规则；只影响之后拉取的订阅，不重启核心。
+func (s *server) handleUpdateCustomRules(w http.ResponseWriter, r *http.Request, _ auth.Principal) {
+	var req customRulesBody
+	if err := decodeJSON(w, r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	text, err := s.cfg.Subscriptions.SetCustomRules(r.Context(), req.Rules)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, customRulesBody{Rules: text})
 }
