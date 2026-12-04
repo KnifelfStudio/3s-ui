@@ -1,0 +1,4073 @@
+openapi: 3.0.3
+info:
+  title: 3s-ui 面板 API
+  version: 1.0.0
+  description: |
+    3s-ui（sing-box 服务端管理面板）的 HTTP API。这份文档是手写的，由 `internal/httpapi/openapi_test.go` 与实际注册的路由逐条核对：
+    路由没有文档、文档里有而路由没有，测试都会失败。面板也在 `GET /api/v1/openapi.yaml` 提供它（会话与令牌都可读）。
+
+    ## 地址
+
+    整个面板（前端与 API）都在一个**面板路径**下（缺省 `3s-ui`），其余路径一律 404。所以所有 `/api/v1/...` 的完整地址是
+    `https://<域名>/<面板路径>/api/v1/...`，面板路径用 servers 变量 `{panelPath}` 表示（首次启动时打印在日志里，
+    `3s-ui reset-admin` 也会打印）。唯一的例外是订阅端点 `/sub/<令牌>`，它在面板路径**之外**（见 tag「订阅」）。
+    不存在的 API 路径返回 404 `not_found`。
+
+    ## 鉴权
+
+    两种身份，请求带其中一种即可：
+
+    - **登录会话**：`POST /auth/login` 之后的 cookie `panel_session`（经 HTTPS 访问时是带 Secure 的 `__Secure-panel_session`；HttpOnly、SameSite=Strict、作用域在面板路径下）。
+    - **API Token**：在安全页创建，请求头 `Authorization: Bearer 3sui_…`。只有 Bearer 方案才被当作令牌；令牌无效、已撤销或格式不对
+      一律 401，不会退回去看 cookie；其他方案的 `Authorization`（如反向代理的 Basic）被忽略。
+
+    文档里每个操作的 `security` 标明它接受哪种身份：同时列出 `sessionCookie` 与 `bearerToken` 的，两者都行；只列
+    `sessionCookie` 的带有扩展 `x-session-only: true`，**令牌访问得到 403 `session_required`**（改账号、两步验证、令牌管理、
+    用户、设置、证书写入、备份、日志等一切会改变配置或能看到敏感内容的端点）。
+
+    ## 默认凭据
+
+    首次启动（以及 `reset-admin`）建出的账号是公开的默认凭据 `admin/admin`。改掉它之前（`GET /account` 的 `must_change` 为 true），
+    除读账号（`GET /account`）、改账号（`PUT /account`）与登出之外的所有端点，会话与令牌一律得到 403 `credentials_change_required`。
+    此时 `PUT /account` 必须同时给出新的用户名与新的密码。
+
+    ## 登录之后
+
+    登录成功之后，所有操作都不再要求第二次输入密码或验证码：会话（或令牌）本身就是授权。密码与验证码只出现在登录（`POST /auth/login`，
+    失败计入登录限速：5 次失败封 15 分钟，按真实客户端 IP，封禁时 429 `rate_limited` 并带 `Retry-After`）与确认开启两步验证
+    （`POST /account/2fa/enable`）上。请求里多带 `password`、`code` 这类已取消的字段会被当作未知字段拒绝（400 `bad_request`）。
+
+    ## 请求与响应约定
+
+    - 会改变状态的请求（POST/PUT/PATCH/DELETE）必须带 `Content-Type: application/json`，否则 415 `unsupported_media_type`。
+      例外是两个 multipart 上传端点（备份导入、核心上传），它们靠 SameSite=Strict 的会话 cookie 与必带的自定义请求头 `X-Requested-With`（值不限，缺了 400 `bad_request`）防 CSRF。
+      **没有请求体的 POST/DELETE 也要带这个头**（body 可发 `{}`）。
+    - JSON 请求体上限 64 KiB（超了 413 `too_large`），**不认识的字段会被拒绝**（400 `bad_request`），拼错字段名不会被悄悄忽略。
+    - 响应都是 JSON 并带 `Cache-Control: no-store`；时间是 RFC 3339（UTC）。`PUT` 是整体替换：漏写的字段按空值处理，
+      需要保留的值要原样回传（读到什么就提交什么）。
+    - 错误统一是 `{"error": {"code": "…", "message": "…"}}`（见 `Error`）。`code` 给程序判断，`message` 是英文原话（可能含 sing-box 的原话）。
+    - 改入站、出站、路由规则、DNS、用户的写入会在**同一个事务里**应用 sing-box 配置，sing-box 拒绝时整个写入回滚：
+      422 `config_rejected`（配置被 `sing-box check` 拒绝）或 500 `core_start_failed`（核心起不来，已回滚）。
+      每次应用都会重启核心、断开现有连接，期间请求可能要几秒。没装核心时只改库。
+
+    ## 只写不读的字段
+
+    密码、私钥、令牌明文都**只写不读**，文档在各字段上写明：API Token 明文只在创建响应里出现一次；WireGuard 私钥与 DNS 提供商、
+    备份目标、通知通道的凭据读取时只有"是否已设置"；Reality 私钥与出站密码对令牌脱敏（读到空串），登录会话才能读到原值。
+
+    ## 用 curl 调用
+
+    ```sh
+    BASE=https://panel.example.com/<面板路径>
+    TOKEN=3sui_…        # 安全页创建
+    curl -sS -H "Authorization: Bearer $TOKEN" $BASE/api/v1/core
+    curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{}' $BASE/api/v1/core/restart
+    curl -sS -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"enabled":false}' $BASE/api/v1/inbounds/1
+    ```
+servers:
+  - url: https://{host}/{panelPath}
+    description: 面板（前端与 API 都在面板路径下）
+    variables:
+      host:
+        default: panel.example.com
+        description: 面板的域名（可含端口）
+      panelPath:
+        default: panelpath
+        description: 面板路径，1–64 个字符的 `[A-Za-z0-9_-]`；缺省 `3s-ui`（`3s-ui reset-admin` 会打印）
+security:
+  - sessionCookie: []
+  - bearerToken: []
+tags:
+  - name: 文档
+    description: API 文档本身
+  - name: 登录与账号
+    description: 登录、退出与管理员账号
+  - name: 两步验证
+    description: TOTP 两步验证
+  - name: 人机验证
+    description: 登录页的 Cloudflare Turnstile
+  - name: API Token
+    description: 给脚本用的令牌（只能访问普通 API）
+  - name: 核心
+    description: sing-box 核心的状态与启停
+  - name: 核心版本
+    description: 核心的安装、上传、切换与回滚
+  - name: 入站
+    description: 七种协议的入站
+  - name: 用户
+    description: 用户、配额与到期
+  - name: 订阅
+    description: 客户端拉取的订阅与规则集（在面板路径之外）
+  - name: 分享链接
+    description: 导出用户的分享链接与订阅地址（会吐出凭据）
+  - name: 流量与状态
+    description: 流量统计、服务器状态与入站端口健康检查
+  - name: 在线连接
+    description: 在线连接与踢人
+  - name: 出站
+    description: 出站、分组与 Warp
+  - name: 路由规则
+    description: 服务端路由规则与兜底出站
+  - name: DNS
+    description: sing-box 服务端的 DNS
+  - name: 分流模板
+    description: 订阅里的分流：预设模板的选用、Clash 的分流模式、自定义规则
+  - name: 证书
+    description: 证书申请、上传、续签、ACME 与 DNS-01 提供商
+  - name: 设置
+    description: 地址、PROXY protocol、核心路径与面板 HTTPS
+  - name: 备份
+    description: 备份的导出、导入与定时备份
+  - name: 通知
+    description: 通知通道、事件与阈值
+  - name: Telegram Bot
+    description: Telegram Bot 的开关与白名单
+  - name: 日志
+    description: 面板与核心的日志
+  - name: 面板更新
+    description: 面板的版本检查与自更新
+paths:
+  /api/v1/openapi.yaml:
+    get:
+      operationId: getOpenapi
+      tags: [文档]
+      summary: 取得这份 OpenAPI 文档
+      description: 返回面板内嵌的 OpenAPI 3.0 YAML（`application/yaml`）。内容与部署无关、没有凭据；面板路径是 `{panelPath}` 变量。
+      responses:
+        '200':
+          description: OpenAPI 文档
+          content:
+            application/yaml:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      tags: [登录与账号]
+      summary: 登录
+      description: |
+        成功时在响应里设置会话 cookie `panel_session`（HttpOnly、SameSite=Strict、作用域在面板路径下）；经 HTTPS 访问时改名 `__Secure-panel_session` 并带 Secure，与 HTTP 的分开，同一主机先后走 HTTPS 与 HTTP 时互不覆盖。
+        已开启两步验证时，密码对但没带 `code` 返回 401 `totp_required`（不建会话），客户端补上验证码重发；验证码错误或已用过与
+        密码错误同为 401 `invalid_credentials`。登录失败计入限速（5 次失败封 15 分钟，按真实客户端 IP）。
+
+        开启了人机验证（见 `GET /auth/options`）时，请求必须带请求头 `X-Turnstile-Token`（浏览器里 Turnstile 组件给出的一次性令牌，
+        每次登录尝试都要换新的）。令牌缺失、无效、过期或用过：403 `challenge_failed`；面板连不上 Cloudflare：502 `challenge_unavailable`。
+        这道关卡在登录限速之前，所以这两种失败不计入限速。
+      security: []
+      parameters:
+        - name: X-Turnstile-Token
+          in: header
+          required: false
+          description: Turnstile 令牌；没开启人机验证时忽略
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: 登录成功，`Set-Cookie` 里有会话
+          headers:
+            Set-Cookie:
+              description: 会话 cookie `panel_session`（HTTPS 下为 `__Secure-panel_session`）
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: 用户名或密码错误（`invalid_credentials`），或需要两步验证码（`totp_required`）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: 人机验证没通过（`challenge_failed`）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502':
+          description: 面板连不上 Cloudflare，没法校验人机验证令牌（`challenge_unavailable`）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/auth/options:
+    get:
+      operationId: getLoginOptions
+      tags: [登录与账号]
+      summary: 登录页要知道的选项
+      description: 不需要登录：登录页在登录之前要据此决定是否显示人机验证组件。只有公开的站点密钥。
+      security: []
+      responses:
+        '200':
+          description: 选项
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginOptions' }
+
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      tags: [登录与账号]
+      summary: 退出登录
+      description: 作废当前会话并清除 cookie。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '204': { description: 已退出 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/account:
+    get:
+      operationId: getAccount
+      tags: [登录与账号]
+      summary: 当前账号
+      description: 令牌也可以读；账号还是默认凭据时同样放行（见"默认凭据"）。
+      responses:
+        '200':
+          description: 管理员用户名与是否必须先改掉默认凭据
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      operationId: updateAccount
+      tags: [登录与账号]
+      summary: 修改用户名或密码
+      description: |
+        **改密码**（只改用户名不算）会在同一事务里撤销所有 API Token 和其他会话，所以令牌躲不过"怀疑泄露就改密码"这一步。
+
+        账号还是默认凭据（`must_change`）时也放行，且必须同时换掉用户名与密码（只换一样 400 `invalid_input`），成功后解除。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateAccountRequest' }
+      responses:
+        '200':
+          description: 修改后的账号
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/account/2fa:
+    get:
+      operationId: getTwoFactorStatus
+      tags: [两步验证]
+      summary: 两步验证是否已开启
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      responses:
+        '200':
+          description: 状态
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TwoFactorStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/account/2fa/setup:
+    post:
+      operationId: setupTwoFactor
+      tags: [两步验证]
+      summary: 开启两步验证的第一步：取得密钥
+      description: "换取 TOTP 密钥与 `otpauth://` URI，扫码后用 `/account/2fa/enable` 确认；确认之前不生效。没有请求体（要带 `Content-Type: application/json`，body 发 `{}`）。已开启时 400。"
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '200':
+          description: 待确认的密钥。**只在这里出现**，面板不会再把它读出来
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TwoFactorSetup' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/account/2fa/enable:
+    post:
+      operationId: enableTwoFactor
+      tags: [两步验证]
+      summary: 确认并开启两步验证
+      description: 用验证器里当前的 6 位验证码确认（`setup` 之后）。验证码错误 400 `invalid_code`。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, description: '6 位验证码' }
+      responses:
+        '204': { description: 已开启 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/account/2fa/disable:
+    post:
+      operationId: disableTwoFactor
+      tags: [两步验证]
+      summary: 停用两步验证
+      description: "没有请求体（要带 `Content-Type: application/json`，body 发 `{}`）。没开启时 400。"
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '204': { description: 已停用 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/account/turnstile:
+    get:
+      operationId: getTurnstile
+      tags: [人机验证]
+      summary: 人机验证的配置
+      description: 秘密密钥只写不读，响应里没有它。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      responses:
+        '200':
+          description: 配置
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TurnstileStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+    put:
+      operationId: updateTurnstile
+      tags: [人机验证]
+      summary: 保存密钥并开启人机验证
+      description: |
+        保存前先用秘密密钥向 Cloudflare 试一次，密钥不对当场 400；连不上 Cloudflare 也是 400（没法确认密钥就不开启，免得把自己锁在登录页外面）。
+        `secret` 留空表示沿用已保存的秘密密钥（只改站点密钥时不必重填）；还没有已保存的则 400。
+        **开启的前提**：面板自己已启用 TLS（面板 HTTPS 在监听），并且设置了带域名的面板对外地址（主机不能是 IP：Turnstile 的 Widget 绑定域名）。
+        缺哪个，409 `turnstile_prerequisites`（`GET` 的 `missing` 列出缺的条件），什么也不保存。前提只在保存时检查：已经开启的，之后关掉 TLS 或改了域名不会把登录页锁死，也不影响关闭。
+        站点密钥是否与秘密密钥配对无从验证：写错了登录页的组件加载不出来，那时在服务器上运行 `3s-ui reset-admin` 会关掉人机验证。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TurnstileUpdate' }
+      responses:
+        '200':
+          description: 保存后的配置
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TurnstileStatus' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: deleteTurnstile
+      tags: [人机验证]
+      summary: 关闭人机验证
+      description: "清掉两个密钥，登录不再要人机验证。没有请求体（要带 `Content-Type: application/json`，body 发 `{}`）。"
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '204': { description: 已关闭 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/tokens:
+    get:
+      operationId: listTokens
+      tags: [API Token]
+      summary: API Token 列表
+      description: 只有元数据（提示、备注、创建与最近使用时间），任何响应都没有可用于鉴权的内容。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      responses:
+        '200':
+          description: 令牌元数据
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ApiToken' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+    post:
+      operationId: createToken
+      tags: [API Token]
+      summary: 创建 API Token
+      description: "**明文令牌只在这个响应里出现这一次**，库里只存 SHA-256。"
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTokenRequest' }
+      responses:
+        '201':
+          description: 新令牌，含明文
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreatedApiToken' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/tokens/{id}:
+    delete:
+      operationId: revokeToken
+      tags: [API Token]
+      summary: 撤销 API Token
+      description: 立即生效。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: 已撤销 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/core:
+    get:
+      operationId: getCore
+      tags: [核心]
+      summary: sing-box 核心状态
+      responses:
+        '200':
+          description: 核心状态
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CoreStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/core/start:
+    post:
+      operationId: startCore
+      tags: [核心]
+      summary: 启动核心
+      description: 用数据库里的配置生成并 `sing-box check`，通过才启动。令牌也可以用（不涉及凭据与数据）。
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '200': { $ref: '#/components/responses/CoreStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/core/stop:
+    post:
+      operationId: stopCore
+      tags: [核心]
+      summary: 停止核心
+      description: 停止后所有代理连接中断，直到有人再启动。令牌也可以用。
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '200': { $ref: '#/components/responses/CoreStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/core/restart:
+    post:
+      operationId: restartCore
+      tags: [核心]
+      summary: 重启核心
+      description: 重新生成配置、check 通过后重启，断开所有连接。令牌也可以用。
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '200': { $ref: '#/components/responses/CoreStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/core/template:
+    get:
+      operationId: getCoreTemplate
+      tags: [核心]
+      summary: 核心基础模板
+      description: |
+        设置里的「核心模板」：一段 JSON 对象文本，没有模板时是空串。sing-box 配置里面板没有页面的通用项（`ntp`、`certificate`、`log.output`、
+        `experimental.cache_file` 之类）写在这里，面板生成的配置盖在它上面。只认登录会话（模板里可能有密钥）。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      responses:
+        '200':
+          description: 当前模板
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CoreTemplate' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+    put:
+      operationId: updateCoreTemplate
+      tags: [核心]
+      summary: 修改核心基础模板
+      description: |
+        整体替换模板。**内容变了会在同一个事务里落库并重启核心**（断开所有连接，`sing-box check` 不过或核心起不来就整个回滚，模板不变），
+        没变不碰核心。合并规则：两边都是对象就按键递归合并，其余情况（数组、标量、类型对不上）以面板生成的值为准，面板没写的键保留模板的值；
+        空串、只有空白与 `{}` 都等于没有模板，此时生成的配置与没有这个功能时逐字节相同。
+        模板必须是 JSON 对象、不超过 32 KiB（按字节），顶层不得有 `inbounds`、`outbounds`、`endpoints`（由入站、出站页面生成）；返回的是去掉首尾空白后保存的文本。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CoreTemplate' }
+      responses:
+        '200':
+          description: 保存后的模板
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CoreTemplate' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/core/versions:
+    get:
+      operationId: listCoreVersions
+      tags: [核心版本]
+      summary: 已安装的核心版本与后台操作状态
+      description: |
+        安装、上传、切换、回滚都在后台进行（返回 202），进度（`op`）与最近一次结果（`last`，只在内存里，面板重启即失）都从这里读，
+        进行中时轮询它即可。`custom_path` 非空表示设置里指定了核心路径，版本管理不接管（安装、上传、切换、回滚都 409 `core_custom_path`）。
+      responses:
+        '200': { $ref: '#/components/responses/CoreVersions' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/core/releases:
+    get:
+      operationId: listCoreReleases
+      tags: [核心版本]
+      summary: 发行版来源上可安装的核心版本
+      description: 来自发行版来源（缺省 GitHub 的 SagerNet/sing-box，结果缓存 10 分钟）。取不到时仍是 200，`error` 非空，页面照样可以手动上传。
+      responses:
+        '200':
+          description: 发行版列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CoreReleases' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/core/release-source:
+    put:
+      operationId: setCoreReleaseSource
+      tags: [核心版本]
+      summary: 设置核心的发行版来源
+      description: 只决定列表从哪里来（`owner/repo` 与资产名模板，模板只认 `{version}`、`{os}`、`{arch}` 且必须含 `{version}`），不下载也不运行任何东西。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CoreReleaseSource' }
+      responses:
+        '200':
+          description: 保存后的来源
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CoreReleaseSource' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/core/versions/install:
+    post:
+      operationId: installCoreVersion
+      tags: [核心版本]
+      summary: 从发行版来源安装并切换到某个版本
+      description: |
+        会让面板下载并运行新的核心二进制。先做不运行程序的检查（自定义路径、有操作进行中、没有资产或没有 sha256 摘要、
+        新核心没有统计且没勾 `accept_no_stats`），不通过直接拒绝。后台依次下载、校验 sha256、解包、运行 `version`，
+        再按新核心生成配置、check、重启、健康检查，失败自动回滚。官方发行版没有 `with_v2ray_api`，不勾 `accept_no_stats` 时只安装不切换
+        （`last.code = core_no_stats`），装上的版本留在列表里。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VersionAction' }
+      responses:
+        '202': { $ref: '#/components/responses/CoreVersionsAccepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+
+  /api/v1/core/versions/switch:
+    post:
+      operationId: switchCoreVersion
+      tags: [核心版本]
+      summary: 切换到已安装的某个版本
+      description: 流程与失败回滚同安装；`id` 是 `GET /core/versions` 里的版本 id。目标不带统计且没勾 `accept_no_stats` 返回 400 `core_no_stats`。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VersionAction' }
+      responses:
+        '202': { $ref: '#/components/responses/CoreVersionsAccepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/core/versions/rollback:
+    post:
+      operationId: rollbackCoreVersion
+      tags: [核心版本]
+      summary: 回滚到上一个版本
+      description: 没有上一个版本时 404 `core_version_not_found`。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VersionAction' }
+      responses:
+        '202': { $ref: '#/components/responses/CoreVersionsAccepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/core/versions/upload:
+    post:
+      operationId: uploadCoreVersion
+      tags: [核心版本]
+      summary: 上传核心（自己编译的二进制，或官方 tar.gz）并切换
+      description: |
+        **multipart/form-data**，不要求 `Content-Type: application/json`，但要带自定义请求头 `X-Requested-With`（防 CSRF）。
+        文本字段 `accept_no_stats`（可省略）必须排在文件 `binary` **之前**；文件先解进暂存目录、只检查格式（不运行），损坏的包 400 `invalid_input`。
+        重复、未知或超长（4 KiB）的字段 400 `bad_request`；上限 201 MiB（413 `too_large`）。
+        这是保留流量统计的主路径：`make core` 的自编译产物带 `with_v2ray_api`。后台处理，202 之后轮询 `GET /core/versions`。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [binary]
+              properties:
+                accept_no_stats: { type: string, enum: ['true', 'false'], description: '新核心不带流量统计时也切换' }
+                binary: { type: string, format: binary, description: '核心二进制或官方 tar.gz（必须是最后一个字段）' }
+      responses:
+        '202': { $ref: '#/components/responses/CoreVersionsAccepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /api/v1/core/versions/{id}:
+    delete:
+      operationId: deleteCoreVersion
+      tags: [核心版本]
+      summary: 删除一个已安装的版本
+      description: 当前与上一个版本不能删（409 `conflict`），有后台操作进行时也 409。不运行程序。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 版本 id，形如 `1.14.4+3fa9c1d2`（版本号加 sha256 前 8 位）
+          schema: { type: string }
+      responses:
+        '204': { description: 已删除 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/inbounds/protocols:
+    get:
+      operationId: listInboundProtocols
+      tags: [入站]
+      summary: 各协议允许的 TLS 方式与传输
+      description: 前端据此渲染表单；规则只写在后端 `inbound/spec.go`。`user_routing` 表示经这种入站进来的连接能被路由规则的「用户」条件匹配。
+      responses:
+        '200':
+          description: 七种协议的可选项
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/InboundProtocol' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/inbounds:
+    get:
+      operationId: listInbounds
+      tags: [入站]
+      summary: 入站列表
+      description: 令牌读到的 Reality 私钥是空串（公钥照常），登录会话读到原值。
+      responses:
+        '200':
+          description: 入站列表（空列表是 `[]`）
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Inbound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: createInbound
+      tags: [入站]
+      summary: 创建入站
+      description: |
+        只认登录会话：它接受证书/私钥文件路径和 Hysteria2 的伪装网址，令牌否则能借此探测服务器上的文件、让服务器访问内网。
+        `port` 为 0 或省略表示自动分配。证书模式下证书二选一：`tls.cert_id`（面板证书，推荐，必须已签发且文件可读）或手填
+        `certificate_path`/`key_path`，同时给出 400。Reality 的私钥可以省略（自动生成），公钥总由私钥推出、请求里的值被忽略。
+        创建总是启用。写入与应用 sing-box 配置在同一个事务里。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Inbound' }
+      responses:
+        '201':
+          description: 创建的入站
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Inbound' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/inbounds/{id}:
+    get:
+      operationId: getInbound
+      tags: [入站]
+      summary: 读取一个入站
+      description: 令牌读到的 Reality 私钥是空串。
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 入站
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Inbound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: updateInbound
+      tags: [入站]
+      summary: 整体替换一个入站
+      description: |
+        只认登录会话。协议、创建时间、启用状态不变。原样回传读到的对象则 Reality 密钥不变，私钥留空即重新生成。
+        同一个事务里改库并应用 sing-box 配置，失败整个回滚。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Inbound' }
+      responses:
+        '200':
+          description: 替换后的入站
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Inbound' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+    patch:
+      operationId: setInboundEnabled
+      tags: [入站]
+      summary: 启用或停用入站
+      description: 令牌也可以用。`enabled` 必填（缺了 400，不会当成 false 把入站停掉）。令牌读到的响应里 Reality 私钥是空串。
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetEnabled' }
+      responses:
+        '200':
+          description: 更新后的入站
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Inbound' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+    delete:
+      operationId: deleteInbound
+      tags: [入站]
+      summary: 删除入站
+      description: 令牌也可以用。被路由规则引用（含停用的规则）时 409 `conflict` 并列出规则；用户在该入站下的凭据随之级联删除。
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: 已删除 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/users:
+    get:
+      operationId: listUsers
+      tags: [用户]
+      summary: 用户列表
+      description: 全部用户端点都只认登录会话（令牌 403，含读取）。响应不含凭据和订阅令牌。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      responses:
+        '200':
+          description: 用户列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+    post:
+      operationId: createUser
+      tags: [用户]
+      summary: 创建用户
+      description: |
+        凭据按入站协议自动生成，也可手填：`default_password` 给所有用密码的入站用同一个密码，`credentials` 对单个入站指定 UUID 或密码
+        （优先于默认密码）。**API 创建时省略 `inbound_ids` 就是不绑定任何入站**（只有网页的新建对话框默认勾选全部入站）。
+        之后新建的入站不会自动绑定。同一个事务里改库并应用 sing-box 配置。
+        手填的凭据（`default_password` 或 `credentials` 里有非空的 UUID/密码）先检查格式（400）；同一入站里别的用户已有同样的 UUID，
+        或同样的密码（Trojan、Hysteria2、AnyTLS，服务端靠密码认人）时 409。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserInput' }
+      responses:
+        '201':
+          description: 创建的用户
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/users/{id}:
+    get:
+      operationId: getUser
+      tags: [用户]
+      summary: 读取一个用户
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 用户
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: updateUser
+      tags: [用户]
+      summary: 整体替换一个用户
+      description: |
+        **必须显式给出 `inbound_ids`**（省略返回 400；`[]` 表示有意全部解除），否则漏写会悄悄销毁凭据。
+        编辑不换凭据（已绑定的保持，新绑定才生成）；调高配额、续期当场恢复被暂停的用户。
+
+        `credentials` 里手填了的**已绑定**入站会替换凭据（客户端要更新），没有列出的保持原样：接口从不回显凭据，所以省略就是不变，
+        不像 `inbound_ids` 那样整体替换。`default_password` 只给这次新绑定的入站用。格式与冲突的规则同创建用户；只有 UUID 的协议（VLESS、VMess）对密码、只有密码的协议对 UUID 手填一律 400。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserInput' }
+      responses:
+        '200':
+          description: 更新后的用户
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+    patch:
+      operationId: setUserEnabled
+      tags: [用户]
+      summary: 启用或停用用户
+      description: 管理员的启停开关，与配额造成的暂停（`state` 为 `exhausted`/`expired`）互不影响。停用的用户订阅地址返回 404。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetEnabled' }
+      responses:
+        '200':
+          description: 更新后的用户
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+    delete:
+      operationId: deleteUser
+      tags: [用户]
+      summary: 删除用户
+      description: 被路由规则（含停用的规则）引用时 409 `conflict` 并列出规则。凭据随之级联删除。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: 已删除 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/users/{id}/subscription/reset:
+    post:
+      operationId: resetSubscription
+      tags: [订阅]
+      summary: 重置用户的订阅令牌
+      description: 旧订阅地址立即 404。只作废凭据、不导出；不返回新地址，新地址从 `POST /share-links` 取得。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '204': { description: 已重置 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/users/{id}/connections:
+    delete:
+      operationId: closeUserConnections
+      tags: [在线连接]
+      summary: 断开某个用户的全部连接
+      description: 被断开的客户端通常马上重连，要挡住某个用户得停用他。核心不带 `with_clash_api` 时 503 `clash_api_unsupported`，没在运行 503 `core_not_running`。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 断开了几条
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [closed]
+                properties:
+                  closed: { type: integer, description: '被断开的连接数' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/connections:
+    get:
+      operationId: listConnections
+      tags: [在线连接]
+      summary: 在线连接列表
+      description: 只认登录会话（含客户端 IP 与访问的域名，与日志同样敏感）。`available` 为 false 时 `reason` 是 `unsupported`（核心没编译 Clash API）或 `not_running`。用户由面板从核心日志按入站与来源地址尽力对出，对不上时 `user_id` 为 0。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      responses:
+        '200':
+          description: 连接列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Connections' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/connections/{id}:
+    delete:
+      operationId: closeConnection
+      tags: [在线连接]
+      summary: 断开一条连接
+      description: 连接已经结束时 404 `connection_not_found`；核心不支持或没运行时 503（`clash_api_unsupported`、`core_not_running`）。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 连接 id（取自连接列表）
+          schema: { type: string }
+      responses:
+        '204': { description: 已断开 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/traffic:
+    get:
+      operationId: getTraffic
+      tags: [流量与状态]
+      summary: 每个用户的累计流量
+      description: 按用户的统计依赖 sing-box 的 V2Ray API（要自编译核心）。不可用时 `available` 为 false，`reason` 是 `unsupported` 或 `not_running`。令牌也可以读（只有字节数）。
+      responses:
+        '200':
+          description: 流量
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Traffic' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/traffic/history:
+    get:
+      operationId: getTrafficHistory
+      tags: [流量与状态]
+      summary: 流量历史（按天或按月）
+      description: 令牌也可以读。日期按采集器同一个时区划分，没有流量的桶补零。
+      parameters:
+        - name: range
+          in: query
+          required: false
+          description: 档位：`7d`、`30d`（缺省）、`90d` 按天，`12m` 按月
+          schema: { type: string, enum: [7d, 30d, 90d, 12m], default: 30d }
+      responses:
+        '200':
+          description: 流量历史
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrafficHistory' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/system:
+    get:
+      operationId: getSystem
+      tags: [流量与状态]
+      summary: 服务器状态（CPU、内存、磁盘、网络）
+      description: 令牌也可以读。第一轮采样完成前 503 `not_ready`（带 `Retry-After`）；某一类读不出来只影响它自己（列在 `unavailable` 里）；五类全部读不出来才是 503 `metrics_unavailable`。
+      responses:
+        '200':
+          description: 服务器状态
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SystemStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/health:
+    get:
+      operationId: getHealth
+      tags: [流量与状态]
+      summary: 入站端口的健康检查结果
+      description: 只做本机检查（核心有没有在监听那个端口），防火墙与云安全组要从外部验证。令牌也可以读。
+      responses:
+        '200':
+          description: 最近一次检查
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/health/check:
+    post:
+      operationId: checkHealth
+      tags: [流量与状态]
+      summary: 立即重查入站端口
+      description: 只认登录会话且限频（太快 429 `rate_limited`，带 `Retry-After`）；手动重查不计入告警的连续失败次数。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '200':
+          description: 重查后的结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /api/v1/share-links:
+    post:
+      operationId: exportShareLinks
+      tags: [分享链接]
+      summary: 导出用户的分享链接与订阅地址
+      description: |
+        整个 API 里**只有它会吐出用户凭据**，所以只认登录会话；用 POST 免得凭据进 URL 与访问日志，响应 `no-store`。
+        `user_ids` 为空表示全部用户。链接包含停用或被暂停用户的凭据（`enabled` 标出入站是否启用）。订阅地址的前缀是设置里的
+        `public_url`，没设置时是以 `/` 开头的路径。节点地址取法：设置的 `node_address` → `public_url` 的主机 → 本次请求的 Host
+        （只在它像公网地址时采用），都不行返回 400 `node_address_required`。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShareLinksRequest' }
+      responses:
+        '200':
+          description: 每个用户一项
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/UserLinks' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /sub/{token}:
+    servers:
+      - url: https://{host}
+        description: 订阅在面板路径**之外**，直接挂在域名根下
+        variables:
+          host:
+            default: panel.example.com
+    get:
+      operationId: getSubscription
+      tags: [订阅]
+      summary: 拉取订阅（客户端配置）
+      description: |
+        客户端拉取的端点，不走鉴权、只凭令牌（`users.sub_token`，每次请求按令牌查库，重置后旧地址立即 404）。
+        **无效令牌、被管理员停用的用户、GET/HEAD 以外的方法，都是与面板之外任何不存在的路径完全相同的 404**，不暴露这里是面板。
+        被配额暂停（超额、到期）的用户照常 200、给真实节点，剩余流量与到期由 `Subscription-Userinfo` 头告诉客户端。
+        格式：`?format=clash|sing-box|singbox|v2ray` 优先，其次按 `User-Agent` 自动选，都不中默认 Clash Meta。
+        认不出的 `format` 值当作没给。响应 `Cache-Control: no-store`（内容里是用户的凭据）。
+        sing-box 格式要客户端 1.14 及以上。
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          description: 订阅令牌（32 个 URL-safe 字符），从 `POST /share-links` 的订阅地址里取
+          schema: { type: string }
+        - name: format
+          in: query
+          required: false
+          description: 客户端格式；省略时按 User-Agent 自动选
+          schema: { type: string, enum: [clash, sing-box, singbox, v2ray] }
+      responses:
+        '200':
+          description: 订阅内容
+          headers:
+            Subscription-Userinfo:
+              description: '`upload=<字节>; download=<字节>; total=<字节>; expire=<Unix 秒>`，不限量或不过期为 0，四键总写'
+              schema: { type: string }
+            Profile-Update-Interval:
+              description: 建议的刷新间隔（小时），固定 24
+              schema: { type: string }
+            Profile-Title:
+              description: 配置名（用户名），非 ASCII 用 `base64:` 编码
+              schema: { type: string }
+            Content-Disposition:
+              description: '`filename*=UTF-8''''…`'
+              schema: { type: string }
+          content:
+            text/yaml:
+              schema: { type: string, description: 'Clash Meta（mihomo）完整配置' }
+            application/json:
+              schema: { type: string, description: 'sing-box 完整客户端配置' }
+            text/plain:
+              schema: { type: string, description: 'v2ray：各节点分享链接一行一条，整体 base64，不带分流（Snell 不在其中）' }
+        '404':
+          description: 令牌无效、用户被停用或方法不对（一律是同一个 404，不是 JSON 错误体）
+          content:
+            text/plain:
+              schema: { type: string }
+        '500':
+          description: 内部错误（纯文本 `internal error`，不是 JSON 错误体）
+          content:
+            text/plain:
+              schema: { type: string }
+
+  /sub/{token}/rules/{file}:
+    servers:
+      - url: https://{host}
+        description: 订阅在面板路径**之外**，直接挂在域名根下
+        variables:
+          host:
+            default: panel.example.com
+    get:
+      operationId: getSubscriptionRuleSet
+      tags: [订阅]
+      summary: 下载订阅引用的规则集文件
+      description: |
+        面板缓存的 Loyalsoldier 规则集，由订阅里的分流规则引用，让客户端不必直连上游（上游在大陆常被墙）。只认令牌；令牌无效、用户停用、
+        文件名不对、文件不存在一律是与订阅相同的 404。支持条件请求（`If-Modified-Since`、`Range`）。
+        文件格式随客户端：sing-box 是面板编译的 `.srs`，Clash 是上游的 `.yaml` 原文；v2ray 格式不带分流，用不到它。
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          description: 订阅令牌
+          schema: { type: string }
+        - name: file
+          in: path
+          required: true
+          description: 规则集文件名，形如 `loyalsoldier-google.srs`
+          schema: { type: string }
+      responses:
+        '200':
+          description: 规则集文件
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+            text/plain:
+              schema: { type: string }
+        '304': { description: 未修改（条件请求） }
+        '404':
+          description: 令牌、用户或文件不存在（同订阅的 404）
+          content:
+            text/plain:
+              schema: { type: string }
+
+  /api/v1/outbounds/types:
+    get:
+      operationId: listOutboundTypes
+      tags: [出站]
+      summary: 各出站类型的字段定义
+      description: 前端据此渲染表单。`builtin` 是不在库里、不能改删、但可以被引用的内置出站（`direct`）。
+      responses:
+        '200':
+          description: 字段定义
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OutboundCatalog' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/outbounds:
+    get:
+      operationId: listOutbounds
+      tags: [出站]
+      summary: 出站列表
+      description: 令牌读到的 `options.password` 是空串（上游代理的凭据）。WireGuard 私钥对会话也不返回，只有 `options.public_key`。
+      responses:
+        '200':
+          description: 出站列表（不含内置的 direct）
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Outbound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: createOutbound
+      tags: [出站]
+      summary: 创建出站
+      description: |
+        只认登录会话：它让服务器去连接请求里给的任意地址（上游代理、urltest 的测速网址），令牌否则能借此探测内网。
+        `tag` 就是 sing-box 里的标签（`^[a-z0-9][a-z0-9_-]{0,31}$`，保留 `direct`、`block`、`dns`、`reject`），全局唯一。
+        `detour`、分组成员引用的出站必须存在，出站之间不能成环（含引用自己）。WireGuard 的 `private_key` 只写不读：
+        加密存放，之后任何读取都没有它。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Outbound' }
+      responses:
+        '201':
+          description: 创建的出站
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Outbound' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/outbounds/warp:
+    post:
+      operationId: registerWarp
+      tags: [出站]
+      summary: 一键注册 Warp 并建成 WireGuard 出站
+      description: |
+        服务器向 Cloudflare 注册一台免费 Warp 设备（只发本机生成的公钥），把结果建成一个 WireGuard 出站。**必须显式同意 Cloudflare
+        的服务条款**（`accept_terms`），面板不替管理员同意。这个注册接口没有公开文档、时常变化，属于尽力而为；失败时用手动导入
+        wg-quick 配置（即 `POST /outbounds` 创建 `wireguard` 类型）是可靠的路。删除出站不会在 Cloudflare 注销设备。
+        只认登录会话（私钥只写不读，响应里只有公钥）。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tag, accept_terms]
+              properties:
+                tag: { type: string, description: '新出站的标签' }
+                accept_terms: { type: boolean, description: '同意 Cloudflare 的服务条款' }
+      responses:
+        '201':
+          description: 创建的 WireGuard 出站
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Outbound' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+
+  /api/v1/outbounds/{id}:
+    get:
+      operationId: getOutbound
+      tags: [出站]
+      summary: 读取一个出站
+      description: 令牌读到的 `options.password` 是空串。
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 出站
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Outbound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: updateOutbound
+      tags: [出站]
+      summary: 整体替换一个出站
+      description: 只认登录会话。编辑时 WireGuard 私钥留空即保持原值；其余字段原样回传。被引用的出站改 tag 409，要先解除引用（没有级联改名）。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Outbound' }
+      responses:
+        '200':
+          description: 替换后的出站
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Outbound' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+    delete:
+      operationId: deleteOutbound
+      tags: [出站]
+      summary: 删除出站
+      description: 令牌也可以用（删除只会少一个出站）。被路由规则（含停用的）、兜底出站、分组、detour 或 DNS 服务器引用时 409 `conflict`，信息列出全部引用者。
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: 已删除 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/route-rules/conditions:
+    get:
+      operationId: listRouteRuleConditions
+      tags: [路由规则]
+      summary: 路由规则的条件与动作定义
+      description: 前端据此渲染规则表单。语义同 sing-box 默认规则：目标地址一组内"或"，端口一组内"或"，用户、来源、入站、协议各自一组，组与组之间"且"。
+      responses:
+        '200':
+          description: 定义
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RuleCatalog' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/route-rules:
+    get:
+      operationId: listRouteRules
+      tags: [路由规则]
+      summary: 路由规则列表（自上而下匹配）
+      description: 所有读取令牌都可以用，所有写入只认登录会话（每一种写入都会改变流量去向）。
+      responses:
+        '200':
+          description: 按匹配顺序排列的规则
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RouteRule' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: createRouteRule
+      tags: [路由规则]
+      summary: 新建路由规则
+      description: 总是启用并追加到末尾。每条规则至少一个条件；`action` 为 `route` 时 `outbound` 必须是存在的出站（或 `direct`），为 `reject` 时清空。引用的用户、入站必须存在。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RouteRule' }
+      responses:
+        '201':
+          description: 创建的规则
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/route-rules/order:
+    put:
+      operationId: reorderRouteRules
+      tags: [路由规则]
+      summary: 重排路由规则
+      description: '`ids` 必须**恰好**是现有的全部规则（重复 400 `invalid_input`；多了或少了 409 `conflict`，说明列表过时了，重新读取再试）。'
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reorder' }
+      responses:
+        '200':
+          description: 新顺序的规则列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RouteRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/route-rules/{id}:
+    get:
+      operationId: getRouteRule
+      tags: [路由规则]
+      summary: 读取一条路由规则
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 规则
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteRule' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: updateRouteRule
+      tags: [路由规则]
+      summary: 整体替换一条路由规则
+      description: 启用状态与创建时间不变。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RouteRule' }
+      responses:
+        '200':
+          description: 替换后的规则
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+    patch:
+      operationId: setRouteRuleEnabled
+      tags: [路由规则]
+      summary: 启用或停用路由规则
+      description: 只认登录会话（停用一条拒绝规则同样能放开流量）。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetEnabled' }
+      responses:
+        '200':
+          description: 更新后的规则
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+    delete:
+      operationId: deleteRouteRule
+      tags: [路由规则]
+      summary: 删除路由规则
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: 已删除 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/route/settings:
+    get:
+      operationId: getRouteSettings
+      tags: [路由规则]
+      summary: 路由设置（兜底出站）
+      description: 没有规则命中的流量走兜底出站，缺省 `direct`。`outbounds` 是可以选作兜底的出站（内置的在前）。
+      responses:
+        '200':
+          description: 设置
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      operationId: updateRouteSettings
+      tags: [路由规则]
+      summary: 修改兜底出站
+      description: 只认登录会话。`final` 必须是存在的出站；`outbounds` 是只读字段，提交时忽略。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RouteSettings' }
+      responses:
+        '200':
+          description: 保存后的设置
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RouteSettings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/dns/servers/types:
+    get:
+      operationId: listDnsServerTypes
+      tags: [DNS]
+      summary: DNS 服务器类型的字段定义
+      description: '`builtin` 是不在库里、不能改删的内置服务器（`local`）。'
+      responses:
+        '200':
+          description: 字段定义
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DNSCatalog' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/dns/servers:
+    get:
+      operationId: listDnsServers
+      tags: [DNS]
+      summary: DNS 服务器列表
+      description: 读取令牌可以用（没有凭据）；DNS 的所有写入只认登录会话（DNS 决定客户端的连接最终连到哪个地址）。
+      responses:
+        '200':
+          description: 服务器列表（不含内置的 local 与 fakeip）
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DNSServer' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: createDnsServer
+      tags: [DNS]
+      summary: 新建 DNS 服务器
+      description: |
+        服务器地址写域名时必须指定 `domain_resolver`（解析它自己的服务器）。`detour` 引用用户的出站，不许是内置 `direct` 或没有任何选项的直连出站。
+        让服务器去连接请求里给的任意地址，所以只认登录会话。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DNSServer' }
+      responses:
+        '201':
+          description: 创建的服务器
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DNSServer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/dns/servers/{id}:
+    get:
+      operationId: getDnsServer
+      tags: [DNS]
+      summary: 读取一个 DNS 服务器
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 服务器
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DNSServer' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: updateDnsServer
+      tags: [DNS]
+      summary: 整体替换一个 DNS 服务器
+      description: 被规则、其他服务器的 `domain_resolver` 或兜底引用时改 tag 409。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DNSServer' }
+      responses:
+        '200':
+          description: 替换后的服务器
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DNSServer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+    delete:
+      operationId: deleteDnsServer
+      tags: [DNS]
+      summary: 删除 DNS 服务器
+      description: 被 DNS 规则（含停用的）、其他服务器的 `domain_resolver` 或兜底引用时 409 `conflict` 并列出引用者。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: 已删除 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/dns/rules/conditions:
+    get:
+      operationId: listDnsRuleConditions
+      tags: [DNS]
+      summary: DNS 规则的条件与动作定义
+      description: 条件是域名后缀、域名、关键字、geosite，加「高级」的查询类型；没有 IP 段与 geoip，也没有用户条件。
+      responses:
+        '200':
+          description: 定义
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RuleCatalog' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/dns/rules:
+    get:
+      operationId: listDnsRules
+      tags: [DNS]
+      summary: DNS 规则列表（自上而下匹配）
+      responses:
+        '200':
+          description: 按匹配顺序排列的规则
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DNSRule' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: createDnsRule
+      tags: [DNS]
+      summary: 新建 DNS 规则
+      description: 总是启用并追加到末尾。`route` 动作的 `server` 是用户的服务器、`local`，或 FakeIP 开着时的 `fakeip`。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DNSRule' }
+      responses:
+        '201':
+          description: 创建的规则
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DNSRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/dns/rules/order:
+    put:
+      operationId: reorderDnsRules
+      tags: [DNS]
+      summary: 重排 DNS 规则
+      description: 同路由规则的重排：`ids` 必须恰好是现有的全部规则（重复 400，多了少了 409）。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reorder' }
+      responses:
+        '200':
+          description: 新顺序的规则列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DNSRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/dns/rules/{id}:
+    get:
+      operationId: getDnsRule
+      tags: [DNS]
+      summary: 读取一条 DNS 规则
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 规则
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DNSRule' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: updateDnsRule
+      tags: [DNS]
+      summary: 整体替换一条 DNS 规则
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DNSRule' }
+      responses:
+        '200':
+          description: 替换后的规则
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DNSRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+    patch:
+      operationId: setDnsRuleEnabled
+      tags: [DNS]
+      summary: 启用或停用 DNS 规则
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetEnabled' }
+      responses:
+        '200':
+          description: 更新后的规则
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DNSRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+    delete:
+      operationId: deleteDnsRule
+      tags: [DNS]
+      summary: 删除 DNS 规则
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: 已删除 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/dns/settings:
+    get:
+      operationId: getDnsSettings
+      tags: [DNS]
+      summary: DNS 全局设置
+      description: 设置本身，加上可以选的服务器与策略（只读，PUT 时原样回传也可以）。
+      responses:
+        '200':
+          description: 设置
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DNSSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      operationId: updateDnsSettings
+      tags: [DNS]
+      summary: 修改 DNS 全局设置
+      description: |
+        只认登录会话，整体替换。兜底服务器不能是 `fakeip`；开 FakeIP 必须先开 `hijack_dns`；有规则交给 `fakeip` 时不能关 FakeIP（409）。
+        `servers` 与 `strategies` 是只读字段，提交时忽略。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DNSSettings' }
+      responses:
+        '200':
+          description: 保存后的设置
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DNSSettings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/dns/preset:
+    post:
+      operationId: applyDnsPreset
+      tags: [DNS]
+      summary: 应用推荐的 DNS 默认值
+      description: |
+        **清空全部 DNS 规则与服务器**，建 `cloudflare`（DoH 1.1.1.1）与 `google`（DoT 8.8.8.8），兜底 cloudflare、策略 `prefer_ipv4`，
+        接管与 FakeIP 关。一个事务，可重复应用。只认登录会话。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '204': { description: 已应用 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/certs:
+    get:
+      operationId: listCerts
+      tags: [证书]
+      summary: 证书列表
+      description: 令牌也可以读。只含域名、状态、到期、结果与文件路径，没有私钥内容。
+      responses:
+        '200':
+          description: 证书列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Cert' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: createCert
+      tags: [证书]
+      summary: 申请证书（ACME）
+      description: |
+        异步：登记后立即 201（状态 `pending`），申请在后台进行，轮询列表看结果。会让服务器对外发 ACME 请求并临时监听端口，所以只认登录会话；
+        **ACME 的邮箱与服务条款必须由管理员先在 `/cert-settings` 里显式同意**，否则 400 `acme_not_configured`。
+        泛域名（`*.example.com`）只能 DNS-01。`challenge` 缺省 `http-01`；`dns-01` 时 `provider` 缺省取第一家已配置的，
+        提供商没配置 400 `dns_provider_not_configured`、不存在 404 `dns_provider_not_found`。域名重复 409。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCert' }
+      responses:
+        '201':
+          description: 登记的证书（`pending`）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cert' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/certs/upload:
+    post:
+      operationId: uploadCert
+      tags: [证书]
+      summary: 上传自己的证书与私钥
+      description: |
+        上传的证书不交给 certmagic，面板不续签，到期前由管理员用 `PUT /certs/{id}` 替换。**私钥只写不读**：响应、日志、错误里都没有私钥。
+        只收 PEM：证书链（叶子在前，最多 8 张，逐级验签）与恰好一把未加密的私钥（PKCS#8/PKCS#1/SEC1），私钥要与叶子配对，
+        证书要在有效期内；域名取 SAN 的 DNS 名。`domain` 在所有证书里唯一（409）。请求体上限 64 KiB。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UploadCert' }
+      responses:
+        '201':
+          description: 创建的证书
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cert' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+
+  /api/v1/certs/{id}:
+    get:
+      operationId: getCert
+      tags: [证书]
+      summary: 读取一张证书
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 证书
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cert' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: replaceCert
+      tags: [证书]
+      summary: 替换上传的证书
+      description: 只限上传的证书（`source=custom`）。新证书必须仍覆盖原来的 `domain`；成功后 sing-box 与面板 HTTPS 不重启就换上新证书。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UploadCert' }
+      responses:
+        '200':
+          description: 替换后的证书
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cert' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+    delete:
+      operationId: deleteCert
+      tags: [证书]
+      summary: 删除证书
+      description: 删记录并清磁盘文件。被入站（含停用的）或面板 HTTPS 引用时 409 `conflict`。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: 已删除 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/certs/{id}/renew:
+    post:
+      operationId: renewCert
+      tags: [证书]
+      summary: 手动续签
+      description: |
+        只限 ACME 证书（上传的证书 400，提示用替换）。已签发的强制续签一次；从未签发成功的"立即重试"。`pending`、`issuing`、正在续签的 409。
+        异步（202），`renewing` 为 true 期间轮询列表，`last_result_at` 变了即有结果。设置没就绪时 400 `acme_not_configured`。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '202':
+          description: 已开始续签
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cert' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/cert-settings:
+    get:
+      operationId: getCertSettings
+      tags: [证书]
+      summary: ACME 设置
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      responses:
+        '200':
+          description: 设置与可选的 CA
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CertSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+    put:
+      operationId: updateCertSettings
+      tags: [证书]
+      summary: 修改 ACME 设置
+      description: |
+        整体替换，保存即生效。`agreed` 必须由管理员显式勾选（面板不替管理员同意条款）。CA 缺省 `letsencrypt_staging`（证书不被客户端信任，
+        跑通后改成正式 CA）。换 CA 后旧 CA 名下的证书要删除重新申请。`cas` 是只读字段。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CertSettings' }
+      responses:
+        '200':
+          description: 保存后的设置
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CertSettings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/dns-providers:
+    get:
+      operationId: listDnsProviders
+      tags: [证书]
+      summary: DNS-01 提供商
+      description: 令牌也可以读。只有字段定义与"是否已设置"（`configured`、`set`），**凭据（连同密文）绝不返回**。
+      responses:
+        '200':
+          description: 提供商列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DNSProvider' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/dns-providers/{id}:
+    put:
+      operationId: setDnsProvider
+      tags: [证书]
+      summary: 保存 DNS 提供商的凭据
+      description: |
+        凭据只写不读：空串或不带的字段保持原值，非空才更换，首次保存必填项要有。值去首尾空白、不许含空白与控制字符、至多 512 字符。
+        保存时不联网验证，错误在签发时出现在证书的 `last_error`。只认登录会话。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 提供商 id（如 `cloudflare`）
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credentials]
+              properties:
+                credentials:
+                  type: object
+                  additionalProperties: { type: string }
+                  description: 字段 id → 值，字段见 `GET /dns-providers`
+      responses:
+        '200':
+          description: 保存后的提供商状态（没有值）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DNSProvider' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteDnsProvider
+      tags: [证书]
+      summary: 清除 DNS 提供商的凭据
+      description: 还有 `dns-01` 证书引用它时 409 `conflict`（否则续签悄悄失败）。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 提供商 id
+          schema: { type: string }
+      responses:
+        '204': { description: 已清除 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/settings:
+    get:
+      operationId: getSettings
+      tags: [设置]
+      summary: 设置
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      responses:
+        '200':
+          description: 四项设置
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+    put:
+      operationId: updateSettings
+      tags: [设置]
+      summary: 修改设置
+      description: |
+        整体替换（漏写按空处理）。
+        顺序：规范化 → 不运行程序的文件检查（`core_binary_path` 必须是可执行文件）→ 运行核心二进制的校验 → 落库。
+        `proxy_protocol` 与 `core_binary_path` 保存后要重启面板/核心才生效。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SettingsUpdate' }
+      responses:
+        '200':
+          description: 保存后的设置
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/panel-https:
+    get:
+      operationId: getPanelHttps
+      tags: [设置]
+      summary: 面板自身的 HTTPS 监听
+      description: |
+        HTTP 监听始终保留，这里另开一个 HTTPS 端口（缺省 443）。`cert_id`、`port` 是保存的设置，重启面板后生效（`restart_required`）；
+        `state` 说的是这次启动时的监听（`active_port`）：`off`（没选证书）、`on`（在监听）、`error`（选了证书却没在监听，原因在 `error`）。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      responses:
+        '200':
+          description: 状态
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PanelHTTPS' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+    put:
+      operationId: updatePanelHttps
+      tags: [设置]
+      summary: 保存面板 HTTPS 的证书与端口
+      description: |
+        只保存，重启面板（`POST /panel/restart`）后生效。`cert_id` 为 0 关闭（端口照样保存，不检查）。
+        开启时检查：证书必须已签发且文件可读（400）；端口 1–65535，不能是面板自己或入站在用的（400），且此刻能监听（被占、无权限 409）。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PanelHTTPSUpdate' }
+      responses:
+        '200':
+          description: 更新后的状态
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PanelHTTPS' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/backup/export:
+    post:
+      operationId: exportBackup
+      tags: [备份]
+      summary: 导出备份（下载）
+      description: |
+        响应是 tar.gz 二进制（`Content-Disposition: attachment`、`Content-Length`、`no-store`），里面有全部私钥、主密钥与凭据，
+        所以可以用 `passphrase`（至少 8 个字符）加密成 `.tar.gz.enc`；空表示不加密。
+        文件名 `3s-ui-backup-<时间>.tar.gz[.enc]`。含 `manifest.json`、`panel.db`、`secret.key`、`certs/`，**不含**核心二进制、规则集缓存与 `backups/`。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BackupExport' }
+      responses:
+        '200':
+          description: 备份文件
+          headers:
+            Content-Disposition:
+              description: '`attachment; filename=3s-ui-backup-….tar.gz[.enc]`'
+              schema: { type: string }
+            Content-Length:
+              description: 文件大小（字节）
+              schema: { type: integer }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/backup/import:
+    post:
+      operationId: importBackup
+      tags: [备份]
+      summary: 导入备份并重启面板
+      description: |
+        **multipart/form-data**，不要求 `Content-Type: application/json`，是唯一注册在 JSON 检查之外的变更状态端点之一；防 CSRF 靠
+        SameSite=Strict 的会话 cookie 与必带的自定义请求头 `X-Requested-With`（缺了 400 `bad_request`）。文本字段 `passphrase`（加密的备份才要）
+        必须排在文件 `archive` **之前**（读文件时要已经知道口令）；重复、未知、超长（4 KiB）的字段 400 `bad_request`。上限 512 MiB（413 `too_large`），
+        边读边校验边解包，不整体读进内存。已有一份就绪的备份在等重启、或另一个导入在进行时 409。
+        **成功后面板会重启**：所有会话失效，管理员账号、面板路径、证书路径都换成备份里的（响应里给出新的面板路径与用户名）；
+        当前数据在重启前另存为 `backups/pre-restore-<时间>.tar.gz`（本身就是一份能导入的备份）。
+        任何一步失败都只影响暂存目录，当前数据不动、不重启。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [archive]
+              properties:
+                passphrase: { type: string, description: '备份的加密口令（备份是加密的才要；按魔数自动识别是否加密）' }
+                archive: { type: string, format: binary, description: '备份文件（必须是最后一个字段）' }
+      responses:
+        '200':
+          description: 已就绪，面板即将重启
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RestoreResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422':
+          description: 备份来自更新的面板（`backup_too_new`），先升级面板
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/backup/schedule:
+    get:
+      operationId: getBackupSchedule
+      tags: [备份]
+      summary: 定时备份的计划与状态
+      description: 只认登录会话（计划里有目标地址与配置）。凭据只写不读：目标的秘密字段与口令只返回是否已设置（`set`、`passphrase_set`）。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      responses:
+        '200':
+          description: 计划、状态与可选的目标
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupSchedule' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+    put:
+      operationId: updateBackupSchedule
+      tags: [备份]
+      summary: 修改定时备份计划
+      description: |
+        整体替换。校验（400，含"远端目标必须设口令"）通过后落库并唤醒调度。
+        秘密字段留空保持原值（只在目标没换时有原值），普通字段以提交的为准（空即清空）。远端（WebDAV、S3）只认 https（回环地址例外），
+        口令至少 8 个字符、丢了备份就无法恢复。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BackupScheduleUpdate' }
+      responses:
+        '200':
+          description: 保存后的计划
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupSchedule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/backup/run:
+    post:
+      operationId: runBackup
+      tags: [备份]
+      summary: 立即备份到已保存的目标
+      description: 不论计划是否启用；在后台执行，202 之后轮询 `GET /backup/schedule`（`running`）。没保存过计划 400，已有一次在执行或排队 409。只发往已保存的目标。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '202':
+          description: 已排队
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupSchedule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/notify:
+    get:
+      operationId: getNotify
+      tags: [通知]
+      summary: 通知设置与发送状态
+      description: 只认登录会话（里面有收件方）。通道的秘密字段只写不读，只返回是否已设置。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      responses:
+        '200':
+          description: 设置、可选的通道与事件类型、发送状态
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Notify' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+    put:
+      operationId: updateNotify
+      tags: [通知]
+      summary: 修改通知设置
+      description: |
+        整体替换。校验（400）通过后落库并立即重查到期。秘密字段留空保持原值。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotifyUpdate' }
+      responses:
+        '200':
+          description: 保存后的设置
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Notify' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/notify/test:
+    post:
+      operationId: testNotify
+      tags: [通知]
+      summary: 用已保存的通道发一条测试消息
+      description: 同步发送。没保存过通道 400 `notify_not_configured`；一分钟一次（429 `rate_limited`，带 `Retry-After`）；发送失败 502 `notify_failed`，message 带通道的原因（如 `chat not found`）。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '200':
+          description: 已发送，返回最新状态
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Notify' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+
+  /api/v1/tgbot:
+    get:
+      operationId: getTgBot
+      tags: [Telegram Bot]
+      summary: Telegram Bot 设置与运行状态
+      description: 只认登录会话（里面有白名单的 chat id）。Bot 的 Token 不在这里，复用通知通道里的那一个（`token_ready` 表示已保存）。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      responses:
+        '200':
+          description: 设置与状态
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TgBot' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+    put:
+      operationId: updateTgBot
+      tags: [Telegram Bot]
+      summary: 修改 Telegram Bot 设置
+      description: |
+        整体替换。白名单至多 5 个正整数（只允许私聊的用户 id，群组与频道的负数一律拒绝），开着却没有 id 400。
+        开启时检查 Token（400 `notify_not_configured`）。白名单里的人能启停用户，只放自己的 id。
+        原样保存也用来在 `rejected` 之后重试。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TgBotUpdate' }
+      responses:
+        '200':
+          description: 保存后的设置与状态
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TgBot' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/logs:
+    get:
+      operationId: getLogs
+      tags: [日志]
+      summary: 读取最近的日志
+      description: 只认登录会话（日志里有客户端 IP、访问的域名、用户名与内部错误原文）。面板与核心各一个只在内存里的环形缓冲区。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/LogSource'
+        - $ref: '#/components/parameters/LogLevel'
+        - $ref: '#/components/parameters/LogTail'
+      responses:
+        '200':
+          description: 日志（从旧到新）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries]
+                properties:
+                  entries:
+                    type: array
+                    items: { $ref: '#/components/schemas/LogEntry' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/logs/stream:
+    get:
+      operationId: streamLogs
+      tags: [日志]
+      summary: 实时日志流（SSE）
+      description: |
+        Server-Sent Events。先回放最近 `tail` 行，之后实时推送。每行一个事件：`id: <epoch>-<序号>` 加一行 `data:`（JSON，见 `LogEntry`，里面没有换行）。
+        被显示级别过滤掉的行补一个只有 `id:` 的事件，所以 `Last-Event-ID` 总是跟得上；断线重连带 `Last-Event-ID` 即从那一行之后接着发
+        （不重不漏；中间被覆盖的先发 `event: missed`、`data: {"count":n}`；缓冲区换了代的 id 当作新连接）。没有新行时每 20 秒一个 `: ping` 注释行。
+        每个来源至多 10 个并发流（429 `too_many_streams`）；不读的客户端在 30 秒写期限后被丢掉；面板关闭时流随之结束。
+        只认登录会话：浏览器的 `EventSource` 带 cookie 即可；前端用 `fetch` 读流，以便看到 401、429 等状态码。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/LogSource'
+        - $ref: '#/components/parameters/LogLevel'
+        - $ref: '#/components/parameters/LogTail'
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: 上次收到的事件 id，用于断线续传
+          schema: { type: string }
+      responses:
+        '200':
+          description: 事件流
+          headers:
+            X-Accel-Buffering:
+              description: 固定 `no`，免得 nginx 一类的代理缓冲
+              schema: { type: string }
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: SSE 文本流；每个 `data:` 是一个 `LogEntry` 的 JSON
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '429':
+          description: 并发的日志流太多（`too_many_streams`）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/v1/logs/settings:
+    get:
+      operationId: getLogSettings
+      tags: [日志]
+      summary: 日志级别设置
+      description: 面板与核心各一个**产生**日志的级别；页面上的显示级别只是筛选，不在这里。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      responses:
+        '200':
+          description: 当前级别与可选值
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LogSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+    put:
+      operationId: updateLogSettings
+      tags: [日志]
+      summary: 修改日志级别
+      description: |
+        整体替换两个级别。面板的立即生效；**核心的级别变了会在同一个事务里落库并重启核心**（断开所有连接，失败两个级别一起回滚），
+        核心只许 `trace`/`debug`/`info`（面板靠 info 级的启动行判断核心起来了）。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [panel_level, core_level]
+              properties:
+                panel_level: { type: string, enum: [debug, info, warn, error] }
+                core_level: { type: string, enum: [trace, debug, info] }
+      responses:
+        '200':
+          description: 保存后的级别
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LogSettings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '422': { $ref: '#/components/responses/ConfigRejected' }
+        '500': { $ref: '#/components/responses/StartFailed' }
+
+  /api/v1/panel/version:
+    get:
+      operationId: getPanelVersion
+      tags: [面板更新]
+      summary: 面板的当前与最新版本
+      description: |
+        令牌也可以读。`deploy` 是部署方式（`docker`、`systemd`、`other`）；只有 install.sh 装的 systemd 部署（`can_update`）能一键更新，
+        其余用 `reason` 说明原因（Docker 另给宿主机命令 `docker_command`）。检查结果缓存 10 分钟，取不到只在 `check_error` 里说明。
+      responses:
+        '200':
+          description: 版本与更新状态
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PanelVersion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/panel/release-source:
+    put:
+      operationId: setPanelReleaseSource
+      tags: [面板更新]
+      summary: 修改面板的发行仓库
+      description: '`owner/repo`。只决定去哪里检查更新，不下载也不运行；只认登录会话。'
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repo]
+              properties:
+                repo: { type: string, description: 'GitHub 仓库，`owner/repo`' }
+      responses:
+        '200':
+          description: 保存后的仓库
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [repo]
+                properties:
+                  repo: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/panel/update:
+    post:
+      operationId: updatePanel
+      tags: [面板更新]
+      summary: 更新面板并重启
+      description: |
+        会下载并运行新的二进制。`version` 必须是页面上看到的最新版本，不是它就拒绝。后台进行（202）：下载、核对 sha256
+        （没有 digest 就不让更新）、安全解包、运行新二进制自检、数据库快照、原子换上并重启；新版本启动后 10 秒内没能确认就自动回滚库与二进制。
+        结果看 `GET /panel/version` 的 `last`（面板重启后从结果文件读）。部署方式不支持时 409 `panel_update_unsupported`（message 是原因码）。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PanelUpdate' }
+      responses:
+        '202':
+          description: 已开始更新
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PanelVersion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+
+  /api/v1/panel/restart:
+    post:
+      operationId: restartPanel
+      tags: [设置]
+      summary: 重启面板
+      description: |
+        先回 202，再优雅地停下并重新执行自己（进程号不变）。保存的面板 HTTPS（证书、端口）与 PROXY protocol 在重启后生效。
+        sing-box 核心随面板重启，所有代理连接短暂中断。会话存在库里，重启后仍有效。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      responses:
+        '202': { description: 已开始重启 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: panel_session
+      description: '`POST /auth/login` 设置的会话 cookie（HTTPS 下名为 `__Secure-panel_session`；HttpOnly、SameSite=Strict、作用域在面板路径下）。'
+    bearerToken:
+      type: http
+      scheme: bearer
+      description: 'API Token（`3sui_…`），在安全页创建。只能访问普通 API；标有 `x-session-only` 的操作令牌一律 403 `session_required`。'
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: 资源的数字 id；不是数字的 id 一定不存在（404）
+      schema: { type: integer, format: int64 }
+    LogSource:
+      name: source
+      in: query
+      required: true
+      description: 日志来源
+      schema: { type: string, enum: [core, panel] }
+    LogLevel:
+      name: level
+      in: query
+      required: false
+      description: 只显示这个级别及以上的行；缺省全部
+      schema: { type: string, enum: [trace, debug, info, warn, error] }
+    LogTail:
+      name: tail
+      in: query
+      required: false
+      description: 先回放最近多少行，至多 1000
+      schema: { type: integer, minimum: 0, maximum: 1000, default: 200 }
+
+  requestBodies:
+    Empty:
+      description: '没有内容。仍要带 `Content-Type: application/json`，body 可发 `{}`。'
+      required: false
+      content:
+        application/json:
+          schema: { type: object }
+
+  responses:
+    Unauthorized:
+      description: 没有登录会话，或令牌无效、已撤销（`unauthorized`）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    SessionRequired:
+      description: 令牌访问了只认登录会话的端点（`session_required`），或账号还是默认凭据、要先改掉（`credentials_change_required`）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BadRequest:
+      description: 请求不合格：`bad_request`（不是合法的 JSON、字段不认识、缺必填字段）、`invalid_input`（内容不合法，message 说明原因）或此端点特有的码（见操作说明）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: 资源不存在（`<资源>_not_found`，如 `inbound_not_found`、`user_not_found`、`cert_not_found`）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: 与现状冲突（`conflict`：名称/端口/标签重复、还被引用着不能删或改名、有操作在进行；或此端点特有的码）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooLarge:
+      description: 请求体或上传太大（`too_large`）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    UnsupportedMediaType:
+      description: Content-Type 不对（`unsupported_media_type`）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: 被限速（`rate_limited`），`Retry-After` 是要等的秒数
+      headers:
+        Retry-After:
+          description: 秒
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ConfigRejected:
+      description: sing-box 拒绝了新配置（`config_rejected`，message 是 sing-box 的原话）。整个写入已回滚，没有改动
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    StartFailed:
+      description: 应用配置后核心起不来（`core_start_failed`）。整个写入已回滚，核心恢复原配置
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BadGateway:
+      description: 上游（GitHub、Cloudflare、Telegram）的问题：`releases_unavailable`、`warp_unreachable`、`warp_rejected`、`warp_bad_response`、`notify_failed`
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: 暂时不可用：`not_ready`（带 `Retry-After`）、`metrics_unavailable`、`clash_api_unsupported`、`core_not_running`、`unavailable`（面板正在关闭）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    CoreStatus:
+      description: 操作之后的最新核心状态
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CoreStatus' }
+    CoreVersions:
+      description: 已安装的版本与后台操作状态
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CoreVersions' }
+    CoreVersionsAccepted:
+      description: 已接受，在后台进行；进度与结果看 `GET /core/versions`
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CoreVersions' }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { $ref: '#/components/schemas/ErrorCode' }
+            message: { type: string, description: '英文原话，给人看；未识别的内部错误只有 `internal error`，不带内部细节' }
+    ErrorCode:
+      type: string
+      description: 稳定的错误码，给程序判断。新增的码只会加不会改名
+      enum:
+        - acme_not_configured
+        - backup_too_new
+        - bad_passphrase
+        - bad_request
+        - challenge_failed
+        - challenge_unavailable
+        - clash_api_unsupported
+        - config_rejected
+        - conflict
+        - connection_not_found
+        - core_custom_path
+        - core_no_stats
+        - core_not_installed
+        - core_not_running
+        - core_start_failed
+        - core_upgrade_failed
+        - core_version_not_found
+        - cert_not_found
+        - credentials_change_required
+        - dns_provider_not_configured
+        - dns_provider_not_found
+        - dns_rule_not_found
+        - dns_server_not_found
+        - inbound_not_found
+        - internal
+        - invalid_backup
+        - invalid_code
+        - invalid_credentials
+        - invalid_input
+        - metrics_unavailable
+        - node_address_required
+        - not_found
+        - not_ready
+        - notify_failed
+        - notify_not_configured
+        - outbound_not_found
+        - panel_update_unsupported
+        - passphrase_required
+        - rate_limited
+        - releases_unavailable
+        - route_rule_not_found
+        - session_required
+        - token_not_found
+        - too_large
+        - too_many_streams
+        - totp_required
+        - turnstile_prerequisites
+        - unauthorized
+        - unavailable
+        - unsupported_media_type
+        - user_not_found
+        - warp_bad_response
+        - warp_rejected
+        - warp_unreachable
+    SetEnabled:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean, description: '必填；缺了 400，不会当成 false' }
+    Reorder:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          items: { type: integer, format: int64 }
+          description: 新的顺序，必须恰好是现有的全部规则 id
+
+    Account:
+      type: object
+      required: [username, must_change]
+      properties:
+        username: { type: string }
+        must_change: { type: boolean, description: 'true：账号还是默认凭据，要先改掉（见"默认凭据"）；此时其余端点都是 403 `credentials_change_required`' }
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string, format: password }
+        code: { type: string, description: '两步验证码；未开启两步验证时忽略' }
+    UpdateAccountRequest:
+      type: object
+      properties:
+        username: { type: string, description: '新用户名；空表示不改' }
+        new_password: { type: string, format: password, description: '新密码；空表示不改。改了会撤销所有 API Token 和其他会话' }
+    LoginOptions:
+      type: object
+      required: [turnstile_site_key]
+      properties:
+        turnstile_site_key: { type: string, description: '开启了人机验证时是 Turnstile 的站点密钥（公开值）；空串表示没开启' }
+    TurnstileStatus:
+      type: object
+      required: [site_key, enabled, missing]
+      properties:
+        site_key: { type: string }
+        enabled: { type: boolean, description: '两个密钥都配了，登录要过人机验证' }
+        missing:
+          type: array
+          description: '开启之前还缺的条件，都满足时为空：`panel_https`（面板没在用 TLS 对外服务）、`public_url`（没设置面板对外地址，或它的主机是 IP）'
+          items: { type: string, enum: [panel_https, public_url] }
+    TurnstileUpdate:
+      type: object
+      required: [site_key]
+      properties:
+        site_key: { type: string, description: 'Cloudflare Turnstile 的站点密钥（Site Key）' }
+        secret: { type: string, format: password, description: '秘密密钥（Secret Key）；只写不读。空表示沿用已保存的' }
+    TwoFactorStatus:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+    TwoFactorSetup:
+      type: object
+      required: [secret, uri]
+      properties:
+        secret: { type: string, description: 'TOTP 密钥（base32）。只在这个响应里出现' }
+        uri: { type: string, description: 'otpauth:// URI，用来生成二维码' }
+    CreateTokenRequest:
+      type: object
+      properties:
+        note: { type: string, description: '备注，方便以后认出这个令牌' }
+    ApiToken:
+      type: object
+      required: [id, hint, note, created_at, last_used_at]
+      properties:
+        id: { type: integer, format: int64 }
+        hint: { type: string, description: '令牌的末几位，用来认出它；不能用于鉴权' }
+        note: { type: string }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time, nullable: true, description: 'null 表示从未使用' }
+    CreatedApiToken:
+      allOf:
+        - $ref: '#/components/schemas/ApiToken'
+        - type: object
+          required: [token]
+          properties:
+            token: { type: string, description: '明文令牌（`3sui_…`）。**只在创建时出现这一次**，库里只有 SHA-256' }
+
+    CoreStatus:
+      type: object
+      required: [state, pid, version, uptime_seconds, restarts, last_error]
+      properties:
+        state: { type: string, enum: [not_installed, stopped, starting, running, failed], description: 'failed 是崩溃重启超过上限，需显式启动' }
+        pid: { type: integer, description: '进程不在运行时为 0' }
+        version: { type: string }
+        uptime_seconds: { type: integer, format: int64 }
+        restarts: { type: integer }
+        last_error: { type: string }
+    CoreVersions:
+      type: object
+      required: [custom_path, current, previous, keep, installed, op, last]
+      properties:
+        custom_path: { type: string, description: '非空：设置里指定了核心路径，版本管理不接管' }
+        current: { type: string, description: '当前版本 id' }
+        previous: { type: string, description: '上一个版本 id，用于回滚' }
+        keep: { type: integer, description: '保留的版本数（含当前与上一个）' }
+        installed:
+          type: array
+          items: { $ref: '#/components/schemas/InstalledVersion' }
+        op:
+          type: object
+          nullable: true
+          description: 进行中的后台操作；没有则为 null
+          required: [kind, target, stage, started_at]
+          properties:
+            kind: { type: string, enum: [install, upload, switch, rollback] }
+            target: { type: string, description: '版本号；上传的核心在认出之前为空' }
+            stage: { type: string, enum: [downloading, verifying, switching] }
+            started_at: { type: string, format: date-time }
+        last:
+          type: object
+          nullable: true
+          description: 最近一次操作的结果（只在内存里，面板重启即失）；没有则为 null
+          required: [kind, target, id, ok, code, message, started_at, finished_at]
+          properties:
+            kind: { type: string, enum: [install, upload, switch, rollback] }
+            target: { type: string }
+            id: { type: string, description: '装上或切换到的版本；失败时可能已装上但没切换' }
+            ok: { type: boolean }
+            code: { type: string, description: '失败时的错误码，与同步接口同一套，另有 `core_upgrade_failed`（下载失败、sha256 不符等）' }
+            message: { type: string }
+            started_at: { type: string, format: date-time }
+            finished_at: { type: string, format: date-time }
+    InstalledVersion:
+      type: object
+      required: [id, version, v2ray_api, source, installed_at, size]
+      properties:
+        id: { type: string, description: '版本 id（版本号加 sha256 前 8 位）' }
+        version: { type: string }
+        v2ray_api: { type: boolean, description: '带 `with_v2ray_api`，按用户统计流量要它；官方发行版没有' }
+        source: { type: string, description: '来源：`adopted`（面板纳管的旧位置核心）、`upload`，或发行版来源' }
+        installed_at: { type: string, format: date-time }
+        size: { type: integer, format: int64 }
+    CoreReleaseSource:
+      type: object
+      required: [repo, asset]
+      properties:
+        repo: { type: string, description: '`owner/repo`，缺省 `SagerNet/sing-box`' }
+        asset: { type: string, description: '资产名模板，占位符只认 `{version}`、`{os}`、`{arch}` 且必须含 `{version}`；缺省 `sing-box-{version}-{os}-{arch}.tar.gz`' }
+    CoreReleases:
+      type: object
+      required: [repo, asset, os, arch, releases, error, fetched_at]
+      properties:
+        repo: { type: string }
+        asset: { type: string }
+        os: { type: string }
+        arch: { type: string }
+        releases:
+          type: array
+          items:
+            type: object
+            required: [version, tag, prerelease, published_at, asset, size, has_digest, newer, installed]
+            properties:
+              version: { type: string }
+              tag: { type: string }
+              prerelease: { type: boolean }
+              published_at: { type: string, format: date-time }
+              asset: { type: string, description: '空：没有适用于本机的资产' }
+              size: { type: integer, format: int64 }
+              has_digest: { type: boolean, description: 'GitHub 给出了 sha256；没有的不能安装' }
+              newer: { type: boolean }
+              installed: { type: boolean }
+        error: { type: string, description: '非空：这次没取到列表（离线、被墙、限流），可以手动上传' }
+        fetched_at: { type: string, format: date-time }
+    VersionAction:
+      type: object
+      properties:
+        version: { type: string, description: '安装：发行版来源里的版本号' }
+        id: { type: string, description: '切换：已安装的版本 id' }
+        accept_no_stats: { type: boolean, description: '新核心没有 `with_v2ray_api` 时也换（流量统计将不可用）' }
+
+    InboundProtocol:
+      type: object
+      required: [protocol, tls_modes, transports, user_routing, network, tls_tuning]
+      properties:
+        protocol: { $ref: '#/components/schemas/InboundProtocolName' }
+        tls_modes:
+          type: array
+          items: { type: string, enum: [none, tls, reality] }
+          description: 允许的 TLS 方式，第一个是默认
+        transports:
+          type: array
+          items: { type: string, enum: [tcp, ws, grpc] }
+          description: 允许的传输；空表示没有传输层，第一个是默认
+        user_routing: { type: boolean, description: '能被路由规则的「用户」条件匹配' }
+        network:
+          type: string
+          enum: [tcp, udp]
+          description: 监听的传输层协议；只有 tcp 才能设 TCP Fast Open 与 MPTCP（`listener`）
+        tls_tuning:
+          type: object
+          required: [sni, alpn, versions]
+          description: 证书 TLS 下这种协议能调的项（`tls` 里对应的字段），调不了的会被清掉
+          properties:
+            sni: { type: boolean, description: '`tls.server_name`' }
+            alpn: { type: boolean, description: '`tls.alpn`' }
+            versions: { type: boolean, description: '`tls.min_version`、`tls.max_version`、`tls.cipher_suites`' }
+    InboundProtocolName:
+      type: string
+      enum: [vless, vmess, trojan, hysteria2, tuic, anytls, naive, snell]
+    Inbound:
+      type: object
+      required: [name, protocol]
+      properties:
+        id: { type: integer, format: int64, readOnly: true }
+        name: { type: string, description: '名称，唯一；也是订阅里的节点名' }
+        protocol: { $ref: '#/components/schemas/InboundProtocolName' }
+        port: { type: integer, minimum: 0, maximum: 65535, description: '监听端口，就是对外端口；创建时 0 或省略表示自动分配。不能是 80/443' }
+        enabled: { type: boolean, readOnly: true, description: '创建总是启用；用 PATCH 启停' }
+        node_address: { type: string, description: '客户端连这个入站用的主机名或 IP（不带协议与端口，首尾空白被去掉），写进分享链接与订阅，不写进服务端配置。空表示沿用设置里的节点地址；PUT 是整体替换，省略即清空。证书模式下没手填 SNI 时，SNI 默认是它（是 IP 则不写）' }
+        listener:
+          type: object
+          description: 监听地址与 socket 选项；全空时与不写一样（监听 `::`）
+          properties:
+            address: { type: string, description: '监听的 IP 地址，空表示 `::`（双栈）。不是域名' }
+            tcp_fast_open: { type: boolean, description: '仅 TCP 协议；其余协议被清掉' }
+            tcp_multi_path: { type: boolean, description: '仅 TCP 协议（MPTCP）；其余协议被清掉' }
+        tls:
+          type: object
+          description: 各协议允许的方式见 `GET /inbounds/protocols`
+          properties:
+            mode: { type: string, enum: [none, tls, reality] }
+            cert_id: { type: integer, format: int64, description: '仅 `tls`：面板证书 id（推荐）；与手填路径互斥' }
+            certificate_path: { type: string, description: '仅 `tls`：手填的证书文件路径' }
+            key_path: { type: string, description: '仅 `tls`：手填的私钥文件路径' }
+            server_name: { type: string, description: '仅 `tls`：客户端握手用的 SNI，写进分享链接与订阅，不写进服务端配置（sing-box 的服务端不校验它）。空表示节点地址是域名就用它，是 IP 就不写' }
+            alpn:
+              type: array
+              items: { type: string, enum: [h3, h2, http/1.1] }
+              description: '仅 `tls`：服务端按它协商，订阅里同样写给客户端。按顺序是偏好顺序；空表示 sing-box 缺省（TUIC 为 h3）'
+            min_version: { type: string, enum: ['1.2', '1.3'], description: '仅 `tls` 且协议基于 TCP：最低 TLS 版本，空为 1.2' }
+            max_version: { type: string, enum: ['1.2', '1.3'], description: '仅 `tls` 且协议基于 TCP：最高 TLS 版本，空为 1.3。压在 1.2 时 VLESS 不再用 Vision' }
+            cipher_suites:
+              type: array
+              items: { type: string }
+              description: '仅 `tls` 且协议基于 TCP：TLS 1.2 及以下启用的密码套件（sing-box 的名称，如 `TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256`），空为安全缺省；最低版本是 1.3 时被清掉'
+            reality:
+              type: object
+              description: 仅 `reality`（VLESS）
+              properties:
+                handshake_server: { type: string, description: '被借用握手的真实站点，同时是客户端的 SNI' }
+                handshake_port: { type: integer }
+                short_id: { type: string, description: '十六进制，最长 16 个字符' }
+                private_key: { type: string, description: 'Reality 私钥。省略或留空创建/编辑时自动生成；**令牌读到的是空串**，只有登录会话能读到原值' }
+                public_key: { type: string, readOnly: true, description: '由私钥推出，提交的值被忽略' }
+        transport:
+          type: object
+          description: TLS 之上的传输；基于 QUIC 的协议没有这一层
+          properties:
+            type: { type: string, enum: [tcp, ws, grpc] }
+            path: { type: string, description: 'ws 的路径' }
+            host: { type: string, description: 'ws 的 Host 头，可空' }
+            service_name: { type: string, description: 'grpc 的服务名' }
+        options:
+          type: object
+          description: 协议专属参数，不适用的字段会被清掉
+          properties:
+            obfs_password: { type: string, description: 'Hysteria2：Salamander 混淆密码' }
+            masquerade:
+              type: object
+              nullable: true
+              description: 'Hysteria2：对认证失败的请求怎么应答；省略或 `type` 为空表示不伪装（sing-box 回 404）。只有所选类型的字段有效'
+              properties:
+                type: { type: string, enum: [proxy, file, string] }
+                url: { type: string, description: 'proxy：反向代理的目标，http(s)' }
+                rewrite_host: { type: boolean, description: 'proxy：把 Host 头改成目标的' }
+                directory: { type: string, description: 'file：文件服务的根目录，绝对路径且不能是 `/`。目录里的内容任何人都能读到' }
+                status_code: { type: integer, minimum: 100, maximum: 599, description: 'string：状态码，缺省 200' }
+                headers: { type: object, additionalProperties: { type: string }, description: 'string：应答头，最多 16 个' }
+                content: { type: string, description: 'string：应答内容，最长 8 KiB' }
+            up_mbps: { type: integer, minimum: 0, maximum: 1000000, description: 'Hysteria2：服务端最大上行带宽（Mbps），0 不限。设了之后禁止客户端用 BBR；与 `ignore_client_bandwidth` 互斥' }
+            down_mbps: { type: integer, minimum: 0, maximum: 1000000, description: 'Hysteria2：服务端最大下行带宽（Mbps），0 不限' }
+            ignore_client_bandwidth: { type: boolean, description: 'Hysteria2：命令客户端用 BBR，忽略它声明的带宽；与 up_mbps/down_mbps 互斥' }
+            congestion_control: { type: string, description: 'TUIC：拥塞控制算法' }
+            zero_rtt: { type: boolean, description: 'TUIC：0-RTT' }
+            auth_timeout: { type: integer, minimum: 0, maximum: 60, description: 'TUIC：等客户端发认证命令的秒数，0 为 sing-box 缺省（3 秒）' }
+            snell_version: { type: integer, enum: [5, 6], description: 'Snell：协议版本，缺省 5。版本 5 有 HTTP 混淆，版本 6 改为流量整形' }
+            psk: { type: string, description: 'Snell：服务端密钥（所有用户共用，12–255 个字符，A-Z a-z 0-9 . _ ~ -）。省略或留空创建时自动生成；**令牌读到的是空串**，只有登录会话能读到原值' }
+            obfs_mode: { type: string, enum: [none, http], description: 'Snell 版本 5：混淆，缺省 none' }
+            shaping: { type: string, enum: [default, unshaped, unsafe-raw], description: 'Snell 版本 6：流量整形，缺省 default' }
+        created_at: { type: string, format: date-time, readOnly: true }
+
+    UserInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, description: '用户名，唯一' }
+        quota_bytes: { type: integer, format: int64, minimum: 0, description: '每个周期的流量配额（字节），0 不限量' }
+        expires_at: { type: string, format: date-time, nullable: true, description: '到期时间，null 不过期' }
+        reset_day: { type: integer, minimum: 0, maximum: 31, description: '每月流量重置日，0 不重置；大于当月天数取月末' }
+        inbound_ids:
+          type: array
+          items: { type: integer, format: int64 }
+          description: 绑定的入站。POST 省略即不绑定；PUT 必须给出（`[]` 表示全部解除）。凭据按入站协议自动生成，也可用下面两个字段手填
+        default_password:
+          type: string
+          writeOnly: true
+          pattern: '^[A-Za-z0-9._~-]{8,64}$'
+          description: 统一密码：这次新绑定的、用密码登录的入站（Trojan、Hysteria2、TUIC、AnyTLS、Naive）都用它；VLESS、VMess 只有 UUID，不受影响。省略或空串则各入站随机生成。只写不读，接口从不回显凭据
+        credentials:
+          type: array
+          writeOnly: true
+          items: { $ref: '#/components/schemas/UserCredentialInput' }
+          description: 对单个入站手填的凭据，优先于 `default_password`；对已绑定的入站表示替换。`inbound_id` 必须在 `inbound_ids` 里、不能重复，只有 UUID 或只有密码的协议不能填另一项（400）
+    UserCredentialInput:
+      type: object
+      required: [inbound_id]
+      properties:
+        inbound_id: { type: integer, format: int64 }
+        uuid:
+          type: string
+          format: uuid
+          description: VLESS、VMess、TUIC 的 UUID，大小写都收，存小写；留空沿用（新绑定的随机生成）
+        password:
+          type: string
+          pattern: '^[A-Za-z0-9._~-]{8,64}$'
+          description: Trojan、Hysteria2、TUIC、AnyTLS、Naive 的密码；留空沿用默认密码或随机生成
+    User:
+      type: object
+      required: [id, name, enabled, quota_bytes, expires_at, reset_day, inbound_ids, created_at, used_bytes, state]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        enabled: { type: boolean, description: '管理员的启停开关' }
+        quota_bytes: { type: integer, format: int64 }
+        expires_at: { type: string, format: date-time, nullable: true }
+        reset_day: { type: integer }
+        inbound_ids: { type: array, items: { type: integer, format: int64 } }
+        created_at: { type: string, format: date-time }
+        used_bytes: { type: integer, format: int64, description: '本周期已用' }
+        state:
+          type: string
+          enum: [active, expiring, exhausted, expired, disabled]
+          description: expiring 是到期前 72 小时；exhausted 与 expired 表示已被自动暂停（保留绑定与凭据，条件解除后自动恢复）
+    ShareLinksRequest:
+      type: object
+      required: [password]
+      properties:
+        user_ids:
+          type: array
+          items: { type: integer, format: int64 }
+          description: 空或省略表示全部用户
+    UserLinks:
+      type: object
+      required: [user_id, name, links, subscription_url]
+      properties:
+        user_id: { type: integer, format: int64 }
+        name: { type: string }
+        subscription_url: { type: string, description: '订阅地址（等于该用户的全部凭据）。前缀是设置里的 `public_url`；没设置时是以 `/` 开头的路径，要按浏览器所在的源补全' }
+        links:
+          type: array
+          items:
+            type: object
+            required: [inbound_id, inbound_name, protocol, enabled, url]
+            properties:
+              inbound_id: { type: integer, format: int64 }
+              inbound_name: { type: string }
+              protocol: { $ref: '#/components/schemas/InboundProtocolName' }
+              enabled: { type: boolean, description: '入站是否启用（停用的入站链接照样列出，标出即可）' }
+              url: { type: string, description: '分享链接（含凭据）' }
+
+    Traffic:
+      type: object
+      required: [available, reason, users]
+      properties:
+        available: { type: boolean }
+        reason: { type: string, description: '不可用的原因：`unsupported`（核心没编译统计接口，要换核心）或 `not_running`；可用时为空' }
+        users:
+          type: array
+          items:
+            type: object
+            required: [user_id, up_bytes, down_bytes]
+            properties:
+              user_id: { type: integer, format: int64 }
+              up_bytes: { type: integer, format: int64, description: '本周期累计上行' }
+              down_bytes: { type: integer, format: int64, description: '本周期累计下行' }
+    Series:
+      type: object
+      required: [up_bytes, down_bytes]
+      properties:
+        up_bytes: { type: array, items: { type: integer, format: int64 }, description: '与 `buckets` 逐项对应' }
+        down_bytes: { type: array, items: { type: integer, format: int64 } }
+    TrafficHistory:
+      type: object
+      required: [unit, buckets, total, users]
+      properties:
+        unit: { type: string, enum: [day, month] }
+        buckets: { type: array, items: { type: string }, description: '桶名，`YYYY-MM-DD` 或 `YYYY-MM`' }
+        total: { $ref: '#/components/schemas/Series' }
+        users:
+          type: array
+          items:
+            allOf:
+              - type: object
+                required: [user_id]
+                properties:
+                  user_id: { type: integer, format: int64 }
+              - $ref: '#/components/schemas/Series'
+    SystemStatus:
+      type: object
+      required: [cpu_percent, memory, disk, network, uptime_seconds, unavailable]
+      properties:
+        cpu_percent: { type: number, format: double }
+        memory: { $ref: '#/components/schemas/Usage' }
+        disk: { allOf: [{ $ref: '#/components/schemas/Usage' }], description: '面板数据目录所在的文件系统' }
+        network:
+          type: object
+          required: [rx_bytes_per_sec, tx_bytes_per_sec, rx_total_bytes, tx_total_bytes]
+          description: 只算物理网卡
+          properties:
+            rx_bytes_per_sec: { type: integer, format: int64 }
+            tx_bytes_per_sec: { type: integer, format: int64 }
+            rx_total_bytes: { type: integer, format: int64, description: '开机以来累计' }
+            tx_total_bytes: { type: integer, format: int64 }
+        uptime_seconds: { type: integer, format: int64, description: '服务器开机以来' }
+        unavailable:
+          type: array
+          items: { type: string, enum: [cpu, memory, disk, network, uptime] }
+          description: 这次读不出来的指标；对应的数字不可信
+    Usage:
+      type: object
+      required: [used_bytes, total_bytes]
+      properties:
+        used_bytes: { type: integer, format: int64 }
+        total_bytes: { type: integer, format: int64 }
+    Connections:
+      type: object
+      required: [available, reason, now, connections]
+      properties:
+        available: { type: boolean }
+        reason: { type: string, description: '不可用的原因：`unsupported`（核心没编译 Clash API）或 `not_running`' }
+        now: { type: string, format: date-time }
+        connections:
+          type: array
+          items:
+            type: object
+            required: [id, network, inbound_id, user_id, source_ip, source_port, destination, outbound, start, up_bytes, down_bytes]
+            properties:
+              id: { type: string }
+              network: { type: string, enum: [tcp, udp] }
+              inbound_id: { type: integer, format: int64 }
+              user_id: { type: integer, format: int64, description: '0 表示没认出是哪个用户（面板从核心日志尽力对出）' }
+              source_ip: { type: string }
+              source_port: { type: integer }
+              destination: { type: string, description: '要访问的域名或 IP 加端口' }
+              outbound: { type: string, description: '最终经由的出站 tag' }
+              start: { type: string, format: date-time }
+              up_bytes: { type: integer, format: int64 }
+              down_bytes: { type: integer, format: int64 }
+    Health:
+      type: object
+      required: [available, reason, checked_at, inbounds]
+      properties:
+        available: { type: boolean }
+        reason: { type: string, description: '没有检查结果的原因：`pending`、`not_installed`、`not_running`、`starting`；可用时为空' }
+        checked_at: { type: string, format: date-time, nullable: true }
+        inbounds:
+          type: array
+          items:
+            type: object
+            required: [inbound_id, name, protocol, port, network, state, detail]
+            properties:
+              inbound_id: { type: integer, format: int64 }
+              name: { type: string }
+              protocol: { $ref: '#/components/schemas/InboundProtocolName' }
+              port: { type: integer }
+              network: { type: string, enum: [tcp, udp] }
+              state: { type: string, enum: [ok, not_listening, occupied_by_other, unknown], description: 'unknown 是没能判断（不算失败也不算恢复）' }
+              detail: { type: string }
+
+    Settings:
+      type: object
+      required: [node_address, public_url, panel_path, proxy_protocol, core_binary_path]
+      properties:
+        node_address: { type: string, description: '节点地址：分享链接与订阅里的节点主机名或 IP，不带端口与协议；空则取面板对外地址的主机，再取请求的 Host' }
+        public_url: { type: string, description: '面板对外地址（订阅链接前缀），只允许 `scheme://host[:port]`，存时去掉末尾斜杠' }
+        panel_path: { type: string, description: '面板路径段（不带斜杠）：1–64 个字母、数字、`-`、`_`，不能是 `sub`；存时去掉前后斜杠。重启面板后生效，旧路径随即 404；忘了用 `3s-ui reset-admin` 查看' }
+        proxy_protocol: { type: boolean, description: '面板在 PROXY protocol 的前置代理之后时才开启（直接访问不要开）：监听器要求每条连接带 PROXY protocol 头。重启生效；开错了进不了面板时用环境变量 `PANEL_PROXY_PROTOCOL=false` 恢复' }
+        core_binary_path: { type: string, description: '自定义的 sing-box 绝对路径，空即用版本管理的当前版本；保存只落库，用核心的「重启」换用' }
+    SettingsUpdate:
+      allOf:
+        - $ref: '#/components/schemas/Settings'
+        - type: object
+          properties:
+    PanelHTTPS:
+      type: object
+      required: [cert_id, port, domain, active_port, http_port, restart_required, state, error]
+      properties:
+        cert_id: { type: integer, format: int64, description: '保存的证书 id，0 为关' }
+        port: { type: integer, description: '保存的 HTTPS 端口，缺省 443' }
+        domain: { type: string, description: '保存的证书的域名（可能是泛域名），关着时为空' }
+        active_port: { type: integer, description: '这次启动时用的 HTTPS 端口，state 说的就是它' }
+        http_port: { type: integer, description: '面板 HTTP 监听的端口' }
+        restart_required: { type: boolean, description: '保存的设置与这次启动时用的不同，重启面板后生效' }
+        state: { type: string, enum: [off, on, error] }
+        error: { type: string, description: 'state 为 error 时的原因；on 时非空表示证书文件最近一次读取失败' }
+    PanelHTTPSUpdate:
+      type: object
+      required: [cert_id, port]
+      properties:
+        cert_id: { type: integer, format: int64, description: '必须是已签发且文件可读、配对的证书；0 关闭' }
+        port: { type: integer, description: '1–65535，不能是面板自己或入站在用的端口' }
+
+    OutboundField:
+      type: object
+      required: [id, label, kind, required, advanced]
+      properties:
+        id: { type: string, description: '对应 `Outbound.options` 的 json 键' }
+        label: { type: string }
+        kind: { type: string, enum: [text, password, number, bool, select, outbound, outbounds, member, list, secret], description: '表单里的样子；`secret` 只写不读，`password` 令牌读到空串' }
+        required: { type: boolean }
+        advanced: { type: boolean, description: '收进「高级」选项卡' }
+        hint: { type: string }
+        options: { type: array, items: { type: string }, description: 'select 的取值，第一个是缺省' }
+    OutboundCatalog:
+      type: object
+      required: [builtin, types]
+      properties:
+        builtin: { type: array, items: { type: string }, description: '内置的、可以被引用但不在列表里的出站 tag' }
+        types:
+          type: array
+          items:
+            type: object
+            required: [type, name, fields]
+            properties:
+              type: { $ref: '#/components/schemas/OutboundType' }
+              name: { type: string }
+              fields: { type: array, items: { $ref: '#/components/schemas/OutboundField' } }
+    OutboundType:
+      type: string
+      enum: [socks, http, shadowsocks, wireguard, selector, urltest, direct]
+    Outbound:
+      type: object
+      required: [tag, type]
+      properties:
+        id: { type: integer, format: int64, readOnly: true }
+        tag: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,31}$', description: 'sing-box 里的标签，全局唯一；保留 direct、block、dns、reject' }
+        type: { $ref: '#/components/schemas/OutboundType' }
+        options:
+          type: object
+          description: 各类型用到的字段不同（见 `GET /outbounds/types`），不适用的字段会被清掉
+          properties:
+            server: { type: string, description: 'socks、http、shadowsocks、wireguard（对端）：主机名或 IP，不带端口与 scheme；回环与内网地址允许' }
+            port: { type: integer, minimum: 1, maximum: 65535 }
+            username: { type: string, description: 'socks、http' }
+            password: { type: string, description: 'socks、http、shadowsocks 的密码。**令牌读到的是空串**，登录会话读到原值' }
+            method: { type: string, description: 'shadowsocks 的加密方式（2022 系列与 AEAD）' }
+            tls: { type: boolean, description: 'http：经 TLS 连接代理，证书一律校验' }
+            detour: { type: string, description: '链式代理：先经这个出站（tag）再连到服务器；direct 与分组没有' }
+            bind_interface: { type: string, description: 'direct：出口网卡' }
+            inet4_bind_address: { type: string, description: 'direct：IPv4 出口地址' }
+            inet6_bind_address: { type: string, description: 'direct：IPv6 出口地址' }
+            members: { type: array, items: { type: string }, description: 'selector、urltest：成员出站的 tag（1–64 个，不重复）' }
+            default: { type: string, description: 'selector：缺省选中的成员，空即第一个' }
+            url: { type: string, description: 'urltest：测速地址（http/https）' }
+            interval: { type: integer, description: 'urltest：测速间隔，秒（缺省 180）' }
+            tolerance: { type: integer, description: 'urltest：延迟差在这个毫秒数之内不切换（缺省 50）' }
+            address: { type: array, items: { type: string }, description: 'wireguard：本端地址，带前缀（1–8 个）' }
+            private_key: { type: string, writeOnly: true, description: 'wireguard 本端私钥（base64）。**只写不读**：加密存放，之后任何读取（会话与令牌一样）都没有它；编辑时留空即保持原值' }
+            public_key: { type: string, readOnly: true, description: 'wireguard：由私钥算出的本端公钥，有它即"私钥已设置"；提交的值被忽略' }
+            peer_public_key: { type: string, description: 'wireguard：对端公钥（base64 的 32 字节）' }
+            allowed_ips: { type: array, items: { type: string }, description: 'wireguard：允许的地址段，缺省 `0.0.0.0/0, ::/0`' }
+            mtu: { type: integer, description: 'wireguard：MTU，576–9000，缺省 1280' }
+            reserved: { type: string, description: 'wireguard：3 个字节，写作 `a,b,c`（Warp 的 client_id）' }
+        created_at: { type: string, format: date-time, readOnly: true }
+
+    RuleMatch:
+      type: object
+      description: |
+        规则的匹配条件，每条规则至少一个。组内"或"、组间"且"（语义同 sing-box 默认规则）：目标地址一组
+        （domain、domain_suffix、domain_keyword、geosite、ip_cidr、geoip），端口一组，用户、来源、入站、协议各自一组。
+        值在服务端规范化（小写域名、规范网段等），字符集收得很窄。
+      properties:
+        domain: { type: array, items: { type: string }, description: '完整域名' }
+        domain_suffix: { type: array, items: { type: string }, description: '域名本身及其子域名' }
+        domain_keyword: { type: array, items: { type: string }, description: '域名里含这个词' }
+        geosite: { type: array, items: { type: string }, description: 'geosite 规则集名（如 `cn`）。由面板下载，下载到之前整条规则不生效' }
+        ip_cidr: { type: array, items: { type: string }, description: '目标 IP 网段' }
+        geoip: { type: array, items: { type: string }, description: 'geoip 规则集名（如 `cn`、`telegram`）' }
+        port: { type: array, items: { type: string }, description: '目标端口：`443` 或 `1000-2000`' }
+        source_ip_cidr: { type: array, items: { type: string }, description: '来源 IP 网段（高级）' }
+        inbound: { type: array, items: { type: integer, format: int64 }, description: '入站 id（高级）' }
+        protocol: { type: array, items: { type: string, enum: [http, tls, quic, dns, stun, bittorrent, dtls, ssh, rdp, ntp] }, description: '嗅探出的协议（高级）' }
+        users: { type: array, items: { type: integer, format: int64 }, description: '用户 id（按用户分流）。停用或被暂停的用户照样可以写，只是暂时命中不到' }
+        query_type: { type: array, items: { type: string }, description: '查询类型（A、AAAA、HTTPS、SVCB、CNAME、MX、TXT、NS、PTR、SRV、SOA、CAA），只在 DNS 规则里' }
+    RuleAction:
+      type: string
+      enum: [route, reject]
+    RouteRule:
+      type: object
+      required: [match, action]
+      properties:
+        id: { type: integer, format: int64, readOnly: true }
+        name: { type: string, description: '备注，可空，至多 64 个字符' }
+        enabled: { type: boolean, readOnly: true, description: '创建总是启用；用 PATCH 启停' }
+        match: { $ref: '#/components/schemas/RuleMatch' }
+        action: { $ref: '#/components/schemas/RuleAction' }
+        outbound: { type: string, description: 'action 为 `route` 时必填：出站 tag（可以是内置 `direct`）；`reject` 时清空' }
+        created_at: { type: string, format: date-time, readOnly: true }
+    RouteSettings:
+      type: object
+      required: [final]
+      properties:
+        final: { type: string, description: '兜底出站 tag，缺省 `direct`' }
+        outbounds: { type: array, items: { type: string }, readOnly: true, description: '可以选作兜底的出站（内置的在前）；PUT 时忽略' }
+    RuleCondition:
+      type: object
+      required: [id, label, kind, group, advanced]
+      properties:
+        id: { type: string, description: '对应 `RuleMatch` 的 json 键' }
+        label: { type: string }
+        kind: { type: string, enum: [values, options, inbounds, users], description: '表单里的样子' }
+        group: { type: string, enum: [destination, port, source, inbound, protocol, user, query_type], description: '条件分组：组内"或"，组间"且"' }
+        advanced: { type: boolean }
+        hint: { type: string }
+        options: { type: array, items: { type: string }, description: 'kind 为 options 的取值' }
+    RuleCatalog:
+      type: object
+      required: [conditions, actions, builtin]
+      properties:
+        conditions: { type: array, items: { $ref: '#/components/schemas/RuleCondition' } }
+        actions: { type: array, items: { $ref: '#/components/schemas/RuleAction' } }
+        builtin: { type: array, items: { type: string }, description: '可以被引用的内置出站（`direct`）或服务器（`local`）' }
+    DNSServer:
+      type: object
+      required: [tag, type]
+      properties:
+        id: { type: integer, format: int64, readOnly: true }
+        tag: { type: string, description: '标签，规则同出站（小写）；保留 local、fakeip' }
+        type: { type: string, enum: [https, tls, udp, tcp], description: 'https 是 DoH（缺省 443 与 /dns-query），tls 是 DoT（853），udp/tcp 是 53' }
+        options:
+          type: object
+          properties:
+            server: { type: string, description: '服务器的 IP 或主机名' }
+            port: { type: integer }
+            path: { type: string, description: 'https 的路径' }
+            server_name: { type: string, description: 'https、tls 的 SNI，必须是主机名，空即服务器地址；从不写 insecure' }
+            detour: { type: string, description: '经哪个用户的出站访问（不许是内置 direct 或没有任何选项的直连出站）' }
+            domain_resolver: { type: string, description: '服务器地址写域名时必填：解析它的 DNS 服务器 tag，不能是 fakeip，不能成环；写 IP 时清掉' }
+        created_at: { type: string, format: date-time, readOnly: true }
+    DNSCatalog:
+      type: object
+      required: [builtin, types]
+      properties:
+        builtin: { type: array, items: { type: string } }
+        types:
+          type: array
+          items:
+            type: object
+            required: [type, name, fields]
+            properties:
+              type: { type: string, enum: [https, tls, udp, tcp] }
+              name: { type: string }
+              fields: { type: array, items: { $ref: '#/components/schemas/OutboundField' } }
+    DNSRule:
+      type: object
+      required: [match, action]
+      properties:
+        id: { type: integer, format: int64, readOnly: true }
+        name: { type: string }
+        enabled: { type: boolean, readOnly: true }
+        match: { $ref: '#/components/schemas/RuleMatch' }
+        action: { $ref: '#/components/schemas/RuleAction' }
+        server: { type: string, description: 'action 为 `route` 时必填：DNS 服务器 tag（用户的、`local`，或 FakeIP 开着时的 `fakeip`）' }
+        created_at: { type: string, format: date-time, readOnly: true }
+    DNSSettings:
+      type: object
+      required: [final, strategy, hijack_dns, fakeip]
+      properties:
+        final: { type: string, description: '兜底服务器，缺省 `local`，不能是 fakeip' }
+        strategy: { type: string, enum: ['', prefer_ipv4, prefer_ipv6, ipv4_only, ipv6_only], description: '解析策略；空即 A 与 AAAA 都查' }
+        hijack_dns: { type: boolean, description: '接管客户端经代理发来的明文 DNS 查询' }
+        fakeip:
+          type: object
+          required: [enabled, inet4_range, inet6_range]
+          properties:
+            enabled: { type: boolean, description: '开启必须先开 hijack_dns' }
+            inet4_range: { type: string, description: '缺省 `198.18.0.0/15`，限 /8–/24' }
+            inet6_range: { type: string, description: '缺省 `fc00::/18`，限 /8–/120' }
+        servers: { type: array, items: { type: string }, readOnly: true, description: '兜底与规则可以选的服务器 tag' }
+        strategies: { type: array, items: { type: string }, readOnly: true, description: '可选的策略' }
+
+    Cert:
+      type: object
+      required: [id, domain, source, names, challenge, provider, status, not_after, cert_file, key_file, last_result, last_error, last_result_at, created_at, renewing]
+      properties:
+        id: { type: integer, format: int64 }
+        domain: { type: string, description: '域名；泛域名以 `*.` 开头；在所有证书里唯一' }
+        source: { type: string, enum: [acme, custom], description: 'acme 由 certmagic 申请与续签；custom 是上传的，面板不续签' }
+        names: { type: array, items: { type: string }, description: '证书覆盖的全部域名（ACME 证书只有 domain）' }
+        challenge: { type: string, enum: ['', http-01, dns-01], description: '验证方式；上传的证书为空' }
+        provider: { type: string, description: 'dns-01 的提供商 id' }
+        status: { type: string, enum: [pending, issuing, issued, failed], description: '已有证书的续签失败仍是 issued，原因在 last_error' }
+        not_after: { type: string, format: date-time, nullable: true }
+        cert_file: { type: string, description: '证书文件的绝对路径' }
+        key_file: { type: string, description: '私钥文件的绝对路径（只是路径，没有私钥内容）' }
+        last_result: { type: string, enum: ['', ok, error] }
+        last_error: { type: string }
+        last_result_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        renewing: { type: boolean, description: '正在手动续签（只在内存里，面板重启即失）' }
+    CreateCert:
+      type: object
+      required: [domain]
+      properties:
+        domain: { type: string, description: '域名（小写 ASCII，至少一个点，不能是 IP）；泛域名 `*.example.com` 只能 dns-01' }
+        challenge: { type: string, enum: [http-01, dns-01], default: http-01 }
+        provider: { type: string, description: 'dns-01 的提供商 id，缺省取第一家已配置的；http-01 不能带' }
+    UploadCert:
+      type: object
+      required: [certificate, private_key]
+      properties:
+        certificate: { type: string, description: 'PEM 证书链，叶子在前' }
+        private_key: { type: string, writeOnly: true, description: 'PEM 私钥（未加密）。只写不读' }
+    CertSettings:
+      type: object
+      required: [email, ca, agreed, http_port]
+      properties:
+        email: { type: string, description: 'ACME 账号邮箱' }
+        ca: { type: string, enum: [letsencrypt, letsencrypt_staging, zerossl], default: letsencrypt_staging }
+        agreed: { type: boolean, description: '是否同意所选 CA 的服务条款。必须由管理员显式勾选' }
+        http_port: { type: integer, description: 'HTTP-01 验证时面板临时监听的 HTTP 端口，缺省 80（ACME 服务器只访问域名的 80 端口；前面有端口转发时填转发的目标端口）。启动时读一次，改了要重启才更新入站的保留端口' }
+        cas:
+          type: array
+          readOnly: true
+          description: 可选的 CA（PUT 时忽略）
+          items:
+            type: object
+            required: [id, name, terms_url, staging]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              terms_url: { type: string }
+              staging: { type: boolean, description: '测试环境，证书不被客户端信任' }
+    DNSProvider:
+      type: object
+      required: [id, name, configured, fields]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        configured: { type: boolean }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [id, label, secret, required, set]
+            properties:
+              id: { type: string }
+              label: { type: string }
+              secret: { type: boolean, description: '秘密字段：只写不读' }
+              required: { type: boolean }
+              set: { type: boolean, description: '是否已设置（没有值）' }
+
+    BackupExport:
+      type: object
+      properties:
+        passphrase: { type: string, format: password, description: '加密口令（至少 8 个字符）；空表示不加密。口令丢了备份就无法恢复' }
+    RestoreResult:
+      type: object
+      required: [panel_path, username, created_at, pre_restore]
+      properties:
+        panel_path: { type: string, description: '恢复后的新面板路径' }
+        username: { type: string, description: '恢复后的管理员用户名' }
+        created_at: { type: string, format: date-time, description: '备份的创建时间' }
+        pre_restore: { type: string, description: '当前数据另存的位置' }
+    BackupTargetField:
+      type: object
+      required: [id, label, secret, required, hint, options]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        secret: { type: boolean }
+        required: { type: boolean }
+        hint: { type: string }
+        options: { type: array, items: { type: string }, description: '非空时渲染成下拉' }
+    BackupSchedule:
+      type: object
+      required: [enabled, every_hours, keep, target, config, set, passphrase_set, configured, running, next_run_at, status, targets]
+      properties:
+        enabled: { type: boolean }
+        every_hours: { type: integer, minimum: 1, maximum: 168, description: '每 N 小时，从上一次备份起算' }
+        keep: { type: integer, minimum: 1, maximum: 365, description: '保留份数（缺省 7）；清理只认定时备份的文件名' }
+        target: { type: string, description: '目标 id：local、webdav、s3' }
+        config: { type: object, additionalProperties: { type: string }, description: '目标的普通字段' }
+        set: { type: object, additionalProperties: { type: boolean }, description: '当前目标各秘密字段是否已设置（没有值）' }
+        passphrase_set: { type: boolean }
+        configured: { type: boolean, description: '保存过计划' }
+        running: { type: boolean, description: '有一次备份正在执行或排队' }
+        next_run_at: { type: string, format: date-time, nullable: true }
+        status:
+          type: object
+          required: [last_run_at, last_ok_at, last_error, last_file, last_size, files]
+          properties:
+            last_run_at: { type: string, format: date-time, nullable: true }
+            last_ok_at: { type: string, format: date-time, nullable: true }
+            last_error: { type: string, description: '成功即清空' }
+            last_file: { type: string, description: '最近一次成功的文件' }
+            last_size: { type: integer, format: int64 }
+            files: { type: integer, description: '目标上现有的份数；0 也可能是清理时没能列出目录' }
+        targets:
+          type: array
+          description: 可选的目标及其字段定义（表单按它渲染）
+          items:
+            type: object
+            required: [id, name, remote, fields]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              remote: { type: boolean, description: '远端目标，必须设口令，只认 https（回环地址例外）' }
+              fields: { type: array, items: { $ref: '#/components/schemas/BackupTargetField' } }
+    BackupScheduleUpdate:
+      type: object
+      required: [enabled, every_hours, keep, target]
+      properties:
+        enabled: { type: boolean }
+        every_hours: { type: integer }
+        keep: { type: integer }
+        target: { type: string }
+        config: { type: object, additionalProperties: { type: string }, description: '目标的字段值；秘密字段留空保持原值，普通字段以提交的为准' }
+        passphrase: { type: string, format: password, description: '加密口令（至少 8 个字符），只写不读；空保持原值' }
+        clear_passphrase: { type: boolean, description: '清除口令（本地目标可以；远端不允许）' }
+
+    NotifyRule:
+      type: object
+      required: [enabled, threshold]
+      properties:
+        enabled: { type: boolean }
+        threshold: { type: array, items: { type: integer }, description: '阈值（百分比或天数）；没有阈值的类型为空，只存非缺省的' }
+    Notify:
+      type: object
+      required: [enabled, channel, config, set, configured, events, cooldown_minutes, recovery, status, channels, kinds]
+      properties:
+        enabled: { type: boolean }
+        channel: { type: string, description: '通道 id（现在只有 telegram）' }
+        config: { type: object, additionalProperties: { type: string }, description: '通道的普通字段' }
+        set: { type: object, additionalProperties: { type: boolean }, description: '通道各秘密字段是否已设置（没有值）' }
+        configured: { type: boolean }
+        events:
+          type: object
+          description: 事件类型 id → 开关与阈值
+          additionalProperties: { $ref: '#/components/schemas/NotifyRule' }
+        cooldown_minutes: { type: integer, minimum: 1, maximum: 1440, description: '同一件事的冷却时间，缺省 30' }
+        recovery: { type: boolean, description: '恢复时也通知' }
+        status:
+          type: object
+          required: [last_sent_at, last_error, last_error_at, sent, suppressed, dropped]
+          description: 只在内存里，面板重启即清
+          properties:
+            last_sent_at: { type: string, format: date-time, nullable: true }
+            last_error: { type: string }
+            last_error_at: { type: string, format: date-time, nullable: true }
+            sent: { type: integer }
+            suppressed: { type: integer, description: '被冷却合并的条数' }
+            dropped: { type: integer, description: '队列满了被丢掉的条数' }
+        channels:
+          type: array
+          items:
+            type: object
+            required: [id, name, help, fields]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              help: { type: string }
+              fields:
+                type: array
+                items:
+                  type: object
+                  required: [id, label, secret, required, hint]
+                  properties:
+                    id: { type: string }
+                    label: { type: string }
+                    secret: { type: boolean }
+                    required: { type: boolean }
+                    hint: { type: string }
+        kinds:
+          type: array
+          description: 事件类型定义（表单按它渲染，新增类型不改前端）
+          items:
+            type: object
+            required: [id, name, description, threshold]
+            properties:
+              id: { type: string, description: 'resource.cpu、resource.memory、resource.disk、core.crash、inbound.unreachable、cert.renew_failed、cert.expiring、user.expiring、user.suspended、backup.failed' }
+              name: { type: string }
+              description: { type: string }
+              threshold:
+                type: object
+                nullable: true
+                required: [label, unit, min, max, multi]
+                properties:
+                  label: { type: string }
+                  unit: { type: string }
+                  min: { type: integer }
+                  max: { type: integer }
+                  multi: { type: boolean, description: '可以给多个值（如 14、7、3 天）' }
+    NotifyUpdate:
+      type: object
+      required: [enabled, channel, cooldown_minutes, recovery]
+      properties:
+        enabled: { type: boolean }
+        channel: { type: string }
+        config: { type: object, additionalProperties: { type: string }, description: '通道的字段值；秘密字段（如 Telegram 的 bot_token）留空保持原值' }
+        events:
+          type: object
+          additionalProperties: { $ref: '#/components/schemas/NotifyRule' }
+        cooldown_minutes: { type: integer }
+        recovery: { type: boolean }
+    TgBot:
+      type: object
+      required: [enabled, allowed_chat_ids, max_allowed, token_ready, status]
+      properties:
+        enabled: { type: boolean }
+        allowed_chat_ids: { type: array, items: { type: integer, format: int64 }, description: '白名单（私聊的用户 id）' }
+        max_allowed: { type: integer, description: '白名单上限（5）' }
+        token_ready: { type: boolean, description: '通知通道里已保存了 Telegram Bot 的 Token' }
+        status:
+          type: object
+          required: [state, last_error, last_error_at, last_poll_at, last_command_at]
+          description: 只在内存里
+          properties:
+            state: { type: string, enum: [off, starting, running, error, rejected], description: 'rejected 是 Token 被 Telegram 拒绝（401/404），换 Token 或原样保存即重试' }
+            last_error: { type: string }
+            last_error_at: { type: string, format: date-time, nullable: true }
+            last_poll_at: { type: string, format: date-time, nullable: true }
+            last_command_at: { type: string, format: date-time, nullable: true }
+    TgBotUpdate:
+      type: object
+      required: [enabled, allowed_chat_ids]
+      properties:
+        enabled: { type: boolean }
+        allowed_chat_ids: { type: array, items: { type: integer, format: int64 } }
+
+    LogEntry:
+      type: object
+      required: [id, seq, time, level, text]
+      properties:
+        id: { type: string, description: '事件 id，`<epoch>-<序号>`；epoch 每个缓冲区随机，面板重启后旧 id 认不出' }
+        seq: { type: integer, format: int64, description: '单调序号' }
+        time: { type: string, format: date-time }
+        level: { type: string, enum: [trace, debug, info, warn, error] }
+        text: { type: string, description: '一行日志（ANSI 转义与控制字符已去掉）' }
+    CoreTemplate:
+      type: object
+      required: [template]
+      properties:
+        template: { type: string, description: 'JSON 对象文本；空串表示没有模板' }
+
+    LogSettings:
+      type: object
+      required: [panel_level, core_level, panel_levels, core_levels]
+      properties:
+        panel_level: { type: string, enum: [debug, info, warn, error] }
+        core_level: { type: string, enum: [trace, debug, info] }
+        panel_levels: { type: array, items: { type: string }, description: '可选的值，从详细到简略' }
+        core_levels: { type: array, items: { type: string } }
+
+    PanelVersion:
+      type: object
+      required: [version, deploy, repo, latest, newer, can_update, reason, check_error, checked_at, op, last]
+      properties:
+        version: { type: string, description: '当前版本；`dev` 是开发构建，没有可比较的版本号' }
+        deploy: { type: string, enum: [docker, systemd, other] }
+        repo: { type: string, description: '检查更新的 GitHub 仓库' }
+        latest:
+          type: object
+          nullable: true
+          description: 最高的正式版；没取到为 null
+          required: [version, tag, published_at, asset, size, has_digest]
+          properties:
+            version: { type: string }
+            tag: { type: string }
+            published_at: { type: string, format: date-time }
+            asset: { type: string, description: '空：没有本机架构的包' }
+            size: { type: integer, format: int64 }
+            has_digest: { type: boolean, description: 'GitHub 给出了 sha256；没有就不让更新' }
+        newer: { type: boolean }
+        can_update: { type: boolean }
+        reason: { type: string, description: '不能一键更新的原因：docker、not_systemd、dev_build、no_asset、no_digest、too_large' }
+        docker_command: { type: string, description: '仅 Docker 部署：宿主机上要执行的命令' }
+        check_error: { type: string }
+        checked_at: { type: string, format: date-time }
+        op:
+          type: object
+          nullable: true
+          description: 进行中的更新
+          required: [target, stage, started_at]
+          properties:
+            target: { type: string }
+            stage: { type: string, enum: [downloading, verifying, switching, restarting] }
+            started_at: { type: string, format: date-time }
+        last:
+          type: object
+          nullable: true
+          description: 最近一次更新的结果（存在结果文件里，重启后照样能读）
+          required: [from, to, ok, code, message, at]
+          properties:
+            from: { type: string }
+            to: { type: string }
+            ok: { type: boolean }
+            code: { type: string, description: '失败时是 update_failed 或 rolled_back' }
+            message: { type: string }
+            at: { type: string, format: date-time }
+    PanelUpdate:
+      type: object
+      required: [version]
+      properties:
+        version: { type: string, description: '页面上看到的最新版本，不是它就拒绝' }

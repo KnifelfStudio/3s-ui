@@ -1,0 +1,39 @@
+# Go 构建产物
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+coverage.*
+
+# 前端
+node_modules/
+web/dist/*
+!web/dist/.gitkeep
+*.local
+
+# 运行时数据（数据库、证书、sing-box 二进制、备份）
+/data/
+*.db
+*.db-wal
+*.db-shm
+
+# 本地环境与密钥
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 编辑器与系统
+.idea/
+.vscode/
+.DS_Store
+*.swp
+
+# Claude Code 本地设置
+.claude/settings.local.json
+
+# 本机验证用的第三方二进制（sing-box 官方发行版）
+/.tools/
+/.superpowers/

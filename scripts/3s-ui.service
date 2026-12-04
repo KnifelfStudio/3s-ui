@@ -1,0 +1,36 @@
+[Unit]
+Description=3s-ui (sing-box panel)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=3s-ui
+Group=3s-ui
+# 运行参数在 /etc/3s-ui/3s-ui.env（PANEL_LISTEN、PANEL_PROXY_PROTOCOL、TZ 等），升级脚本不会覆盖它。
+EnvironmentFile=-/etc/3s-ui/3s-ui.env
+# 数据目录 /var/lib/3s-ui：数据库、证书、sing-box 二进制和备份都在里面，属于 3s-ui 用户且为 0700。
+StateDirectory=3s-ui
+StateDirectoryMode=0700
+Environment=PANEL_DATA_DIR=%S/3s-ui
+# 面板据此（加上 systemd 设置的 INVOCATION_ID）允许在页面上一键更新：新二进制放在数据目录的 selfupdate/ 里，
+# 由下面的 /usr/local/bin/3s-ui 在启动时 exec 过去；新版本起不来时靠 Restart=on-failure 重新拉起、自动回滚（6.5）。
+Environment=PANEL_DEPLOY=systemd
+ExecStart=/usr/local/bin/3s-ui
+Restart=on-failure
+RestartSec=3
+# mixed：停止时只向主进程（面板）发 SIGTERM，由面板自己停掉它的 sing-box 子进程；
+# 默认的 control-group 会同时对核心发 SIGTERM，被面板当成崩溃而重启。
+# 面板退出的预算是 HTTP 关闭 5 秒 + 核心停止 10 秒（见 internal/app），超时才会被 SIGKILL。
+KillMode=mixed
+TimeoutStopSec=20
+LimitNOFILE=65536
+NoNewPrivileges=yes
+# 证书的 HTTP-01 验证要临时监听 80 端口；环境能力会传给面板启动的 sing-box，所以入站也能用 1024 以下的端口。
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+ProtectSystem=strict
+# 只读而不是隐藏：入站的证书文件若放在 /home 下，隐藏会让它们"消失"，报错难以理解。
+ProtectHome=read-only
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

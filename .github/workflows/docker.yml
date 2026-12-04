@@ -1,0 +1,69 @@
+name: docker
+
+# main 的每次提交发布 latest；打 v* 标签发布对应版本号；手动运行时可以填版本号，等同于打了那个标签。
+# 不跑 PR：PR 不该拿到 Docker Hub 凭据。
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "面板版本号（如 1.0.0，不带 v）；留空则按所选分支/标签照常发布"
+        required: false
+        default: ""
+
+jobs:
+  # 测试不过不发布：latest 每次 push main 都会更新，不能带着红的测试出去。
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  push:
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      # 版本号要是 X.Y.Z[-pre]：镜像的 semver 标签和面板比较新版本都按这个格式解析。
+      - name: check version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::版本号格式应为 X.Y.Z，收到 $VERSION"; exit 1; }
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # 标签：v1.2.3（或手动填 1.2.3）→ 1.2.3；main → latest 与 sha-xxxxxxx。
+      # value 为空时 semver 取 git 标签，手动填了版本就用填的。
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          # 镜像名 = Docker Hub 用户名/3s-ui；workflow 级 env 取不到 secrets，所以直接写在这里。
+          images: ${{ secrets.DOCKERHUB_USERNAME }}/3s-ui
+          tags: |
+            type=semver,pattern={{version}},value=${{ inputs.version }}
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha
+
+      # 模拟只用于最终阶段；Go 编译在 Dockerfile 里原生交叉完成。
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # 手动填的版本优先，其次打标签时的版本号，main 上的是 dev（面板据此判断有没有新版本）。
+          build-args: PANEL_VERSION=${{ inputs.version || (github.ref_type == 'tag' && steps.meta.outputs.version) || 'dev' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

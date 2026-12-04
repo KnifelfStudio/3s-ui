@@ -1,0 +1,28 @@
+# 用法：把这个文件放进一个空目录，docker compose up -d，然后 docker compose logs 3s-ui 查看面板路径与初始管理员凭据。
+# 用的是 Docker Hub 上发布的镜像（linux/amd64、arm64、arm/v7），不需要仓库源码。
+services:
+  3s-ui:
+    # latest 跟随 main；想固定版本就写成 knifelfpro/3s-ui:<版本号>。自己构建的（make docker）改成 3s-ui:local。
+    image: knifelfpro/3s-ui:latest
+    container_name: 3s-ui
+    restart: unless-stopped
+    # host 网络：入站端口由用户在面板里动态创建，没法预先映射；UDP 协议（Hysteria2、TUIC）也不用额外配置。
+    network_mode: host
+    environment:
+      # 面板的监听地址，缺省 0.0.0.0:9527（防火墙里放行这个端口）。只想本机可达就改成 127.0.0.1:9527。
+      PANEL_LISTEN: "0.0.0.0:9527"
+      # 面板在会发 PROXY protocol 的前置代理之后、需要真实客户端 IP（登录限速）时才打开；直接访问不要开。
+      # 这里设置了就覆盖设置页里的开关；也是设置页开错、进不去面板时的恢复手段：改成 "false" 重启。
+      # 开启后该端口只能对前置代理可达，否则任何人都能伪造来源 IP。
+      # PANEL_PROXY_PROTOCOL: "true"
+      # 配额的重置日按这个时区的本地零点算。
+      TZ: "Asia/Shanghai"
+    volumes:
+      # 唯一的数据卷：数据库、证书、sing-box 二进制、备份都在里面。容器以 root 运行，
+      # 所以具名卷和绑定挂载（./data:/data）都行。
+      - 3s-ui-data:/data
+    # 面板退出的预算是 HTTP 关闭 5 秒 + 核心停止 10 秒（见 internal/app），Docker 默认的 10 秒不够，会被 SIGKILL 打断。
+    stop_grace_period: 20s
+
+volumes:
+  3s-ui-data:

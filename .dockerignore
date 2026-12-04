@@ -1,0 +1,10 @@
+.git
+.tools
+.superpowers
+bin
+data
+docs
+web/node_modules
+web/dist
+*.db
+.env*

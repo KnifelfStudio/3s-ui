@@ -1,0 +1,30 @@
+import type zh from '../zh-CN/connections'
+
+export default {
+  connections: {
+    title: 'Connections',
+    intro: 'Connections that came in through inbounds and are still open, refreshed every 3 seconds. Clients usually reconnect right after a disconnect; to block a user, disable them on the Users page. Users are matched from the core logs; unmatched ones show as "Unknown".',
+    unsupported: 'The current sing-box core was built without the Clash API ({tag}), so connections cannot be listed. Official releases and cores built with {make} include it; switch cores under "Core versions" on the overview page.',
+    notRunning: 'The sing-box core is not running, so there are no connections.',
+    byUser: 'By user',
+    closeAll: 'Disconnect all',
+    none: 'No connections right now.',
+    noneForUser: 'This user has no connections right now.',
+    list: 'Connections',
+    columns: { user: 'User', count: 'Connections', sources: 'Source IPs', traffic: 'Traffic', destination: 'Destination', source: 'Source', inbound: 'Inbound', network: 'Protocol', outbound: 'Outbound', age: 'Duration', actions: 'Actions' },
+    onlyUser: 'Only {name}',
+    closeLabel: 'Disconnect {name} from {dest}',
+    close: 'Disconnect',
+    truncated: 'Showing the latest {max} of {total}.',
+    confirmOne: 'Disconnect this connection?',
+    confirmUser: 'Disconnect all {n} connections of {name}?',
+    confirmFrom: '{name} → {dest}, from {source}.',
+    confirmNote: 'Clients usually reconnect right away; to block this user, disable them on the Users page.',
+    unknownUser: 'Unknown',
+    inboundId: 'inbound #{id}',
+    from: 'from {source}',
+    via: 'via {outbound}',
+    count: '{n} connection | {n} connections',
+    manyIps: '{ips} and {n} IPs in total',
+  },
+} satisfies typeof zh
