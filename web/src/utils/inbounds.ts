@@ -126,6 +126,7 @@ export interface Draft {
   wsHost: string
   grpcService: string
   obfsPassword: string
+  portRange: string
   /** 带宽（Mbps），null 不限；与 ignoreClientBandwidth 互斥。 */
   upMbps: number | null
   downMbps: number | null
@@ -183,6 +184,7 @@ export function emptyDraft(info: ProtocolInfo): Draft {
     wsHost: '',
     grpcService: '',
     obfsPassword: '',
+    portRange: '',
     upMbps: null,
     downMbps: null,
     ignoreClientBandwidth: false,
@@ -235,6 +237,7 @@ export function fromInbound(inb: Inbound): Draft {
     wsHost: inb.transport.host ?? '',
     grpcService: inb.transport.service_name ?? '',
     obfsPassword: inb.options.obfs_password ?? '',
+    portRange: inb.options.port_range ?? '',
     upMbps: inb.options.up_mbps || null,
     downMbps: inb.options.down_mbps || null,
     ignoreClientBandwidth: inb.options.ignore_client_bandwidth ?? false,
@@ -324,6 +327,7 @@ export function toInput(d: Draft, info: ProtocolInfo): InboundInput {
 
   if (d.protocol === 'hysteria2') {
     input.options.obfs_password = orUndefined(d.obfsPassword)
+    input.options.port_range = orUndefined(d.portRange)
     input.options.up_mbps = d.upMbps || undefined
     input.options.down_mbps = d.downMbps || undefined
     input.options.ignore_client_bandwidth = d.ignoreClientBandwidth || undefined

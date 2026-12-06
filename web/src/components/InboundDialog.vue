@@ -277,6 +277,9 @@ const regeneratingPsk = computed(() => editing.value && draft.value.protocol ===
                 :description="t('inbounds.ignoreClientBandwidthHint')"
                 :disabled="busy || !!draft.upMbps || !!draft.downMbps"
               />
+              <FormField v-slot="{ id, describedby }" :label="t('inbounds.portRange')" :description="t('inbounds.portRangeHint')">
+                <Input :id="id" v-model="draft.portRange" placeholder="20000-30000" autocomplete="off" :disabled="busy" :aria-describedby="describedby" />
+              </FormField>
               <HysteriaMasqueradeFields v-model="draft" :busy="busy" />
             </template>
 

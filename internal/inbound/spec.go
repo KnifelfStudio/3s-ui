@@ -354,7 +354,7 @@ const maxMbps = 1_000_000
 
 func hysteria2Options(o *Options) error {
 	*o = Options{
-		ObfsPassword: o.ObfsPassword, Masquerade: o.Masquerade,
+		ObfsPassword: o.ObfsPassword, Masquerade: o.Masquerade, PortRange: o.PortRange,
 		UpMbps: o.UpMbps, DownMbps: o.DownMbps, IgnoreClientBandwidth: o.IgnoreClientBandwidth,
 	}
 	if o.UpMbps < 0 || o.UpMbps > maxMbps || o.DownMbps < 0 || o.DownMbps > maxMbps {
@@ -363,6 +363,13 @@ func hysteria2Options(o *Options) error {
 	// 设了带宽是"禁止客户端用 BBR"，忽略客户端带宽是"命令客户端用 BBR"，两个方向相反（sing-box 同样拒绝）。
 	if o.IgnoreClientBandwidth && (o.UpMbps > 0 || o.DownMbps > 0) {
 		return invalid("hysteria2 bandwidth limits and ignore_client_bandwidth cannot be used together")
+	}
+	if o.PortRange != "" {
+		var lo, hi int
+		if n, err := fmt.Sscanf(o.PortRange, "%d-%d", &lo, &hi); n != 2 || err != nil || lo < 1 || hi > 65535 || lo >= hi ||
+			o.PortRange != fmt.Sprintf("%d-%d", lo, hi) {
+			return invalid("hysteria2 port range must look like 20000-30000 (1-65535, start below end)")
+		}
 	}
 	return normalizeMasquerade(&o.Masquerade)
 }

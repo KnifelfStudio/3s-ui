@@ -73,6 +73,8 @@ export default {
     grpcService: 'Service name',
     obfsPassword: 'Obfuscation password (optional)',
     obfsHint: 'Enables Salamander obfuscation; clients must use the same password',
+    portRange: 'Port hopping range (optional)',
+    portRangeHint: 'Like 20000-30000, UDP. Written into share links and subscriptions so clients rotate ports. You must forward this range to the inbound port on the server yourself, e.g. nft add rule inet nat prerouting udp dport 20000-30000 redirect to :<inbound port>, and open it in the firewall',
     upMbps: 'Max upload bandwidth',
     downMbps: 'Max download bandwidth',
     unlimited: 'Unlimited',

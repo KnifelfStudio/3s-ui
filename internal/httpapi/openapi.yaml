@@ -3360,6 +3360,7 @@ components:
           description: 协议专属参数，不适用的字段会被清掉
           properties:
             obfs_password: { type: string, description: 'Hysteria2：Salamander 混淆密码' }
+            port_range: { type: string, example: '20000-30000', description: 'Hysteria2：端口跳跃范围（起-止，1-65535），写进分享链接与订阅；服务器上的端口转发需管理员自己配' }
             masquerade:
               type: object
               nullable: true

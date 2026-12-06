@@ -211,6 +211,11 @@ func singBoxOutbound(n share.Node, tag string) (map[string]any, error) {
 	m["tag"] = tag
 	m["server"] = n.Host
 	m["server_port"] = n.Inbound.Port
+	if r := n.Inbound.Options.PortRange; r != "" { // 规范化只给 Hysteria2 留着它
+		// 端口跳跃：sing-box 的 server_ports 与 server_port 互斥，范围写成 "起:止"。
+		delete(m, "server_port")
+		m["server_ports"] = []string{strings.Replace(r, "-", ":", 1)}
+	}
 	if tls := singBoxTLS(n); tls != nil {
 		m["tls"] = tls
 	}

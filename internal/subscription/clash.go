@@ -85,6 +85,7 @@ type clashProxy struct {
 	WSOpts            *clashWS   `yaml:"ws-opts,omitempty"`
 	GRPCOpts          *clashGRPC `yaml:"grpc-opts,omitempty"`
 
+	Ports                string `yaml:"ports,omitempty"` // Hysteria2 端口跳跃的范围，与 port 并存
 	Obfs                 string `yaml:"obfs,omitempty"`
 	ObfsPassword         string `yaml:"obfs-password,omitempty"`
 	CongestionController string `yaml:"congestion-controller,omitempty"`
@@ -303,6 +304,7 @@ func clashPassword(n share.Node, px *clashProxy) {
 func clashHysteria2(n share.Node, px *clashProxy) {
 	px.Password = n.Account.Password
 	px.ALPN = []string{"h3"}
+	px.Ports = n.Inbound.Options.PortRange
 	if p := n.Inbound.Options.ObfsPassword; p != "" {
 		px.Obfs, px.ObfsPassword = "salamander", p
 	}

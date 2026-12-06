@@ -139,6 +139,9 @@ type Transport struct {
 type Options struct {
 	ObfsPassword string      `json:"obfs_password,omitempty"` // Hysteria2：Salamander 混淆密码
 	Masquerade   *Masquerade `json:"masquerade,omitempty"`    // Hysteria2：对非代理请求怎么应答
+	// Hysteria2 端口跳跃的范围，形如 "20000-30000"。只写进分享链接与订阅让客户端轮换端口；
+	// 服务器上把这段 UDP 端口转发到入站端口要管理员自己配（面板不管防火墙）。
+	PortRange string `json:"port_range,omitempty"`
 	// Hysteria2 服务端的最大带宽（Mbps，0 为不限）。设了之后服务端禁止客户端用 BBR；IgnoreClientBandwidth 则命令客户端用 BBR，
 	// 二者互斥（sing-box 同样规定）。
 	UpMbps                int  `json:"up_mbps,omitempty"`

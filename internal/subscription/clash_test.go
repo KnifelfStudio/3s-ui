@@ -111,6 +111,11 @@ func TestClashProxies(t *testing.T) {
 			  alpn: [h3], obfs: salamander, obfs-password: obfs-pw}`,
 		},
 		{
+			"hysteria2 with port hopping",
+			testNode(inbound.Inbound{Name: "hp", Protocol: inbound.Hysteria2, TLS: testCert, Options: inbound.Options{PortRange: "20000-30000"}}, "node.example.com"),
+			`{name: hp, type: hysteria2, server: node.example.com, port: 24001, udp: true, password: pw-7, sni: node.example.com, alpn: [h3], ports: 20000-30000}`,
+		},
+		{
 			"hysteria2 without obfs",
 			testNode(inbound.Inbound{Name: "h0", Protocol: inbound.Hysteria2, TLS: testCert}, "node.example.com"),
 			`{name: h0, type: hysteria2, server: node.example.com, port: 24001, udp: true, password: pw-7, sni: node.example.com, alpn: [h3]}`,

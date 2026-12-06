@@ -181,6 +181,7 @@ func hysteria2Link(n Node) string {
 		q.Set("obfs", "salamander")
 		q.Set("obfs-password", o.ObfsPassword)
 	}
+	setIf(q, "mport", n.Inbound.Options.PortRange) // 端口跳跃：v2rayN、sing-box 系客户端都认 mport
 	return uri("hysteria2", url.User(n.Account.Password), "/", n, q)
 }
 

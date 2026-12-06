@@ -63,6 +63,8 @@ export interface Transport {
 
 export interface InboundOptions {
   obfs_password?: string
+  /** Hysteria2 端口跳跃的范围，如 20000-30000；服务器上的端口转发由管理员自己配。 */
+  port_range?: string
   masquerade?: Masquerade
   /** Hysteria2：服务端最大带宽（Mbps），0 不限；与 ignore_client_bandwidth 互斥。 */
   up_mbps?: number
