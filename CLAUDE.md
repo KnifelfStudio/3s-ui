@@ -25,7 +25,7 @@ sing-box 服务端管理面板，从零构建。单用户（单管理员），�
 - 客户端：Clash Meta（主）、sing-box；另给一种只有各协议分享链接的 v2ray 订阅（base64，不带分流）。订阅只做这三种格式
 - 协议：VLESS、VMess、Trojan、Hysteria2、TUIC、AnyTLS、Naive、Snell（sing-box 1.14 起自带入站；多用户 userkey 只有 sing-box 客户端支持，Clash Meta 与 v2ray 订阅里没有 Snell 节点）。不做 Shadowsocks 等其他协议
 - DNS 托管在 Cloudflare，DNS-01 先对接它
-- 端口：面板默认监听 `0.0.0.0:9527`，直接访问即可用，不依赖任何前置代理。sing-box 的各协议入站直接由 Docker host 网络对外暴露，默认随机高端口。80 只在证书 HTTP-01 验证期间由面板临时监听（缺省；systemd 单元的 `AmbientCapabilities=CAP_NET_BIND_SERVICE` 给了这项权限，Docker 里面板以 root 运行）；入站不能用 80/443
+- 端口：面板默认监听 `0.0.0.0:9527`，直接访问即可用，不依赖任何前置代理。sing-box 的各协议入站直接由 Docker host 网络对外暴露，默认随机高端口。80 只在证书 HTTP-01 验证期间由面板临时监听（缺省；systemd 单元的 `AmbientCapabilities=CAP_NET_BIND_SERVICE` 给了这项权限；Hysteria2 端口跳跃的 nft 转发另需 `CAP_NET_ADMIN`，Docker 里面板以 root 运行）；入站不能用 80/443
 - 容器拓扑：面板容器用 host 网络。面板监听地址由环境变量 `PANEL_LISTEN` 配置（缺省 `0.0.0.0:9527`，只想本机可达就设 `127.0.0.1:9527`）；前面可以另放反向代理，但不是必需的
 - 地址设置：设置里有"面板对外地址"（订阅链接前缀，如 https://域名）和"节点地址"（分享链接和订阅里的节点地址，默认是服务器域名）；入站端口就是对外端口，不做单独的对外端口映射
 - 面板若放在前置代理之后：登录限速需要真实客户端 IP，监听器支持可选的 PROXY protocol（默认关）；HTTP-01 验证缺省由面板临时监听 80 端口，默认推荐 DNS-01

@@ -29,6 +29,8 @@ ensure_prereqs() {
 		command -v curl >/dev/null 2>&1 || pkgs="$pkgs curl"
 		[ -e /etc/ssl/certs/ca-certificates.crt ] || [ -e /etc/pki/tls/certs/ca-bundle.crt ] || pkgs="$pkgs ca-certificates"
 	fi
+	# Hysteria2 端口跳跃的端口转发要用 nft 命令。
+	command -v nft >/dev/null 2>&1 || pkgs="$pkgs nftables"
 	# 配额的重置日按本地时区算，没有时区数据库时 Go 会悄悄退回 UTC。
 	[ -d /usr/share/zoneinfo ] || pkgs="$pkgs tzdata"
 	[ -n "$pkgs" ] || return 0

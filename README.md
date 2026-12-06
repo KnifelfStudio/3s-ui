@@ -53,6 +53,7 @@ docker compose logs 3s-ui    # 首次启动：面板路径 /3s-ui/、用户名 a
 面板默认监听 `0.0.0.0:9527`（记得在防火墙放行），访问地址是 `http://<服务器>:9527/<面板路径>/`，其余路径一律 404；唯一的例外是订阅地址 `/sub/<令牌>`（有意不放在面板路径下，免得订阅地址泄露面板入口）。证书用 HTTP-01 验证时面板会临时监听 80 端口（也可以改用 DNS-01，不占端口）。
 
 - **host 网络**：入站端口由你在面板里创建，直接对外；UDP 协议不用额外配置。
+- **`NET_ADMIN`**：Hysteria2 的端口跳跃要用 nft 在宿主机上转发端口，所以 compose 里加了 `cap_add: [NET_ADMIN]`（镜像内置 nft）。不用端口跳跃可以去掉。
 - **一个数据卷** `3s-ui-data`（挂在 `/data`）：数据库、证书、sing-box 二进制、备份都在里面，重建容器不丢数据。
 - **sing-box 核心**：镜像内置一个带 V2Ray API 的自编译版本（流量统计要靠它），数据卷里还没有核心时首次启动复制过去；之后升级和回滚只改数据卷，不会被重建镜像换回旧版本。
 - 面板与核心以容器里的 root 运行（证书 HTTP-01 验证要监听 80 端口），数据目录 0700；具名卷和绑定挂载（`./data:/data`）都能用，不用手动 `chown`。从旧版本（曾以 uid 10001 运行）升级时，旧数据照常可读。
@@ -122,7 +123,7 @@ sudo sh install.sh --tarball ./3s-ui-linux-amd64.tar.gz
 - 运行参数在 `/etc/3s-ui/3s-ui.env`（`PANEL_LISTEN`、`PANEL_PROXY_PROTOCOL`、`TZ`，含义同上表）。改完 `systemctl restart 3s-ui`。
 - 忘了密码：`runuser -u 3s-ui -- /usr/local/bin/3s-ui reset-admin -data /var/lib/3s-ui`。要以服务用户运行，用 root 直接跑会在数据目录里留下 root 属主的文件。
 - 备份与迁移：网页上导出、导入同 Docker 一节（导入后面板自动重启）。命令行恢复：`runuser -u 3s-ui -- /usr/local/bin/3s-ui restore -data /var/lib/3s-ui [-passphrase-file 口令文件] 备份文件`，再 `systemctl restart 3s-ui`（备份文件要对 `3s-ui` 用户可读）。
-- 防火墙与反向代理的说明与上面 Docker 一节相同；脚本不改防火墙。服务单元带了 `CAP_NET_BIND_SERVICE`，证书的 HTTP-01 验证可以临时监听 80 端口。
+- 防火墙与反向代理的说明与上面 Docker 一节相同；脚本不改防火墙。服务单元带了 `CAP_NET_BIND_SERVICE`（证书的 HTTP-01 验证可以临时监听 80 端口）和 `CAP_NET_ADMIN`（Hysteria2 端口跳跃用 nft 转发端口，安装脚本会装上 nftables）。
 - 没有卸载脚本：`systemctl disable --now 3s-ui`，再删 `/usr/local/bin/3s-ui`、`/etc/systemd/system/3s-ui.service`、`/etc/3s-ui`，数据在 `/var/lib/3s-ui`，要删自己删。
 
 ## API 调用

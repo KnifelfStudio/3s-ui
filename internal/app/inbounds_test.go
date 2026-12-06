@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/knifelf/3s-ui/internal/config"
 	"github.com/knifelf/3s-ui/internal/core"
 	"github.com/knifelf/3s-ui/internal/inbound"
+	"github.com/knifelf/3s-ui/internal/portfwd"
 	"github.com/knifelf/3s-ui/internal/rules"
 	"github.com/knifelf/3s-ui/internal/store"
 )
@@ -50,7 +52,7 @@ func newInboundStack(t *testing.T, bin string) *inboundStack {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = mgr.Stop(context.Background()) })
-	svc, err := newInboundService(db, mgr, []int{28080})
+	svc, err := newInboundService(db, mgr, noForwards{}, []int{28080})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,4 +199,24 @@ func TestInboundOnBusyPortRollsBack(t *testing.T) {
 		t.Errorf("core state = %v, want running on the previous configuration", st.State)
 	}
 	dialEventually(t, fmt.Sprintf("127.0.0.1:%d", good.Port))
+}
+
+// noForwards 是不碰内核的 forwarder。
+type noForwards struct{}
+
+func (noForwards) Sync(context.Context, []portfwd.Rule) error { return nil }
+
+func TestForwardRulesOnlyForEnabledInboundsWithRanges(t *testing.T) {
+	hy := func(port int, enabled bool, ranges string) inbound.Inbound {
+		return inbound.Inbound{Port: port, Enabled: enabled, Options: inbound.Options{PortRange: ranges}}
+	}
+	got := forwardRules([]inbound.Inbound{
+		hy(443, true, "20000-30000,40000-40100"),
+		hy(444, false, "50000-50100"), // 停用的入站不转发
+		hy(445, true, ""),             // 没配端口跳跃
+	})
+	want := []portfwd.Rule{{Ports: [][2]int{{20000, 30000}, {40000, 40100}}, To: 443}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("rules = %+v, want %+v", got, want)
+	}
 }

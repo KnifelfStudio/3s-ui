@@ -126,6 +126,7 @@ export interface Draft {
   wsHost: string
   grpcService: string
   obfsPassword: string
+  /** Hysteria2 端口跳跃，可多段："20000-30000,40000-40100"。 */
   portRange: string
   /** 带宽（Mbps），null 不限；与 ignoreClientBandwidth 互斥。 */
   upMbps: number | null

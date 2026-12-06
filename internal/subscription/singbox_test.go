@@ -127,8 +127,8 @@ func TestSingBoxOutbounds(t *testing.T) {
 		},
 		{
 			"hysteria2 with port hopping drops server_port",
-			testNode(inbound.Inbound{Name: "hp", Protocol: inbound.Hysteria2, TLS: testCert, Options: inbound.Options{PortRange: "20000-30000"}}, "node.example.com"),
-			`{"type":"hysteria2","tag":"hp","server":"node.example.com","server_ports":["20000:30000"],"password":"pw-7","tls":{"enabled":true,"server_name":"node.example.com"}}`,
+			testNode(inbound.Inbound{Name: "hp", Protocol: inbound.Hysteria2, TLS: testCert, Options: inbound.Options{PortRange: "20000-30000,40000-40100"}}, "node.example.com"),
+			`{"type":"hysteria2","tag":"hp","server":"node.example.com","server_ports":["20000:30000","40000:40100"],"password":"pw-7","tls":{"enabled":true,"server_name":"node.example.com"}}`,
 		},
 		{
 			"hysteria2 without obfs",

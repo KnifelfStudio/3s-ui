@@ -4,26 +4,73 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"strconv"
 
 	"github.com/knifelf/3s-ui/internal/core"
 	"github.com/knifelf/3s-ui/internal/inbound"
+	"github.com/knifelf/3s-ui/internal/portfwd"
 	"github.com/knifelf/3s-ui/internal/store"
 )
 
 // inboundTx 把入站 service 的"事务"接到真实的数据库和 sing-box 上：
 // 在同一个 SQLite 事务里改库，再用同一个事务让 core.Manager 生成配置并应用。
 // 与 userTx 一起，是同时认识 store 与 core 的地方（inbound、user 包两者都不依赖）。
+//
+// 端口跳跃的转发（portfwd）也在这里同步：它是入站定义的一部分，和 sing-box 配置一样由数据库推出。
 type inboundTx struct {
 	db   *store.DB
 	core *core.Manager
+	fwd  forwarder
+}
+
+// forwarder 把端口跳跃的转发同步进内核，*portfwd.Forwarder 满足它；测试换成假的，免得碰开发机的 nftables。
+type forwarder interface {
+	Sync(ctx context.Context, rules []portfwd.Rule) error
 }
 
 func (t inboundTx) InTx(ctx context.Context, fn func(inbound.Store, func(context.Context) error) error) error {
 	return t.db.WithTx(ctx, func(q store.Querier) error {
-		return fn(store.NewInbounds(q), applyTo(t.core, q))
+		st := store.NewInbounds(q)
+		applyCore := applyTo(t.core, q)
+		return fn(st, func(ctx context.Context) error {
+			// 先转发后核心：nft 是原子的，失败时内核没变，整个写入干净回滚；
+			// 反过来则核心已经换成新配置而数据库回滚，两边会分叉。转发成功而核心失败时多出的规则只指向没人监听的端口，
+			// 下一次同步或面板重启会按数据库纠正。
+			if err := syncForwards(ctx, t.fwd, st); err != nil {
+				return err
+			}
+			return applyCore(ctx)
+		})
 	})
+}
+
+// syncForwards 按 st 里启用的入站重建转发规则。
+func syncForwards(ctx context.Context, fwd forwarder, st inbound.Store) error {
+	all, err := st.List(ctx)
+	if err != nil {
+		return fmt.Errorf("list inbounds: %w", err)
+	}
+	return fwd.Sync(ctx, forwardRules(all))
+}
+
+func forwardRules(all []inbound.Inbound) []portfwd.Rule {
+	var rules []portfwd.Rule
+	for _, in := range all {
+		if r := in.Options.PortRanges(); in.Enabled && len(r) > 0 {
+			rules = append(rules, portfwd.Rule{Ports: r, To: in.Port})
+		}
+	}
+	return rules
+}
+
+// restoreForwards 面板启动时按数据库重建转发（重启后内核里的规则可能没了，也可能是别的版本留下的）。失败只记日志：
+// 面板与没用到端口跳跃的入站不该因此起不来。
+func restoreForwards(ctx context.Context, db *store.DB, fwd forwarder, log *slog.Logger) {
+	if err := syncForwards(ctx, fwd, store.NewInbounds(db)); err != nil {
+		log.Warn("restore port hopping rules", "err", err)
+	}
 }
 
 // applier 是"把事务里的数据库状态应用到 sing-box"的能力，*core.Manager 满足它；certLink 的测试换成假的。
@@ -45,10 +92,10 @@ func applyTo(mgr applier, q store.Querier) func(context.Context) error {
 }
 
 // reserved 是面板自己占用的端口（面板监听端口、核心统计接口的本机端口），入站不能使用。
-func newInboundService(db *store.DB, mgr *core.Manager, reserved []int) (*inbound.Service, error) {
+func newInboundService(db *store.DB, mgr *core.Manager, fwd forwarder, reserved []int) (*inbound.Service, error) {
 	svc, err := inbound.NewService(inbound.Config{
 		Store:    store.NewInbounds(db),
-		Tx:       inboundTx{db: db, core: mgr},
+		Tx:       inboundTx{db: db, core: mgr, fwd: fwd},
 		Reserved: reserved,
 	})
 	if err != nil {

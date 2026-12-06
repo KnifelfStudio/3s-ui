@@ -152,6 +152,41 @@ func TestCreateConflicts(t *testing.T) {
 	}
 }
 
+// 端口跳跃的转发会截走范围内的 UDP 端口，所以范围不能盖住别人的端口，别人的范围也不能盖住自己的端口。
+func TestPortHoppingRangesCannotHijackOtherPorts(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	hy := func(name string, port int, ranges string) inbound.Inbound {
+		return inbound.Inbound{Name: name, Protocol: inbound.Hysteria2, Port: port,
+			TLS: inbound.TLS{Mode: inbound.TLSCert, CertificatePath: "/c", KeyPath: "/k"}, Options: inbound.Options{PortRange: ranges}}
+	}
+	if _, err := f.svc.Create(ctx, hy("a", 23456, "30000-31000")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Create(ctx, hy("own", 33000, "33000-33100")); err != nil {
+		t.Fatalf("an inbound's own port inside its own range is fine: %v", err)
+	}
+	tests := []struct {
+		name string
+		in   inbound.Inbound
+		want string
+	}{
+		{"range covers another inbound's port", hy("b", 24000, "23000-23500"), "covers port 23456"},
+		{"range covers the panel", hy("c", 24001, "28000-28100"), "panel"},
+		{"range overlaps another range", hy("d", 24002, "40000-40100,30500-30600"), "overlaps"},
+		{"port inside another inbound's range", hy("e", 30500, ""), "inside the port hopping range"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := f.svc.Create(ctx, tt.in)
+			var ce *inbound.ConflictError
+			if !errors.As(err, &ce) || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want a ConflictError mentioning %q", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestCreateRejectsInvalidInput(t *testing.T) {
 	f := newFixture(t)
 	_, err := f.svc.Create(context.Background(), inbound.Inbound{Name: "t", Protocol: inbound.Trojan})

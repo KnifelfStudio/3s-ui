@@ -13,6 +13,7 @@
     turnstile/             登录页的 Cloudflare Turnstile 人机验证：站点密钥与秘密密钥（只写不读，经 secret.Box 加密）、向 Cloudflare 校验令牌
     core/                  sing-box 进程管理、配置生成、校验、应用与回滚
     inbound/               入站 service
+    portfwd/               Hysteria2 端口跳跃的端口转发：整表重建面板独占的 nft 表，把一段 UDP 端口重定向到入站端口
     user/                  用户 service、配额判定
     traffic/               流量采集、累计、历史
     conns/                 在线连接：列出、断开、按用户断开（数据源由 core 经 Clash API 实现）
@@ -247,6 +248,7 @@ web/src/
 
 面板默认监听 `0.0.0.0:9527`，直接访问即可用，不依赖前置代理。sing-box 的协议入站由 Docker host 网络直接对外暴露。入站不使用 80/443：
 
+- Hysteria2 的端口跳跃：入站的 `options.port_range`（如 `20000-30000,40000-40100`）写进分享链接与订阅，由 `portfwd` 在宿主机上用 nft（`nat prerouting` 的 `redirect`）转发到入站端口。转发由数据库推出，在入站每次写入时（`app.inboundTx`，先于 sing-box 的 Apply，nft 原子失败则整个写入回滚）与面板启动时整表重建；只有启用的入站有规则。范围不能盖住其他入站或面板的端口，也不能与其他入站的范围重叠（`inbound.checkHopRanges`），否则转发会截走它们的流量。需要 nft 命令与 `CAP_NET_ADMIN`（compose 的 `cap_add`、systemd 单元的 `AmbientCapabilities`）；没用到端口跳跃时不调用 nft。
 - 面板和入站默认分配随机高端口，创建时检测冲突。
 - 入站的监听端口就是对外端口，不做端口映射。
 - 面板容器用 host 网络（入站端口由用户动态创建，无法预先映射）。面板监听地址由环境变量 `PANEL_LISTEN` 配置，缺省 `0.0.0.0:9527`；只想本机可达就设成 `127.0.0.1:9527`。

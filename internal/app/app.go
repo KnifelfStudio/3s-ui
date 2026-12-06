@@ -24,6 +24,7 @@ import (
 	"github.com/knifelf/3s-ui/internal/httpapi"
 	"github.com/knifelf/3s-ui/internal/logbuf"
 	"github.com/knifelf/3s-ui/internal/panelhttps"
+	"github.com/knifelf/3s-ui/internal/portfwd"
 	"github.com/knifelf/3s-ui/internal/route"
 	"github.com/knifelf/3s-ui/internal/rules"
 	"github.com/knifelf/3s-ui/internal/secret"
@@ -168,7 +169,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 	if err := coreVersions.Prepare(ctx); err != nil {
 		log.Warn("adopt the existing sing-box into version management", "err", err)
 	}
-	inboundSvc, err := newInboundService(db, coreMgr, []int{panelPort, statsPort, certPort, httpsPort, clashPort})
+	portForwarder := portfwd.New()
+	inboundSvc, err := newInboundService(db, coreMgr, portForwarder, []int{panelPort, statsPort, certPort, httpsPort, clashPort})
 	if err != nil {
 		return err
 	}
@@ -328,6 +330,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 	enforceDone := make(chan struct{})
 	go func() { defer close(enforceDone); userSvc.RunEnforcement(enforceCtx, enforceEvery, log) }()
 	defer func() { stopEnforce(); <-enforceDone }()
+	restoreForwards(ctx, db, portForwarder, log)
 	// 面板先可用，再按数据库里的配置拉起核心；核心的任何问题都只记日志和状态（并告警），不影响面板。
 	if err := startCore(ctx, coreMgr, log); err != nil {
 		coreStartFailed(notifier, err)

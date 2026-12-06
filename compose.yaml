@@ -8,6 +8,10 @@ services:
     restart: unless-stopped
     # host 网络：入站端口由用户在面板里动态创建，没法预先映射；UDP 协议（Hysteria2、TUIC）也不用额外配置。
     network_mode: host
+    # Hysteria2 端口跳跃：面板用 nft 把一段 UDP 端口转发到入站端口，要改宿主机（host 网络）的 netfilter。
+    # 不用端口跳跃可以去掉；去掉后设了端口跳跃的入站会保存失败。
+    cap_add:
+      - NET_ADMIN
     environment:
       # 面板的监听地址，缺省 0.0.0.0:9527（防火墙里放行这个端口）。只想本机可达就改成 127.0.0.1:9527。
       PANEL_LISTEN: "0.0.0.0:9527"

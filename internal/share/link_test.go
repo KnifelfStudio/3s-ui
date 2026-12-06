@@ -105,9 +105,9 @@ func TestBuildURI(t *testing.T) {
 		},
 		{
 			"hysteria2 with port hopping",
-			node(inbound.Inbound{Name: "hy2", Protocol: inbound.Hysteria2, TLS: cert(), Options: inbound.Options{PortRange: "20000-30000"}}, "node.example.com"),
+			node(inbound.Inbound{Name: "hy2", Protocol: inbound.Hysteria2, TLS: cert(), Options: inbound.Options{PortRange: "20000-30000,40000-40100"}}, "node.example.com"),
 			"hysteria2", testPass, "node.example.com:24443",
-			map[string]string{"sni": "node.example.com", "mport": "20000-30000"},
+			map[string]string{"sni": "node.example.com", "mport": "20000-30000,40000-40100"},
 		},
 		{
 			"hysteria2 without obfuscation",

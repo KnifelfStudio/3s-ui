@@ -4,7 +4,9 @@ package inbound
 
 import (
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -139,8 +141,8 @@ type Transport struct {
 type Options struct {
 	ObfsPassword string      `json:"obfs_password,omitempty"` // Hysteria2：Salamander 混淆密码
 	Masquerade   *Masquerade `json:"masquerade,omitempty"`    // Hysteria2：对非代理请求怎么应答
-	// Hysteria2 端口跳跃的范围，形如 "20000-30000"。只写进分享链接与订阅让客户端轮换端口；
-	// 服务器上把这段 UDP 端口转发到入站端口要管理员自己配（面板不管防火墙）。
+	// Hysteria2 端口跳跃的范围，规范化后形如 "20000-30000,40000-40100"（互不重叠，按起点排序）。
+	// 写进分享链接与订阅让客户端轮换端口；服务器上把这些 UDP 端口转发到入站端口由 portfwd 配（见 app.inboundTx）。
 	PortRange string `json:"port_range,omitempty"`
 	// Hysteria2 服务端的最大带宽（Mbps，0 为不限）。设了之后服务端禁止客户端用 BBR；IgnoreClientBandwidth 则命令客户端用 BBR，
 	// 二者互斥（sing-box 同样规定）。
@@ -245,4 +247,16 @@ func (in Inbound) Network() string {
 		return "udp"
 	}
 	return "tcp"
+}
+
+// PortRanges 是 PortRange 拆开后的 [起, 止] 列表。PortRange 已经过规范化，这里不再校验。
+func (o Options) PortRanges() [][2]int {
+	var out [][2]int
+	for _, seg := range strings.Split(o.PortRange, ",") {
+		var r [2]int
+		if n, _ := fmt.Sscanf(seg, "%d-%d", &r[0], &r[1]); n == 2 {
+			out = append(out, r)
+		}
+	}
+	return out
 }

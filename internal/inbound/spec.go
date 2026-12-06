@@ -364,14 +364,45 @@ func hysteria2Options(o *Options) error {
 	if o.IgnoreClientBandwidth && (o.UpMbps > 0 || o.DownMbps > 0) {
 		return invalid("hysteria2 bandwidth limits and ignore_client_bandwidth cannot be used together")
 	}
-	if o.PortRange != "" {
-		var lo, hi int
-		if n, err := fmt.Sscanf(o.PortRange, "%d-%d", &lo, &hi); n != 2 || err != nil || lo < 1 || hi > 65535 || lo >= hi ||
-			o.PortRange != fmt.Sprintf("%d-%d", lo, hi) {
-			return invalid("hysteria2 port range must look like 20000-30000 (1-65535, start below end)")
-		}
+	var err error
+	if o.PortRange, err = normalizePortRange(o.PortRange); err != nil {
+		return err
 	}
 	return normalizeMasquerade(&o.Masquerade)
+}
+
+const maxPortSegments = 16
+
+// normalizePortRange 校验端口跳跃范围 "20000-30000,40000-40100"：每段起点小于终点、都在 1–65535 内、段与段不重叠
+// （nft 的区间集合不接受重叠），并去掉空白、按起点排序，让同一组范围只有一种写法。
+func normalizePortRange(s string) (string, error) {
+	if strings.TrimSpace(s) == "" {
+		return "", nil
+	}
+	bad := invalid("hysteria2 port range must look like 20000-30000,40000-40100 (ports 1-65535, start below end, no overlap)")
+	segs := strings.Split(s, ",")
+	if len(segs) > maxPortSegments {
+		return "", invalid(fmt.Sprintf("hysteria2 port range allows at most %d segments", maxPortSegments))
+	}
+	ranges := make([][2]int, 0, len(segs))
+	for _, seg := range segs {
+		seg = strings.TrimSpace(seg)
+		var r [2]int
+		if n, err := fmt.Sscanf(seg, "%d-%d", &r[0], &r[1]); n != 2 || err != nil ||
+			r[0] < 1 || r[1] > 65535 || r[0] >= r[1] || seg != fmt.Sprintf("%d-%d", r[0], r[1]) {
+			return "", bad
+		}
+		ranges = append(ranges, r)
+	}
+	slices.SortFunc(ranges, func(a, b [2]int) int { return a[0] - b[0] })
+	out := make([]string, len(ranges))
+	for i, r := range ranges {
+		if i > 0 && r[0] <= ranges[i-1][1] {
+			return "", bad
+		}
+		out[i] = fmt.Sprintf("%d-%d", r[0], r[1])
+	}
+	return strings.Join(out, ","), nil
 }
 
 // 应答头只允许 HTTP 的 token 字符，值不能含换行：它们会原样进应答。

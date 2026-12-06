@@ -26,7 +26,8 @@ TimeoutStopSec=20
 LimitNOFILE=65536
 NoNewPrivileges=yes
 # 证书的 HTTP-01 验证要临时监听 80 端口；环境能力会传给面板启动的 sing-box，所以入站也能用 1024 以下的端口。
-AmbientCapabilities=CAP_NET_BIND_SERVICE
+# CAP_NET_ADMIN：Hysteria2 端口跳跃用 nft 转发端口。同样会传给 sing-box（核心不用它）。
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_ADMIN
 ProtectSystem=strict
 # 只读而不是隐藏：入站的证书文件若放在 /home 下，隐藏会让它们"消失"，报错难以理解。
 ProtectHome=read-only
