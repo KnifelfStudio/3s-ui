@@ -166,15 +166,22 @@ func TestPortHoppingRangesCannotHijackOtherPorts(t *testing.T) {
 	if _, err := f.svc.Create(ctx, hy("own", 33000, "33000-33100")); err != nil {
 		t.Fatalf("an inbound's own port inside its own range is fine: %v", err)
 	}
+	// TCP 入站与面板自己的端口不受 UDP 转发影响，范围可以盖住它们。
+	if _, err := f.svc.Create(ctx, inbound.Inbound{Name: "tcp", Protocol: inbound.VMess, Port: 35000}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Create(ctx, hy("over-tcp", 24100, "28000-28100,34000-36000")); err != nil {
+		t.Fatalf("a range may cover TCP ports and the panel's own (28080): %v", err)
+	}
 	tests := []struct {
 		name string
 		in   inbound.Inbound
 		want string
 	}{
-		{"range covers another inbound's port", hy("b", 24000, "23000-23500"), "covers port 23456"},
-		{"range covers the panel", hy("c", 24001, "28000-28100"), "panel"},
+		{"range covers another UDP inbound's port", hy("b", 24000, "23000-23500"), "covers UDP port 23456"},
+		{"range overlaps one that covers TCP ports", hy("c", 24001, "35500-35600"), "overlaps"},
 		{"range overlaps another range", hy("d", 24002, "40000-40100,30500-30600"), "overlaps"},
-		{"port inside another inbound's range", hy("e", 30500, ""), "inside the port hopping range"},
+		{"UDP port inside another inbound's range", hy("e", 30500, ""), "inside the port hopping range"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

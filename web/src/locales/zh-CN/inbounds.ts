@@ -74,7 +74,7 @@ export default {
     obfsPassword: '混淆密码（可选）',
     obfsHint: '启用 Salamander 混淆，客户端需要使用同一个密码',
     portRange: '端口跳跃范围（可选，可多段）',
-    portRangeHint: 'UDP，可多段，如 20000-30000,40000-40100。写进分享链接与订阅，客户端会轮换这些端口；面板用 nft 把它们转发到入站端口（需要 NET_ADMIN 权限）。仍要在防火墙和云安全组放行，且不能盖住其他入站或面板的端口',
+    portRangeHint: 'UDP，可多段，如 20000-30000,40000-40100。写进分享链接与订阅，客户端会轮换这些端口；面板用 nft 把它们转发到入站端口（需要 NET_ADMIN 权限）。仍要在防火墙和云安全组放行，且不能盖住其他 UDP 入站的端口',
     upMbps: '最大上行带宽',
     downMbps: '最大下行带宽',
     unlimited: '不限',

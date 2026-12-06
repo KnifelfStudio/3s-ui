@@ -274,22 +274,25 @@ func (s *Service) checkConflicts(all []Inbound, in Inbound) error {
 	if slices.Contains(s.cfg.Reserved, in.Port) {
 		return &ConflictError{Msg: fmt.Sprintf("port %d is used by the panel itself", in.Port)}
 	}
-	return checkHopRanges(all, in, s.cfg.Reserved)
+	return checkHopRanges(all, in)
 }
 
-// checkHopRanges 保证端口跳跃的转发不会截走别人的端口：in 的范围不能盖住其他入站的端口、面板自己的端口或其他入站的范围，
-// 其他入站的范围也不能盖住 in 的端口。in 自己的端口落在自己的范围里没问题（转发到它自己）。
-func checkHopRanges(all []Inbound, in Inbound, reserved []int) error {
+// checkHopRanges 保证端口跳跃的转发不会截走别人的端口。转发只重定向 UDP，所以只有监听 UDP 的入站（Hysteria2、TUIC）
+// 会被盖住：in 的范围不能盖住它们的端口，别人的范围也不能盖住 in 的端口（in 是 UDP 时）；
+// 范围之间不能重叠（nft 的同一条链里先匹配者生效，另一个悄悄失效）。
+// 面板自己的端口（面板、统计接口、Clash API、证书验证）都是 TCP，不受影响，所以范围可以盖住它们。
+// in 自己的端口落在自己的范围里没问题（转发到它自己）。
+func checkHopRanges(all []Inbound, in Inbound) error {
 	mine := in.Options.PortRanges()
 	for _, other := range all {
 		if other.ID == in.ID {
 			continue
 		}
-		if containsPort(other.Options.PortRanges(), in.Port) {
+		if in.Network() == "udp" && containsPort(other.Options.PortRanges(), in.Port) {
 			return &ConflictError{Msg: fmt.Sprintf("port %d is inside the port hopping range of inbound %q", in.Port, other.Name)}
 		}
-		if containsPort(mine, other.Port) {
-			return &ConflictError{Msg: fmt.Sprintf("port hopping range covers port %d of inbound %q", other.Port, other.Name)}
+		if other.Network() == "udp" && containsPort(mine, other.Port) {
+			return &ConflictError{Msg: fmt.Sprintf("port hopping range covers UDP port %d of inbound %q", other.Port, other.Name)}
 		}
 		for _, a := range mine {
 			for _, b := range other.Options.PortRanges() {
@@ -297,11 +300,6 @@ func checkHopRanges(all []Inbound, in Inbound, reserved []int) error {
 					return &ConflictError{Msg: fmt.Sprintf("port hopping range overlaps the one of inbound %q", other.Name)}
 				}
 			}
-		}
-	}
-	for _, p := range reserved {
-		if containsPort(mine, p) {
-			return &ConflictError{Msg: fmt.Sprintf("port hopping range covers port %d used by the panel itself", p)}
 		}
 	}
 	return nil

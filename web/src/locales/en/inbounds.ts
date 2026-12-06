@@ -74,7 +74,7 @@ export default {
     obfsPassword: 'Obfuscation password (optional)',
     obfsHint: 'Enables Salamander obfuscation; clients must use the same password',
     portRange: 'Port hopping ranges (optional)',
-    portRangeHint: 'UDP, one or more ranges like 20000-30000,40000-40100. Written into share links and subscriptions so clients rotate ports; the panel forwards these ports to the inbound port with nft (needs the NET_ADMIN capability). Still open them in the firewall and cloud security group. They cannot cover ports of other inbounds or the panel',
+    portRangeHint: 'UDP, one or more ranges like 20000-30000,40000-40100. Written into share links and subscriptions so clients rotate ports; the panel forwards these ports to the inbound port with nft (needs the NET_ADMIN capability). Still open them in the firewall and cloud security group. They cannot cover ports of other UDP inbounds (Hysteria2, TUIC)',
     upMbps: 'Max upload bandwidth',
     downMbps: 'Max download bandwidth',
     unlimited: 'Unlimited',
