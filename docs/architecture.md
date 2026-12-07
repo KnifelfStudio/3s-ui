@@ -241,7 +241,7 @@ web/src/
   layouts/      外壳：AppLayout（官方 Sidebar 加顶栏，窄屏侧栏是抽屉）、AppSidebar（可收成图标栏）、AppNav 与 SidebarSearch；
                 nav.ts 是菜单与命令面板共用的导航清单（新增菜单项与命令面板的动作只改这里）；RoutingLayout 是「路由」页（路由规则与 DNS）的标题与页内标签
   utils/        纯逻辑（草稿往返、摘要、列表的筛选与统计、引用说明、错误文案、菜单高亮、命令面板的匹配 ...），配 vitest 单元测试
-  views/        页面，一个路由一个文件：HomeView（总览）、InboundsView、UsersView、ConnectionsView、OutboundsView、RouteRulesView、DnsView、CertsView、SettingsView（六个标签：通用、安全与账号、通知、订阅规则管理、订阅模板）、LoginView
+  views/        页面，一个路由一个文件：HomeView（总览）、InboundsView、UsersView、ConnectionsView、OutboundsView、RouteRulesView、DnsView、CertsView、SettingsView（五个标签：通用、安全与账号、通知、订阅规则管理、订阅模板）、LoginView
   styles/       globals.css：Tailwind 入口与官方 neutral 主题的令牌（CSS 变量，亮色在 :root、暗色在 .dark）
   lib/          utils.ts（cn，类名合并）
   locales/      界面文案：zh-CN（基准）与 en，按功能分文件；en/backend.ts 是后端目录文字的英文译文

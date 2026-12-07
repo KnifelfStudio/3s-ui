@@ -84,6 +84,8 @@ const label = (r: T, i: number) => name(r, i) + (r.enabled ? '' : t('routing.dis
       <div class="flex min-w-0 flex-1 flex-col gap-0.5" :class="!r.enabled && 'opacity-50'">
         <div class="font-medium wrap-anywhere">{{ label(r, i) }}</div>
         <div class="text-sm text-muted-foreground wrap-anywhere">{{ subtitle(r) }}</div>
+        <!-- 手机宽度：行内放不下下拉，换到说明下面，说明才有地方 -->
+        <div v-if="mobile && $slots.extra" class="pt-1"><slot name="extra" :rule="r" /></div>
       </div>
       <!-- gap-3：官方 Switch 用 ::after 把点击区向两侧外扩 12px，与上移、下移按钮之间要留够，免得点按钮变成点开关 -->
       <div class="flex shrink-0 items-center gap-3">
@@ -108,7 +110,6 @@ const label = (r: T, i: number) => name(r, i) + (r.enabled ? '' : t('routing.dis
           <RowActions :name="name(r, i)" :enabled="r.enabled" :loading="false" :disabled="busy" :with-edit="editable" @toggle="emit('toggle', r, $event)" @edit="emit('edit', r)" @delete="emit('delete', r)" />
         </template>
         <div v-else class="flex items-center gap-1">
-          <slot name="extra" :rule="r" />
           <EnableSwitch class="mr-2" :name="name(r, i)" :enabled="r.enabled" :loading="false" :disabled="busy" @toggle="emit('toggle', r, $event)" />
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
@@ -126,14 +127,14 @@ const label = (r: T, i: number) => name(r, i) + (r.enabled ? '' : t('routing.dis
         </div>
       </div>
     </li>
-    <li class="flex items-center gap-2 py-3 last:pb-0">
+    <li class="flex items-center gap-2 py-3 last:pb-0" :class="mobile && 'flex-wrap'">
       <ArrowRight class="size-4 shrink-0 text-muted-foreground" />
       <div class="flex min-w-0 flex-1 flex-col gap-0.5 opacity-70">
         <div class="font-medium wrap-anywhere">{{ t('routing.list.noMatch') }}</div>
         <div class="text-sm text-muted-foreground wrap-anywhere">{{ fallback }}</div>
       </div>
       <!-- 兜底的去向（订阅规则管理里可以改）；路由规则与 DNS 的兜底在别处设置，这里没有 -->
-      <div v-if="$slots.fallback" class="flex shrink-0 items-center"><slot name="fallback" /></div>
+      <div v-if="$slots.fallback" class="flex shrink-0 items-center" :class="mobile && 'basis-full pl-6'"><slot name="fallback" /></div>
     </li>
   </ul>
 </template>

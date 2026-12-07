@@ -158,4 +158,19 @@ describe('RuleList', () => {
     expect([...el.querySelectorAll('[data-extra]')].map((x) => x.getAttribute('data-extra'))).toEqual(['1', '2', '3'])
     expect(el.querySelectorAll('[data-fallback]').length).toBe(1)
   })
+
+  it('on a phone the extra slot goes under the description, not into the right-hand controls', async () => {
+    window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const app = createApp({
+      render: () => h(RuleList, { rules: RULES, subtitle: () => 'sub', busy: false, fallback: 'rest' }, { extra: () => h('span', { 'data-extra': '' }) }),
+    }).use(i18n)
+    app.mount(el)
+    apps.push({ app, el })
+    await flush()
+    const extras = [...el.querySelectorAll('[data-extra]')]
+    expect(extras.length).toBe(3)
+    expect(extras.every((x) => x.parentElement?.previousElementSibling?.textContent === 'sub')).toBe(true)
+  })
 })
