@@ -14,9 +14,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { RotateCw } from '@lucide/vue'
 import { basePath } from '../base'
 import { errorText } from '../api/errors'
-import { restartPanel } from '../api/panelHttps'
-import { getSettings } from '../api/settings'
-import { usePanelHttps } from '../composables/usePanelHttps'
+import { getSettings, restartPanel } from '../api/settings'
 import { t } from '../i18n'
 import { restartTarget, waitUntil } from '../utils/panelHttps'
 import Notice from './Notice.vue'
@@ -28,12 +26,10 @@ const WAIT = { delayMs: 2000, intervalMs: 1000, timeoutMs: 60_000 }
 /** 从 HTTPS 页面去 HTTP 地址探测不了（混合内容被浏览器拦下），只能等一段时间直接过去。 */
 const BLIND_WAIT_MS = 5000
 
-const { saved, load } = usePanelHttps()
-
 const open = ref(false)
 const phase = ref<'confirm' | 'restarting' | 'timeout'>('confirm')
 const error = ref('')
-// 重启后去哪：null 是留在当前地址（重启完刷新）。打开对话框时按最新的面板 HTTPS 设置与面板路径算一次。
+// 重启后去哪：null 是留在当前地址（重启完刷新）。打开对话框时按最新保存的端口与面板路径算一次。
 const target = ref<string | null>(null)
 const shownTarget = computed(() => target.value ?? location.href)
 
@@ -41,10 +37,10 @@ async function openDialog() {
   phase.value = 'confirm'
   error.value = ''
   open.value = true
-  // 设置读不到就当路径没改：最多是重启后留在旧路径上看到 404。
-  const [, settings] = await Promise.all([load(), getSettings().catch(() => null)])
+  // 设置读不到就当端口与路径都没改：最多是重启后留在旧路径上看到 404。
+  const settings = await getSettings().catch(() => null)
   const nextBase = settings ? `/${settings.panel_path}/` : basePath
-  target.value = restartTarget(saved.value, location, basePath, nextBase)
+  target.value = restartTarget(settings, location, basePath, nextBase)
 }
 
 // 新进程起来的判据：同源（留在原地或只换了面板路径）时取新路径下一个不鉴权的接口，要 200——

@@ -17,7 +17,6 @@ import (
 	"github.com/knifelf/3s-ui/internal/inbound"
 	"github.com/knifelf/3s-ui/internal/logbuf"
 	"github.com/knifelf/3s-ui/internal/notify"
-	"github.com/knifelf/3s-ui/internal/panelhttps"
 	"github.com/knifelf/3s-ui/internal/route"
 	"github.com/knifelf/3s-ui/internal/selfupdate"
 	"github.com/knifelf/3s-ui/internal/settings"
@@ -61,8 +60,6 @@ func (s *server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		se *settings.InputError
 		ci *cert.InputError
 		cc *cert.ConflictError
-		pi *panelhttps.InputError
-		pc *panelhttps.ConflictError
 		ce *core.CheckError
 		ae *core.ActivationError
 		vi *core.InputError
@@ -131,10 +128,6 @@ func (s *server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeErrorBody(w, http.StatusBadRequest, "invalid_input", ci.Msg)
 	case errors.As(err, &cc):
 		writeErrorBody(w, http.StatusConflict, "conflict", cc.Msg)
-	case errors.As(err, &pi):
-		writeErrorBody(w, http.StatusBadRequest, "invalid_input", pi.Msg)
-	case errors.As(err, &pc):
-		writeErrorBody(w, http.StatusConflict, "conflict", pc.Msg)
 	case errors.As(err, &bi):
 		writeErrorBody(w, http.StatusBadRequest, "invalid_backup", bi.Msg)
 	case errors.As(err, &bn):

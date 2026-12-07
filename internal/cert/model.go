@@ -104,6 +104,18 @@ var domainLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 // IsWildcard 报告 domain（已规范化）是否是 *.example.com 这种泛域名。
 func IsWildcard(domain string) bool { return strings.HasPrefix(domain, "*.") }
 
+// Covers 报告证书是否覆盖主机 host（已规范化的小写域名）：Names 里有它本身，或有恰好上一级的泛域名
+// （*.example.com 覆盖 a.example.com，不覆盖 example.com 与 a.b.example.com）。不看签发状态，调用方自己判断证书能不能用。
+func (c Cert) Covers(host string) bool {
+	_, parent, _ := strings.Cut(host, ".")
+	for _, n := range c.Names {
+		if n == host || (IsWildcard(n) && parent != "" && n[2:] == parent) {
+			return true
+		}
+	}
+	return false
+}
+
 // NormalizeDomain 把输入规整成小写的域名并校验。只接受带至少一个点的 ASCII 域名（IDN 要写成 xn-- 的 punycode）；
 // 不接受 IP（公共 CA 不给 IP 签这类证书，HTTP-01 也验证不了）。泛域名只允许最左一个标签是 *（*.example.com），
 // 它能不能用还取决于验证方式（只有 DNS-01，由 Service.Create 检查）。

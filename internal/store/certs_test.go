@@ -9,7 +9,6 @@ import (
 
 	"github.com/knifelf/3s-ui/internal/cert"
 	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/panelhttps"
 )
 
 func TestCertsRoundTrip(t *testing.T) {
@@ -213,37 +212,44 @@ func TestInboundCertReferences(t *testing.T) {
 	}
 }
 
-// 面板 HTTPS 选用的证书：没选过是 0，往返；Certs.PanelUses 据此拒绝删除；值写坏了报错而不是当作关闭。
-func TestPanelHTTPSCert(t *testing.T) {
+// 面板 HTTPS 的证书按域名找：只认已签发且有文件的；精确域名优先于泛域名。
+func TestPanelHTTPSCertFor(t *testing.T) {
 	ctx := context.Background()
 	db := newTestDB(t)
-	p, certs := NewPanelHTTPS(db), NewCerts(db)
-	if id, err := p.CertID(ctx); err != nil || id != 0 {
-		t.Fatalf("fresh CertID = %d, %v", id, err)
+	certs := NewCerts(db)
+	for _, c := range []cert.Cert{
+		{Domain: "*.example.com", Challenge: cert.ChallengeDNS01, Status: cert.StatusIssued, CertFile: "/d/w.crt", KeyFile: "/d/w.key"},
+		{Domain: "panel.example.com", Challenge: cert.ChallengeDNS01, Status: cert.StatusFailed, CertFile: "/d/f.crt", KeyFile: "/d/f.key"},
+	} {
+		c.CreatedAt = time.Unix(1, 0)
+		if _, err := certs.Create(ctx, c); err != nil {
+			t.Fatal(err)
+		}
 	}
-	c, err := certs.Create(ctx, cert.Cert{Domain: "panel.example.com", Challenge: cert.ChallengeDNS01, Status: cert.StatusIssued, CertFile: "/d/p.crt", KeyFile: "/d/p.key", CreatedAt: time.Unix(1, 0)})
+	p := NewPanelHTTPS(db)
+	for _, tt := range []struct {
+		host string
+		want string // 命中的证书域名，空表示没有
+	}{
+		{"panel.example.com", "*.example.com"}, // 精确域名那张没签发成功，退到泛域名
+		{"example.com", ""},
+		{"a.b.example.com", ""},
+	} {
+		got, ok, err := p.CertFor(ctx, tt.host)
+		if err != nil || ok != (tt.want != "") || got.Domain != tt.want {
+			t.Errorf("CertFor(%q) = %+v %v %v, want %q", tt.host, got, ok, err, tt.want)
+		}
+	}
+	// 精确域名的证书签发成功后，它优先于泛域名。
+	failed, err := certs.ByDomain(ctx, "panel.example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, ok, err := p.Cert(ctx, c.ID); err != nil || !ok || got != (panelhttps.Cert{Domain: "panel.example.com", Issued: true, CertFile: "/d/p.crt", KeyFile: "/d/p.key"}) {
-		t.Errorf("Cert = %+v %v %v", got, ok, err)
-	}
-	if used, err := certs.PanelUses(ctx, c.ID); err != nil || used {
-		t.Errorf("PanelUses before choosing = %v, %v", used, err)
-	}
-	if err := p.SetCertID(ctx, c.ID); err != nil {
+	failed.Status = cert.StatusIssued
+	if err := certs.UpdateState(ctx, failed); err != nil {
 		t.Fatal(err)
 	}
-	if id, err := p.CertID(ctx); err != nil || id != c.ID {
-		t.Errorf("CertID = %d, %v", id, err)
-	}
-	if used, err := certs.PanelUses(ctx, c.ID); err != nil || !used {
-		t.Errorf("PanelUses = %v, %v", used, err)
-	}
-	if err := NewSettings(db).Set(ctx, panelhttps.SettingCert, "x"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.CertID(ctx); err == nil {
-		t.Error("a corrupt setting read as a valid id")
+	if got, ok, err := p.CertFor(ctx, "panel.example.com"); err != nil || !ok || got.Domain != "panel.example.com" {
+		t.Errorf("CertFor after issuing = %+v %v %v, want the exact certificate", got, ok, err)
 	}
 }

@@ -44,8 +44,8 @@ export default {
     help: 'Adds a Cloudflare Turnstile check under the password on the login page to stop bots. In the Cloudflare dashboard go to Turnstile and add a widget (use the domain you open the panel with), then enter its site key and secret key here. The panel must be able to reach challenges.cloudflare.com.',
     needFirst: 'Finish these first, then human verification can be turned on:',
     missing: {
-      panel_https: 'Turn on panel HTTPS (General → Panel HTTPS, pick an issued certificate)',
-      public_url: 'Set the public panel URL (General → Public panel URL); the host must be a domain name, e.g. https://panel.example.com',
+      panel_https: 'Serve the panel over HTTPS (set the panel base domain under General, then issue a certificate covering it on the Certificates page)',
+      public_url: 'Set the panel base domain (General → Panel base domain); it must be a domain name, not an IP, e.g. panel.example.com',
     },
     siteKey: 'Site key',
     secret: 'Secret key',

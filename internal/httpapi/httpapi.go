@@ -57,8 +57,7 @@ type Config struct {
 	Subscriptions SubscriptionService
 	Certs         CertService       // 证书（certmagic）
 	System        SystemService     // 服务器状态（CPU、内存、磁盘、网络）
-	PanelHTTPS    PanelHTTPSService // 面板自身的 HTTPS 监听（设置页）
-	HTTPPort      int               // 面板 HTTP 监听的端口（面板 HTTPS 的状态里给出）
+	PanelHTTPS    PanelHTTPSService // 面板自身的 HTTPS 状态（设置页）
 	// Restart 让面板优雅地停下并重新执行自己（app 的 ErrRestart）；立即返回。
 	Restart func()
 	Backup  BackupService // 备份的导出与导入
@@ -270,8 +269,6 @@ func (s *server) panel() http.Handler {
 	api.Handle("POST /api/v1/share-links", s.requireSession(s.handleShareLinks))
 	// 面板自身的 HTTPS：只认登录会话（它改变面板的访问方式）。
 	// 没有并进 /settings：那个 PUT 是整体替换，开着别的旧页面保存一次就会把 HTTPS 关掉；而且它另有状态要显示（重启面板后生效）。
-	api.Handle("GET /api/v1/panel-https", s.requireSession(s.handleGetPanelHTTPS))
-	api.Handle("PUT /api/v1/panel-https", s.requireSession(s.handleUpdatePanelHTTPS))
 	// 分流模板：里面没有凭据，令牌也可以读（requireAuth）；改动会改变所有用户订阅里的分流，与设置一样只认登录会话
 	// （不导出凭据，最坏是把分流改乱，改回来即可）。改动不进 sing-box 服务端配置，不重启核心。
 	// 证书：读取令牌也可以（requireAuth，里面只有域名、状态、到期与文件路径，没有私钥内容）。

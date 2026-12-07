@@ -44,8 +44,8 @@ export default {
     help: '在登录页的密码下面加一道 Cloudflare Turnstile 验证，挡住机器人撞库。到 Cloudflare 控制台 → Turnstile 添加一个 Widget（域名填访问面板用的域名），把站点密钥和秘密密钥填在这里。面板要能访问 challenges.cloudflare.com。',
     needFirst: '先完成下面这些，才能启用人机验证：',
     missing: {
-      panel_https: '启用面板 HTTPS（通用 → 面板 HTTPS，选一张已签发的证书）',
-      public_url: '设置面板对外地址（通用 → 面板对外地址），主机必须是域名，如 https://panel.example.com',
+      panel_https: '让面板用证书提供 HTTPS（先在通用里设置面板基础域名，再到证书页签发覆盖它的证书）',
+      public_url: '设置面板基础域名（通用 → 面板基础域名），必须是域名而不是 IP，如 panel.example.com',
     },
     siteKey: '站点密钥（Site Key）',
     secret: '秘密密钥（Secret Key）',

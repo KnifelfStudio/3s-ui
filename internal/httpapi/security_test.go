@@ -98,10 +98,8 @@ func TestSessionOnlyEndpointsRefuseAPITokens(t *testing.T) {
 		{"POST", "/tokens", `{"note":"minted by a token"}`},
 		{"DELETE", "/tokens/" + fmt.Sprint(tokenID), `{}`},
 		{"GET", "/settings", ``},
-		{"PUT", "/settings", `{"core_binary_path":"/tmp/evil"}`},
+		{"PUT", "/settings", `{"panel_path":"evil","domain":"evil.example.com"}`},
 		{"POST", "/share-links", `{}`},
-		{"GET", "/panel-https", ``},
-		{"PUT", "/panel-https", `{"cert_id":0}`},
 	}
 	for _, ep := range endpoints {
 		t.Run(ep.method+" "+ep.path, func(t *testing.T) {

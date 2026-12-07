@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,7 +44,12 @@ func newSubscriptionStack(t *testing.T) *subscriptionStack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settingsSvc, err := newSettingsService(s.db)
+	panelHTTPS, err := newPanelHTTPS(s.db, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 没有证书，面板在 80 端口：订阅地址是 http://<基础域名>，默认端口不带。
+	settingsSvc, err := newSettingsService(s.db, settingsRuntime{panelHTTPS: panelHTTPS, activePort: 80})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,11 +111,11 @@ func TestSubscriptionEndToEnd(t *testing.T) {
 		t.Errorf("disabled user: %v, want ErrNotFound", err)
 	}
 
-	if err := store.NewSettings(s.db).Set(ctx, settings.KeyPublicURL, "https://panel.example.com"); err != nil {
+	if err := store.NewSettings(s.db).Set(ctx, settings.KeyDomain, "panel.example.com"); err != nil {
 		t.Fatal(err)
 	}
 	urls, err := subs.URLs(ctx, "/sub/")
-	if err != nil || urls[u.ID] != "https://panel.example.com/sub/"+fresh {
+	if err != nil || urls[u.ID] != "http://panel.example.com/sub/"+fresh {
 		t.Errorf("URLs = %v, %v", urls, err)
 	}
 }
@@ -127,7 +133,7 @@ func TestRuleSetUpdateFailureKeepsSubscription(t *testing.T) {
 	ctx := context.Background()
 	st := newSubscriptionStack(t)
 	tok := st.token(t)
-	if err := store.NewSettings(st.db).Set(ctx, settings.KeyPublicURL, "https://panel.example.com"); err != nil {
+	if err := store.NewSettings(st.db).Set(ctx, settings.KeyDomain, "panel.example.com"); err != nil {
 		t.Fatal(err)
 	}
 	// 之前的某次更新留下了 google 的 srs，已经过期（早于最近一个更新时刻）。
@@ -154,7 +160,7 @@ func TestRuleSetUpdateFailureKeepsSubscription(t *testing.T) {
 	if err != nil {
 		t.Fatalf("subscription after a failed update: %v", err)
 	}
-	if !strings.Contains(body, `"url": "https://panel.example.com/sub/`+tok+`/rules/loyalsoldier-google.srs"`) || strings.Contains(body, "loyalsoldier-reject") {
+	if !strings.Contains(body, `"url": "http://panel.example.com/sub/`+tok+`/rules/loyalsoldier-google.srs"`) || strings.Contains(body, "loyalsoldier-reject") {
 		t.Errorf("subscription should reference the cached google and leave out the never-downloaded reject:\n%s", body)
 	}
 	for _, f := range []string{"clash", "v2ray"} {

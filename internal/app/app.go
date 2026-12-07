@@ -7,13 +7,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/netip"
-	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	"github.com/knifelf/3s-ui/internal/auth"
@@ -23,7 +20,6 @@ import (
 	"github.com/knifelf/3s-ui/internal/core"
 	"github.com/knifelf/3s-ui/internal/httpapi"
 	"github.com/knifelf/3s-ui/internal/logbuf"
-	"github.com/knifelf/3s-ui/internal/panelhttps"
 	"github.com/knifelf/3s-ui/internal/portfwd"
 	"github.com/knifelf/3s-ui/internal/route"
 	"github.com/knifelf/3s-ui/internal/rules"
@@ -88,15 +84,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 	if err != nil {
 		return err
 	}
-	proxyProtocol, err := proxyProtocolEnabled(ctx, settings, cfg.ProxyProtocol, log)
-	if err != nil {
-		return err
-	}
-	listenHost, _, err := net.SplitHostPort(cfg.Listen)
-	if err != nil {
-		return fmt.Errorf("listen address %q: %w", cfg.Listen, err)
-	}
-	panelPort, err := listenPort(cfg.Listen)
+	proxyProtocol := cfg.ProxyProtocol // 只来自环境变量或命令行：开错了改环境变量重启即可恢复
+	// 面板端口取保存的设置（重启后生效，所以这里就是本次要用的），-listen / PANEL_LISTEN 显式指定时以它为准。
+	listenAddr, panelPort, portLocked, err := panelListen(ctx, settings, cfg.Listen)
 	if err != nil {
 		return err
 	}
@@ -104,16 +94,12 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 	if err != nil {
 		return err
 	}
-	// HTTPS 端口取保存的设置（重启后生效，所以这里就是本次要用的）；统计端口避开它，并要在核心第一次生成配置之前确定。
-	httpsPort, err := store.NewPanelHTTPS(db).Port(ctx)
-	if err != nil {
-		return fmt.Errorf("panel HTTPS port: %w", err)
-	}
-	statsPort, err := ensureStatsPort(ctx, db, panelPort, certPort, httpsPort)
+	// 统计端口避开面板与证书验证的端口，并要在核心第一次生成配置之前确定。
+	statsPort, err := ensureStatsPort(ctx, db, panelPort, certPort)
 	if err != nil {
 		return err
 	}
-	clashPort, err := ensureClashAPI(ctx, db, panelPort, certPort, httpsPort, statsPort)
+	clashPort, err := ensureClashAPI(ctx, db, panelPort, certPort, statsPort)
 	if err != nil {
 		return err
 	}
@@ -170,7 +156,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 		log.Warn("adopt the existing sing-box into version management", "err", err)
 	}
 	portForwarder := portfwd.New()
-	inboundSvc, err := newInboundService(db, coreMgr, portForwarder, []int{panelPort, statsPort, certPort, httpsPort, clashPort})
+	inboundSvc, err := newInboundService(db, coreMgr, portForwarder, []int{panelPort, statsPort, certPort, clashPort})
 	if err != nil {
 		return err
 	}
@@ -186,7 +172,13 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 	if err != nil {
 		return err
 	}
-	settingsSvc, err := newSettingsService(db)
+	panelHTTPS, err := newPanelHTTPS(db, log)
+	if err != nil {
+		return err
+	}
+	settingsSvc, err := newSettingsService(db, settingsRuntime{
+		panelHTTPS: panelHTTPS, activePort: panelPort, portLocked: portLocked, reserved: []int{panelPort, statsPort, clashPort},
+	})
 	if err != nil {
 		return err
 	}
@@ -211,10 +203,6 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 		return err
 	}
 	defer certMagic.Close()
-	panelHTTPS, err := newPanelHTTPS(db, listenHost, proxyProtocol, log, panelPort, statsPort, clashPort)
-	if err != nil {
-		return err
-	}
 	backupSvc, err := newBackupService(db, cfg.DataDir, restart, log)
 	if err != nil {
 		return err
@@ -235,40 +223,28 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 	if err != nil {
 		return err
 	}
-	turnstileSvc, err := newTurnstile(db, box, turnstilePrerequisites(panelHTTPSOn(panelHTTPS), settingsSvc.PublicURL))
+	turnstileSvc, err := newTurnstile(db, box, turnstilePrerequisites(panelHTTPSOn(panelHTTPS), panelDomain(settingsSvc)))
 	if err != nil {
 		return err
 	}
 	handler, err := httpapi.New(httpapi.Config{
 		Static: web.FS(), PanelPath: panelPath, Auth: authSvc, Core: coreMgr, CoreVersions: coreVersions, Inbounds: inboundSvc, Outbounds: outboundSvc, RouteRules: routeRuleSvc, DNS: dnsSvc, Users: userSvc,
 		Traffic: trafficSvc, Connections: conns.NewService(core.NewConnSource(coreMgr, connUsers)), Health: healthSvc, Settings: settingsSvc, Share: shareSvc, Subscriptions: subSvc, Certs: certSvc, System: sampler,
-		PanelHTTPS: panelHTTPS, HTTPPort: panelPort, Restart: restart, Backup: backupSvc, BackupSchedule: scheduler, Notify: notifier, TgBot: bot, PanelUpdate: panelUpdate, Turnstile: turnstileSvc,
+		PanelHTTPS: panelHTTPS, Restart: restart, Backup: backupSvc, BackupSchedule: scheduler, Notify: notifier, TgBot: bot, PanelUpdate: panelUpdate, Turnstile: turnstileSvc,
 		Logs: newLogService(db, coreMgr, level, panelLogs, coreLogs), Log: log,
 	})
 	if err != nil {
 		return fmt.Errorf("build http handler: %w", err)
 	}
-	// 面板 HTTPS 与 HTTP 用同一个 handler。开不起来只记日志：HTTP 照常，原因显示在设置页。
-	// 停止排在核心与数据库之前（defer 后进先出），它的请求可能还在用它们。
-	if err := panelHTTPS.Start(ctx, handler); err != nil {
-		log.Warn("panel HTTPS is not available; the panel is served over HTTP only", "err", err)
-	} else if st, err := panelHTTPS.Get(ctx); err == nil && st.State == panelhttps.StateOn {
-		log.Info("panel HTTPS started", "addr", net.JoinHostPort(listenHost, strconv.Itoa(httpsPort)))
-	}
-	defer func() {
-		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
-		defer cancel()
-		if err := panelHTTPS.Close(closeCtx); err != nil {
-			log.Error("stop panel HTTPS", "err", err)
-		}
-	}()
-
-	ln, err := listen(cfg.Listen, proxyProtocol)
+	ln, err := listen(listenAddr, proxyProtocol)
 	if err != nil {
 		return err
 	}
+	// 面板端口上明文与 HTTPS 共用：监听器按第一个字节区分（有证书时握手成功，没有时只有明文可用），
+	// 请求交给同一个 handler，面板路径隔离与订阅端点的例外完全一致。PROXY 头在 listen 里先剥掉，之后才嗅探与握手。
 	// 没有 WriteTimeout：日志页的 SSE 长连接要一直写；空闲的保持连接不能一直占着，所以限 IdleTimeout。
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	srv := &http.Server{Handler: panelHTTPS.Handler(handler), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	ln = panelHTTPS.Listener(ln)
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }()
 	log.Info("panel started", "addr", ln.Addr().String(), "data_dir", cfg.DataDir, "proxy_protocol", proxyProtocol, "version", build.Version)
@@ -477,17 +453,9 @@ func newTurnstile(db *store.DB, box *secret.Box, missing func(context.Context) (
 	return turnstile.NewService(turnstile.Config{Store: store.NewSettings(db), Secrets: box, Missing: missing})
 }
 
-// panelHTTPSOn 说的是面板的 HTTPS 此刻真在监听（选了证书却没起来的 error 状态不算）。
-func panelHTTPSOn(svc *panelhttps.Service) func(context.Context) (bool, error) {
-	return func(ctx context.Context) (bool, error) {
-		st, err := svc.Get(ctx)
-		return st.State == panelhttps.StateOn, err
-	}
-}
-
-// turnstilePrerequisites 说明人机验证开启前还缺什么：面板自己在用 TLS 对外服务，并且设置了带域名的面板对外地址
-// （Turnstile 的 Widget 绑定域名，用 IP 访问时验证过不了）。
-func turnstilePrerequisites(httpsOn func(context.Context) (bool, error), publicURL func(context.Context) (string, error)) func(context.Context) ([]string, error) {
+// turnstilePrerequisites 说明人机验证开启前还缺什么：面板自己在用证书对外提供 HTTPS，并且设置了面板基础域名，
+// 而且它是域名不是 IP（Turnstile 的 Widget 绑定域名，用 IP 访问时验证过不了）。
+func turnstilePrerequisites(httpsOn func(context.Context) (bool, error), domain func(context.Context) (string, error)) func(context.Context) ([]string, error) {
 	return func(ctx context.Context) ([]string, error) {
 		var missing []string
 		on, err := httpsOn(ctx)
@@ -497,13 +465,11 @@ func turnstilePrerequisites(httpsOn func(context.Context) (bool, error), publicU
 		if !on {
 			missing = append(missing, turnstile.NeedPanelHTTPS)
 		}
-		raw, err := publicURL(ctx)
+		d, err := domain(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if u, err := url.Parse(raw); err != nil || u.Hostname() == "" {
-			missing = append(missing, turnstile.NeedPublicURL)
-		} else if _, err := netip.ParseAddr(u.Hostname()); err == nil {
+		if _, err := netip.ParseAddr(d); d == "" || err == nil {
 			missing = append(missing, turnstile.NeedPublicURL)
 		}
 		return missing, nil

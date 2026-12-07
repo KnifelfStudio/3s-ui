@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-func ptr(b bool) *bool { return &b }
-
 func TestLoad(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -17,8 +15,9 @@ func TestLoad(t *testing.T) {
 		wantErr bool
 	}{
 		{
+			// 没指定监听地址：面板监听所有地址，端口取设置页里的面板端口。
 			name: "defaults",
-			want: Config{Listen: defaultListen, DataDir: defaultDataDir},
+			want: Config{DataDir: defaultDataDir},
 		},
 		{
 			name: "env overrides defaults",
@@ -37,29 +36,25 @@ func TestLoad(t *testing.T) {
 			want: Config{Listen: "[::1]:9000", DataDir: defaultDataDir},
 		},
 		{
-			name: "proxy protocol unset defers to the setting",
-			want: Config{Listen: defaultListen, DataDir: defaultDataDir, ProxyProtocol: nil},
-		},
-		{
 			name: "proxy protocol from env",
 			env:  map[string]string{envProxyProtocol: "true"},
-			want: Config{Listen: defaultListen, DataDir: defaultDataDir, ProxyProtocol: ptr(true)},
+			want: Config{DataDir: defaultDataDir, ProxyProtocol: true},
 		},
 		{
-			name: "env false is an override, not unset",
+			name: "env false is off",
 			env:  map[string]string{envProxyProtocol: "false"},
-			want: Config{Listen: defaultListen, DataDir: defaultDataDir, ProxyProtocol: ptr(false)},
+			want: Config{DataDir: defaultDataDir},
 		},
 		{
 			name: "flag overrides env",
 			args: []string{"-proxy-protocol=false"},
 			env:  map[string]string{envProxyProtocol: "true"},
-			want: Config{Listen: defaultListen, DataDir: defaultDataDir, ProxyProtocol: ptr(false)},
+			want: Config{DataDir: defaultDataDir},
 		},
 		{
 			name: "bare flag means true",
 			args: []string{"-proxy-protocol"},
-			want: Config{Listen: defaultListen, DataDir: defaultDataDir, ProxyProtocol: ptr(true)},
+			want: Config{DataDir: defaultDataDir, ProxyProtocol: true},
 		},
 		{name: "env not a boolean", env: map[string]string{envProxyProtocol: "yes please"}, wantErr: true},
 		{name: "flag not a boolean", args: []string{"-proxy-protocol=maybe"}, wantErr: true},
@@ -68,13 +63,13 @@ func TestLoad(t *testing.T) {
 		{name: "listen port out of range", args: []string{"-listen", "127.0.0.1:70000"}, wantErr: true},
 		{name: "unknown flag", args: []string{"-nope"}, wantErr: true},
 		// 联调用的 Bot API 基址只认回环地址：Token 在请求路径里。
-		{name: "telegram api on loopback", env: map[string]string{envTelegramAPI: "http://127.0.0.1:18081"}, want: Config{Listen: defaultListen, DataDir: defaultDataDir, TelegramAPI: "http://127.0.0.1:18081"}},
-		{name: "telegram api on localhost v6", env: map[string]string{envTelegramAPI: "https://[::1]:8443"}, want: Config{Listen: defaultListen, DataDir: defaultDataDir, TelegramAPI: "https://[::1]:8443"}},
+		{name: "telegram api on loopback", env: map[string]string{envTelegramAPI: "http://127.0.0.1:18081"}, want: Config{DataDir: defaultDataDir, TelegramAPI: "http://127.0.0.1:18081"}},
+		{name: "telegram api on localhost v6", env: map[string]string{envTelegramAPI: "https://[::1]:8443"}, want: Config{DataDir: defaultDataDir, TelegramAPI: "https://[::1]:8443"}},
 		{name: "telegram api elsewhere", env: map[string]string{envTelegramAPI: "https://evil.example.com"}, wantErr: true},
 		{name: "telegram api private address", env: map[string]string{envTelegramAPI: "http://10.0.0.1"}, wantErr: true},
 		{name: "telegram api with credentials", env: map[string]string{envTelegramAPI: "http://u:p@127.0.0.1"}, wantErr: true},
 		{name: "telegram api not http", env: map[string]string{envTelegramAPI: "file:///tmp"}, wantErr: true},
-		{name: "warp api on loopback", env: map[string]string{envWarpAPI: "http://127.0.0.1:18082"}, want: Config{Listen: defaultListen, DataDir: defaultDataDir, WarpAPI: "http://127.0.0.1:18082"}},
+		{name: "warp api on loopback", env: map[string]string{envWarpAPI: "http://127.0.0.1:18082"}, want: Config{DataDir: defaultDataDir, WarpAPI: "http://127.0.0.1:18082"}},
 		{name: "warp api elsewhere", env: map[string]string{envWarpAPI: "https://api.example.com"}, wantErr: true},
 		{name: "warp api with query", env: map[string]string{envWarpAPI: "http://127.0.0.1?x=1"}, wantErr: true},
 	}
@@ -85,7 +80,7 @@ func TestLoad(t *testing.T) {
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("Load() error = %v, wantErr %v", err, tt.wantErr)
 			}
-			if got.Listen != tt.want.Listen || got.DataDir != tt.want.DataDir || !sameBool(got.ProxyProtocol, tt.want.ProxyProtocol) || got.TelegramAPI != tt.want.TelegramAPI || got.WarpAPI != tt.want.WarpAPI {
+			if got.Listen != tt.want.Listen || got.DataDir != tt.want.DataDir || got.ProxyProtocol != tt.want.ProxyProtocol || got.TelegramAPI != tt.want.TelegramAPI || got.WarpAPI != tt.want.WarpAPI {
 				t.Errorf("Load() = %+v, want %+v", got, tt.want)
 			}
 		})
@@ -110,5 +105,3 @@ func TestLoadHelp(t *testing.T) {
 		t.Fatalf("Load(-h) error = %v, want flag.ErrHelp", err)
 	}
 }
-
-func sameBool(a, b *bool) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }

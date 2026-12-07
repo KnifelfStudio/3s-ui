@@ -21,7 +21,6 @@ type fakeStore struct {
 	settings *Settings
 	creds    map[string][]byte  // 提供商 id → 密文
 	using    map[int64][]string // 证书 id → 引用它的入站名称
-	panel    int64              // 面板 HTTPS 选用的证书 id
 }
 
 func (f *fakeStore) List(context.Context) ([]Cert, error) {
@@ -90,12 +89,6 @@ func (f *fakeStore) InboundsUsing(_ context.Context, id int64) ([]string, error)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.using[id], nil
-}
-
-func (f *fakeStore) PanelUses(_ context.Context, id int64) (bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.panel == id, nil
 }
 
 func (f *fakeStore) Settings(context.Context) (Settings, bool, error) {
@@ -497,16 +490,6 @@ func TestDelete(t *testing.T) {
 	}
 	if _, err := fx.svc.Get(ctx, used.ID); err != nil || len(fx.be.removed) != 1 {
 		t.Errorf("a used certificate was deleted: %v, removed %v", err, fx.be.removed)
-	}
-
-	// 面板自身的 HTTPS 在用同样不能删，信息说明是面板在用。
-	panel, _ := fx.svc.Create(ctx, NewCert{Domain: "panel.example.com"})
-	fx.store.panel = panel.ID
-	if err := fx.svc.Delete(ctx, panel.ID); !errors.As(err, &ce) || !strings.Contains(ce.Msg, "panel's own HTTPS") {
-		t.Errorf("delete the panel's certificate: err = %v, want ConflictError naming panel HTTPS", err)
-	}
-	if _, err := fx.svc.Get(ctx, panel.ID); err != nil || len(fx.be.removed) != 1 {
-		t.Errorf("the panel's certificate was deleted: %v, removed %v", err, fx.be.removed)
 	}
 }
 

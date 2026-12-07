@@ -8,6 +8,29 @@ import (
 	"time"
 )
 
+func TestCovers(t *testing.T) {
+	tests := []struct {
+		names []string
+		host  string
+		want  bool
+	}{
+		{[]string{"panel.example.com"}, "panel.example.com", true},
+		{[]string{"panel.example.com"}, "other.example.com", false},
+		{[]string{"*.example.com"}, "panel.example.com", true},
+		{[]string{"*.example.com"}, "example.com", false},     // 泛域名不含根域名
+		{[]string{"*.example.com"}, "a.b.example.com", false}, // 只覆盖一级
+		{[]string{"*.example.com"}, "panel.example.net", false},
+		{[]string{"example.com", "*.example.com"}, "example.com", true}, // 上传的证书可以同时覆盖两者
+		{[]string{"*.example.com"}, "com", false},
+		{nil, "panel.example.com", false},
+	}
+	for _, tt := range tests {
+		if got := (Cert{Names: tt.names}).Covers(tt.host); got != tt.want {
+			t.Errorf("Cert{Names: %v}.Covers(%q) = %v, want %v", tt.names, tt.host, got, tt.want)
+		}
+	}
+}
+
 func TestNormalizeDomain(t *testing.T) {
 	tests := []struct {
 		in      string

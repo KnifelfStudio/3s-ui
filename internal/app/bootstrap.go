@@ -5,17 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"strconv"
 
 	"github.com/knifelf/3s-ui/internal/auth"
 	"github.com/knifelf/3s-ui/internal/settings"
 	"github.com/knifelf/3s-ui/internal/store"
 )
 
-// settings 里与面板访问有关的键。
-const (
-	settingPanelPath     = settings.KeyPanelPath     // 首次启动写入 defaultPanelPath
-	settingProxyProtocol = settings.KeyProxyProtocol // 这几项都在设置页，规则归 settings 包
-)
+// settingPanelPath 是 settings 里的面板路径键：首次启动写入 defaultPanelPath，设置页的规则归 settings 包。
+const settingPanelPath = settings.KeyPanelPath
 
 // defaultPanelPath 是固定的初始面板路径（不再随机：好记，丢了也不用找回）。
 // 已有数据库里存着的路径不变。
@@ -37,17 +36,18 @@ func ensurePanelPath(ctx context.Context, settings *store.Settings) (string, err
 	return path, nil
 }
 
-// proxyProtocolEnabled 决定"监听器是否要求 PROXY protocol"：命令行/环境变量（override）优先，
-// 否则读设置项（键不存在即为关；值不是合法布尔时报错，见 settings.Load）。
-// 有覆盖时不读库：设置里的值坏了也不该挡住用来恢复的覆盖项。
-func proxyProtocolEnabled(ctx context.Context, kv *store.Settings, override *bool, log *slog.Logger) (bool, error) {
-	if override != nil {
-		// 设置页的开关此时不起作用，操作者得知道原因。
-		log.Info("proxy protocol set by flag/environment; the setting is ignored", "proxy_protocol", *override)
-		return *override, nil
+// panelListen 决定面板监听的地址与端口：显式指定的监听地址（-listen、PANEL_LISTEN，locked 为 true）原样用，
+// 端口也取自它；没指定就监听所有地址，端口取设置里的面板端口（值写坏了报错，见 settings.Load）。
+func panelListen(ctx context.Context, kv *store.Settings, explicit string) (addr string, port int, locked bool, err error) {
+	if explicit != "" {
+		port, err = listenPort(explicit)
+		return explicit, port, true, err
 	}
 	v, err := settings.Load(ctx, kv)
-	return v.ProxyProtocol, err
+	if err != nil {
+		return "", 0, false, err
+	}
+	return net.JoinHostPort("0.0.0.0", strconv.Itoa(v.Port)), v.Port, false, nil
 }
 
 // bootstrap 保证面板路径和初始管理员都存在，返回面板路径。

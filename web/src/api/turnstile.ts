@@ -4,7 +4,7 @@ export interface TurnstileStatus {
   site_key: string
   /** 两个密钥都配了，登录要过人机验证。秘密密钥只写不读，这里没有它。 */
   enabled: boolean
-  /** 开启之前还缺的条件，都满足时为空：panel_https（面板没在用 TLS 对外服务）、public_url（没设置带域名的面板对外地址）。 */
+  /** 开启之前还缺的条件，都满足时为空：panel_https（面板没在用证书对外提供 HTTPS）、public_url（没设置面板基础域名，或它是 IP）。 */
   missing: Array<'panel_https' | 'public_url'>
 }
 

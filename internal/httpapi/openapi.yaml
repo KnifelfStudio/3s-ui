@@ -1238,7 +1238,7 @@ paths:
       description: |
         整个 API 里**只有它会吐出用户凭据**，所以只认登录会话；用 POST 免得凭据进 URL 与访问日志，响应 `no-store`。
         `user_ids` 为空表示全部用户。链接包含停用或被暂停用户的凭据（`enabled` 标出入站是否启用）。订阅地址的前缀是设置里的
-        `public_url`，没设置时是以 `/` 开头的路径。节点地址取法：设置的 `node_address` → `public_url` 的主机 → 本次请求的 Host
+        面板基础域名加面板端口（面板在用证书时是 https，默认端口省略），没设置时是以 `/` 开头的路径。节点地址取法：设置的 `node_address` → 面板基础域名 → 本次请求的 Host
         （只在它像公网地址时采用），都不行返回 400 `node_address_required`。
       security:
         - sessionCookie: []
@@ -2357,7 +2357,7 @@ paths:
       x-session-only: true
       responses:
         '200':
-          description: 四项设置
+          description: 设置与面板端口上 HTTPS 的状态
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Settings' }
@@ -2368,9 +2368,8 @@ paths:
       tags: [设置]
       summary: 修改设置
       description: |
-        整体替换（漏写按空处理）。
-        顺序：规范化 → 不运行程序的文件检查（`core_binary_path` 必须是可执行文件）→ 运行核心二进制的校验 → 落库。
-        `proxy_protocol` 与 `core_binary_path` 保存后要重启面板/核心才生效。
+        整体替换（漏写按空处理）。顺序：规范化 → 端口改了时检查它能用 → 落库。
+        `port` 与 `panel_path` 保存后要重启面板（`POST /panel/restart`）才生效；基础域名立即生效。
       security:
         - sessionCookie: []
       x-session-only: true
@@ -2388,51 +2387,6 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/SessionRequired' }
-
-  /api/v1/panel-https:
-    get:
-      operationId: getPanelHttps
-      tags: [设置]
-      summary: 面板自身的 HTTPS 监听
-      description: |
-        HTTP 监听始终保留，这里另开一个 HTTPS 端口（缺省 443）。`cert_id`、`port` 是保存的设置，重启面板后生效（`restart_required`）；
-        `state` 说的是这次启动时的监听（`active_port`）：`off`（没选证书）、`on`（在监听）、`error`（选了证书却没在监听，原因在 `error`）。
-      security:
-        - sessionCookie: []
-      x-session-only: true
-      responses:
-        '200':
-          description: 状态
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PanelHTTPS' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/SessionRequired' }
-    put:
-      operationId: updatePanelHttps
-      tags: [设置]
-      summary: 保存面板 HTTPS 的证书与端口
-      description: |
-        只保存，重启面板（`POST /panel/restart`）后生效。`cert_id` 为 0 关闭（端口照样保存，不检查）。
-        开启时检查：证书必须已签发且文件可读（400）；端口 1–65535，不能是面板自己或入站在用的（400），且此刻能监听（被占、无权限 409）。
-      security:
-        - sessionCookie: []
-      x-session-only: true
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/PanelHTTPSUpdate' }
-      responses:
-        '200':
-          description: 更新后的状态
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PanelHTTPS' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/SessionRequired' }
-        '409': { $ref: '#/components/responses/Conflict' }
 
   /api/v1/backup/export:
     post:
@@ -3140,7 +3094,7 @@ components:
         enabled: { type: boolean, description: '两个密钥都配了，登录要过人机验证' }
         missing:
           type: array
-          description: '开启之前还缺的条件，都满足时为空：`panel_https`（面板没在用 TLS 对外服务）、`public_url`（没设置面板对外地址，或它的主机是 IP）'
+          description: '开启之前还缺的条件，都满足时为空：`panel_https`（面板没在用证书对外提供 HTTPS）、`public_url`（没设置面板基础域名，或它是 IP；码名沿用旧的「面板对外地址」）'
           items: { type: string, enum: [panel_https, public_url] }
     TurnstileUpdate:
       type: object
@@ -3451,7 +3405,7 @@ components:
       properties:
         user_id: { type: integer, format: int64 }
         name: { type: string }
-        subscription_url: { type: string, description: '订阅地址（等于该用户的全部凭据）。前缀是设置里的 `public_url`；没设置时是以 `/` 开头的路径，要按浏览器所在的源补全' }
+        subscription_url: { type: string, description: '订阅地址（等于该用户的全部凭据）。前缀是设置里的面板基础域名加端口；没设置时是以 `/` 开头的路径，要按浏览器所在的源补全' }
         links:
           type: array
           items:
@@ -3575,36 +3529,33 @@ components:
 
     Settings:
       type: object
-      required: [node_address, public_url, panel_path, proxy_protocol, core_binary_path]
+      required: [node_address, domain, port, panel_path, active_port, port_locked, restart_required, https]
       properties:
-        node_address: { type: string, description: '节点地址：分享链接与订阅里的节点主机名或 IP，不带端口与协议；空则取面板对外地址的主机，再取请求的 Host' }
-        public_url: { type: string, description: '面板对外地址（订阅链接前缀），只允许 `scheme://host[:port]`，存时去掉末尾斜杠' }
+        node_address: { type: string, description: '节点地址：分享链接与订阅里的节点主机名或 IP，不带端口与协议；空则取面板基础域名，再取请求的 Host' }
+        domain: { type: string, description: '面板基础域名：用户访问面板用的域名（也可以是 IP），不带协议与端口，存时转小写。订阅地址的前缀是它加面板端口（面板在用证书时是 https），面板 HTTPS 的证书按它从证书页里找；空表示没设置' }
+        port: { type: integer, description: '保存的面板端口，缺省 9527。重启面板后生效；被 `-listen` / `PANEL_LISTEN` 指定时（`port_locked`）不起作用' }
         panel_path: { type: string, description: '面板路径段（不带斜杠）：1–64 个字母、数字、`-`、`_`，不能是 `sub`；存时去掉前后斜杠。重启面板后生效，旧路径随即 404；忘了用 `3s-ui reset-admin` 查看' }
-        proxy_protocol: { type: boolean, description: '面板在 PROXY protocol 的前置代理之后时才开启（直接访问不要开）：监听器要求每条连接带 PROXY protocol 头。重启生效；开错了进不了面板时用环境变量 `PANEL_PROXY_PROTOCOL=false` 恢复' }
-        core_binary_path: { type: string, description: '自定义的 sing-box 绝对路径，空即用版本管理的当前版本；保存只落库，用核心的「重启」换用' }
+        active_port: { type: integer, description: '这次启动时面板实际监听的端口' }
+        port_locked: { type: boolean, description: '端口由 `-listen` / `PANEL_LISTEN` 指定，设置里改不了' }
+        restart_required: { type: boolean, description: '保存的端口与这次启动用的不同，重启面板后生效' }
+        https: { $ref: '#/components/schemas/PanelHTTPS' }
     SettingsUpdate:
-      allOf:
-        - $ref: '#/components/schemas/Settings'
-        - type: object
-          properties:
+      type: object
+      description: '整体替换，漏写的字段按空处理（端口按缺省 9527）。只有这四项；PROXY protocol 只能用环境变量 `PANEL_PROXY_PROTOCOL`（或 `-proxy-protocol`）设置，已不是设置项'
+      required: [panel_path]
+      properties:
+        node_address: { type: string }
+        domain: { type: string }
+        port: { type: integer, description: '1–65535；改了要先检查：不能是面板自己、证书验证或入站在用的端口，且此刻能监听（400）；被 `-listen` / `PANEL_LISTEN` 锁定时不许改（400）' }
+        panel_path: { type: string }
     PanelHTTPS:
       type: object
-      required: [cert_id, port, domain, active_port, http_port, restart_required, state, error]
+      description: '面板端口上 HTTPS 的状态：同一个端口按第一个字节区分 TLS 与明文，证书按基础域名现找，签发或续签后不用重启'
+      required: [state, cert_domain, error]
       properties:
-        cert_id: { type: integer, format: int64, description: '保存的证书 id，0 为关' }
-        port: { type: integer, description: '保存的 HTTPS 端口，缺省 443' }
-        domain: { type: string, description: '保存的证书的域名（可能是泛域名），关着时为空' }
-        active_port: { type: integer, description: '这次启动时用的 HTTPS 端口，state 说的就是它' }
-        http_port: { type: integer, description: '面板 HTTP 监听的端口' }
-        restart_required: { type: boolean, description: '保存的设置与这次启动时用的不同，重启面板后生效' }
-        state: { type: string, enum: [off, on, error] }
-        error: { type: string, description: 'state 为 error 时的原因；on 时非空表示证书文件最近一次读取失败' }
-    PanelHTTPSUpdate:
-      type: object
-      required: [cert_id, port]
-      properties:
-        cert_id: { type: integer, format: int64, description: '必须是已签发且文件可读、配对的证书；0 关闭' }
-        port: { type: integer, description: '1–65535，不能是面板自己或入站在用的端口' }
+        state: { type: string, enum: [off, no_cert, on, error], description: '`off` 没设置基础域名；`no_cert` 证书页里没有覆盖它的已签发证书，只有明文可用；`on` 在用证书（用基础域名访问的明文请求会被 307 重定向到 HTTPS）；`error` 找到了证书但文件读不出，只有明文可用' }
+        cert_domain: { type: string, description: '在用（或读不出）的证书记录的域名，可能是泛域名；off、no_cert 时为空' }
+        error: { type: string, description: 'state 为 error 时的原因；on 时非空表示证书文件最近一次重新读取失败，出示的仍是上一份' }
 
     OutboundField:
       type: object

@@ -11,11 +11,9 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"io"
-	"log/slog"
 	"math/big"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -24,16 +22,14 @@ import (
 	"time"
 
 	"github.com/knifelf/3s-ui/internal/cert"
-	"github.com/knifelf/3s-ui/internal/panelhttps"
 	"github.com/knifelf/3s-ui/internal/store"
 )
 
-// testPanelHTTPSTx 与 app 里的 panelHTTPSTx 一样，把设置写入与监听的变化放进一个数据库事务。
-type testPanelHTTPSTx struct{ db *store.DB }
-
-func (t testPanelHTTPSTx) InTx(ctx context.Context, fn func(panelhttps.Store) error) error {
-	return t.db.WithTx(ctx, func(q store.Querier) error { return fn(store.NewPanelHTTPS(q)) })
-}
+// testActivePort 是 harness 里面板这次启动监听的端口；busyPort 是设置服务的端口检查认为已被占用的端口。
+const (
+	testActivePort = 9527
+	busyPort       = 8443
+)
 
 // addCert 在库里登记一张证书；issued 时在临时目录写一对自签证书文件（序列号 serial）。
 func (hn *harness) addCert(t *testing.T, domain string, issued bool, serial int64) int64 {
@@ -69,82 +65,42 @@ func (hn *harness) addCert(t *testing.T, domain string, issued bool, serial int6
 	return created.ID
 }
 
-func (hn *harness) putPanelHTTPS(cookie *http.Cookie, req panelHTTPSRequest, opts ...reqOpt) *httptest.ResponseRecorder {
-	body, _ := json.Marshal(req)
-	return hn.do("PUT", apiPath+"/panel-https", string(body), append([]reqOpt{withCookie(cookie)}, opts...)...)
-}
-
-func (hn *harness) getPanelHTTPS(t *testing.T, cookie *http.Cookie) panelHTTPSResponse {
-	t.Helper()
-	rec := hn.do("GET", apiPath+"/panel-https", "", withCookie(cookie))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /panel-https = %d %s", rec.Code, rec.Body)
-	}
-	return decodeBody[panelHTTPSResponse](t, rec)
-}
-
-// testHTTPPort 是 harness 里面板 HTTP 监听的端口（面板 HTTPS 不能用它）。
-const testHTTPPort = 9527
-
-// 证书与端口的问题 400、端口此刻监听不了 409；保存只落库（重启后生效），在用的证书删不掉（409，说明是面板在用）。
-func TestPanelHTTPSSettings(t *testing.T) {
+// 面板 HTTPS 的状态跟着基础域名与证书走，不用重启：没设域名是 off；设了域名没证书是 no_cert；证书签发后是 on；
+// 证书被删（不再拦着：面板按域名现找）退回 no_cert。
+func TestSettingsReportHTTPSState(t *testing.T) {
 	hn := newHarness(t)
 	cookie := hn.mustLogin(t)
-	if got := hn.getPanelHTTPS(t, cookie); got != (panelHTTPSResponse{Port: 443, ActivePort: 443, HTTPPort: testHTTPPort, State: "off"}) {
-		t.Fatalf("fresh = %+v", got)
-	}
-	issued := hn.addCert(t, "panel.example.com", true, 1)
-	pending := hn.addCert(t, "pending.example.com", false, 0)
-
-	for _, tc := range []struct {
-		name string
-		req  panelHTTPSRequest
-	}{
-		{"unknown certificate", panelHTTPSRequest{CertID: 999, Port: 443}},
-		{"certificate not issued", panelHTTPSRequest{CertID: pending, Port: 443}},
-		{"negative id", panelHTTPSRequest{CertID: -1, Port: 443}},
-		{"port missing", panelHTTPSRequest{CertID: issued}},
-		{"port out of range", panelHTTPSRequest{CertID: issued, Port: 65536}},
-		{"port used by the panel", panelHTTPSRequest{CertID: issued, Port: testHTTPPort}},
-	} {
-		rec := hn.putPanelHTTPS(cookie, tc.req)
-		if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_input" {
-			t.Errorf("%s: %d %s, want 400 invalid_input", tc.name, rec.Code, rec.Body)
+	save := func(domain string) settingsResponse {
+		t.Helper()
+		rec := hn.putSettings(cookie, settingsRequest{PanelPath: "p", Domain: domain})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("PUT domain %q = %d %s", domain, rec.Code, rec.Body)
 		}
+		return decodeBody[settingsResponse](t, rec)
 	}
-	busy, err := net.Listen("tcp", hn.httpsAddr)
-	if err != nil {
-		t.Fatal(err)
+	if got := save("panel.example.com"); got.HTTPS != (httpsResponse{State: "no_cert"}) {
+		t.Fatalf("domain without a certificate: %+v", got.HTTPS)
 	}
-	rec := hn.putPanelHTTPS(cookie, panelHTTPSRequest{CertID: issued, Port: 8443})
-	busy.Close()
-	if rec.Code != http.StatusConflict {
-		t.Errorf("port busy: %d %s, want 409", rec.Code, rec.Body)
+	hn.addCert(t, "panel.example.com", false, 0) // 还没签发的不算
+	if got := hn.getSettings(t, cookie); got.HTTPS.State != "no_cert" {
+		t.Errorf("a pending certificate: %+v", got.HTTPS)
 	}
-	if got := hn.getPanelHTTPS(t, cookie); got.CertID != 0 || got.Port != 443 {
-		t.Fatalf("a refused request changed panel HTTPS: %+v", got)
+	issued := hn.addCert(t, "*.example.com", true, 1)
+	if got := hn.getSettings(t, cookie); got.HTTPS != (httpsResponse{State: "on", CertDomain: "*.example.com"}) {
+		t.Errorf("a wildcard certificate covering the domain: %+v", got.HTTPS)
 	}
-
-	rec = hn.putPanelHTTPS(cookie, panelHTTPSRequest{CertID: issued, Port: 8443})
-	want := panelHTTPSResponse{CertID: issued, Port: 8443, Domain: "panel.example.com", ActivePort: 443, HTTPPort: testHTTPPort, RestartRequired: true, State: "off"}
-	if rec.Code != http.StatusOK || decodeBody[panelHTTPSResponse](t, rec) != want {
-		t.Fatalf("turn on = %d %s, want %+v", rec.Code, rec.Body, want)
+	if got := save("other.net"); got.HTTPS.State != "no_cert" {
+		t.Errorf("another domain: %+v", got.HTTPS)
 	}
-	if _, err := tls.Dial("tcp", hn.httpsAddr, &tls.Config{InsecureSkipVerify: true}); err == nil {
-		t.Error("serving HTTPS before the panel restarted")
+	if got := save(""); got.HTTPS.State != "off" {
+		t.Errorf("no domain: %+v", got.HTTPS)
 	}
-
-	del := apiPath + "/certs/" + strconv.FormatInt(issued, 10)
-	if rec := hn.do("DELETE", del, "{}", withCookie(cookie)); rec.Code != http.StatusConflict || errorCode(t, rec) != "conflict" || !strings.Contains(rec.Body.String(), "panel's own HTTPS") {
-		t.Errorf("delete the panel's certificate = %d %s, want 409 conflict naming panel HTTPS", rec.Code, rec.Body)
+	save("panel.example.com")
+	if rec := hn.do("DELETE", apiPath+"/certs/"+strconv.FormatInt(issued, 10), "{}", withCookie(cookie)); rec.Code != http.StatusNoContent {
+		t.Errorf("deleting the certificate the panel uses = %d %s, want 204", rec.Code, rec.Body)
 	}
-	// 关着时端口不检查也不算要重启。
-	rec = hn.putPanelHTTPS(cookie, panelHTTPSRequest{CertID: 0, Port: testHTTPPort})
-	if got := decodeBody[panelHTTPSResponse](t, rec); rec.Code != http.StatusOK || got.State != "off" || got.RestartRequired {
-		t.Fatalf("turn off = %d %s", rec.Code, rec.Body)
-	}
-	if rec := hn.do("DELETE", del, "{}", withCookie(cookie)); rec.Code != http.StatusNoContent {
-		t.Errorf("delete after turning panel HTTPS off = %d %s", rec.Code, rec.Body)
+	if got := hn.getSettings(t, cookie); got.HTTPS.State != "no_cert" {
+		t.Errorf("after deleting the certificate: %+v", got.HTTPS)
 	}
 }
 
@@ -157,30 +113,24 @@ func TestRestartPanel(t *testing.T) {
 	}
 }
 
-// HTTPS 监听用的是同一个 handler：面板路径、其余 404、订阅端点的例外与 HTTP 上完全一致；经 HTTPS 登录的 cookie 带 Secure。
-func TestPanelHTTPSServesTheSameHandler(t *testing.T) {
+// 面板端口上的 TLS 与明文用的是同一个 handler：面板路径、其余 404、订阅端点的例外与明文上完全一致；经 HTTPS 登录的 cookie 带 Secure。
+func TestPanelPortServesTLSWithTheSameHandler(t *testing.T) {
 	hn := newHarness(t)
 	cookie := hn.mustLogin(t)
-	id := hn.addCert(t, "panel.example.com", true, 7)
-	if rec := hn.putPanelHTTPS(cookie, panelHTTPSRequest{CertID: id, Port: 443}); rec.Code != http.StatusOK {
-		t.Fatalf("turn on = %d %s", rec.Code, rec.Body)
+	hn.addCert(t, "panel.example.com", true, 7)
+	if rec := hn.putSettings(cookie, settingsRequest{PanelPath: "p", Domain: "panel.example.com"}); rec.Code != http.StatusOK {
+		t.Fatalf("set the domain = %d %s", rec.Code, rec.Body)
 	}
-	// 模拟重启：新进程里的服务按保存的设置开启，handler 还是同一个。
-	restarted, err := panelhttps.NewService(panelhttps.Config{
-		Store: store.NewPanelHTTPS(hn.db), Tx: testPanelHTTPSTx{hn.db}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Listen: func(int) (net.Listener, error) { return net.Listen("tcp", hn.httpsAddr) },
-		Taken:  func(context.Context) ([]int, error) { return nil, nil },
-	})
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = restarted.Close(context.Background()) })
-	if err := restarted.Start(context.Background(), hn.h); err != nil {
-		t.Fatal(err)
-	}
+	srv := &http.Server{Handler: hn.panelHTTPS.Handler(hn.h)}
+	go func() { _ = srv.Serve(hn.panelHTTPS.Listener(ln)) }()
+	t.Cleanup(func() { _ = srv.Close() })
 
 	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} // 自签证书
-	base := "https://" + hn.httpsAddr
+	base := "https://" + ln.Addr().String()
 	var session *http.Cookie
 	get := func(path string) (int, string, *http.Response) {
 		t.Helper()
@@ -224,7 +174,7 @@ func TestPanelHTTPSServesTheSameHandler(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || session == nil || !session.Secure {
 		t.Fatalf("login over HTTPS = %d, session cookie %v; want a Secure %s", resp.StatusCode, session, secureSessionCookieName)
 	}
-	if code, body, _ := get(apiPath + "/panel-https"); code != http.StatusOK {
+	if code, body, _ := get(apiPath + "/settings"); code != http.StatusOK {
 		t.Errorf("API over HTTPS with the session = %d %s", code, body)
 	}
 }

@@ -169,12 +169,6 @@ func (s *Certs) InboundsUsing(ctx context.Context, id int64) ([]string, error) {
 	return names, nil
 }
 
-// PanelUses 报告面板自身的 HTTPS 是否选用了证书 id。
-func (s *Certs) PanelUses(ctx context.Context, id int64) (bool, error) {
-	cur, err := NewPanelHTTPS(s.q).CertID(ctx)
-	return err == nil && cur == id, err
-}
-
 // Settings 读 ACME 设置；没保存过时 ok 为 false。
 func (s *Certs) Settings(ctx context.Context) (cert.Settings, bool, error) {
 	raw, err := NewSettings(s.q).Get(ctx, cert.SettingKey)

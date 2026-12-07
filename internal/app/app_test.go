@@ -19,6 +19,7 @@ import (
 	"github.com/knifelf/3s-ui/internal/config"
 	"github.com/knifelf/3s-ui/internal/core"
 	"github.com/knifelf/3s-ui/internal/rules"
+	"github.com/knifelf/3s-ui/internal/settings"
 	"github.com/knifelf/3s-ui/internal/store"
 	"github.com/knifelf/3s-ui/internal/turnstile"
 )
@@ -107,44 +108,39 @@ func TestBootstrapShowsCredentialsOnce(t *testing.T) {
 	}
 }
 
-func TestProxyProtocolEnabled(t *testing.T) {
+// 面板监听：-listen / PANEL_LISTEN 显式指定的原样用（且设置里的端口被锁住）；没指定就监听所有地址，端口取设置里的（缺省 9527）。
+func TestPanelListen(t *testing.T) {
 	tests := []struct {
-		name     string
-		value    *string // nil 表示不设置
-		override *bool   // 命令行/环境变量；nil 表示没给
-		want     bool
-		wantErr  bool
+		name       string
+		stored     string // settings 里的 panel.port；空表示没设置
+		explicit   string
+		wantAddr   string
+		wantPort   int
+		wantLocked bool
+		wantErr    bool
 	}{
-		{"unset defaults to off", nil, nil, false, false},
-		{"true", ptr("true"), nil, true, false},
-		{"1", ptr("1"), nil, true, false},
-		{"false", ptr("false"), nil, false, false},
-		{"garbage refuses to start", ptr("maybe"), nil, false, true},
-		{"empty refuses to start", ptr(""), nil, false, true},
-		{"override beats the setting (on)", ptr("false"), boolPtr(true), true, false},
-		{"override beats the setting (off): the lockout recovery", ptr("true"), boolPtr(false), false, false},
-		{"override works when the stored value is garbage", ptr("maybe"), boolPtr(false), false, false},
+		{name: "default", wantAddr: "0.0.0.0:9527", wantPort: 9527},
+		{name: "stored port", stored: "8080", wantAddr: "0.0.0.0:8080", wantPort: 8080},
+		{name: "explicit wins", stored: "8080", explicit: "127.0.0.1:9000", wantAddr: "127.0.0.1:9000", wantPort: 9000, wantLocked: true},
+		{name: "explicit is used even if the stored port is garbage", stored: "maybe", explicit: "127.0.0.1:9000", wantAddr: "127.0.0.1:9000", wantPort: 9000, wantLocked: true},
+		{name: "garbage refuses to start", stored: "maybe", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			_, settings, _ := testStack(t, slog.New(slog.NewTextHandler(io.Discard, nil)))
-			if tt.value != nil {
-				if err := settings.Set(ctx, settingProxyProtocol, *tt.value); err != nil {
+			_, kv, _ := testStack(t, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			if tt.stored != "" {
+				if err := kv.Set(ctx, settings.KeyPort, tt.stored); err != nil {
 					t.Fatal(err)
 				}
 			}
-			got, err := proxyProtocolEnabled(ctx, settings, tt.override, slog.New(slog.NewTextHandler(io.Discard, nil)))
-			if (err != nil) != tt.wantErr || got != tt.want {
-				t.Errorf("proxyProtocolEnabled() = %v, %v; want %v, err=%v", got, err, tt.want, tt.wantErr)
+			addr, port, locked, err := panelListen(ctx, kv, tt.explicit)
+			if (err != nil) != tt.wantErr || addr != tt.wantAddr || port != tt.wantPort || locked != tt.wantLocked {
+				t.Errorf("panelListen() = %q, %d, %v, %v; want %q, %d, %v, err=%v", addr, port, locked, err, tt.wantAddr, tt.wantPort, tt.wantLocked, tt.wantErr)
 			}
 		})
 	}
 }
-
-func ptr(s string) *string { return &s }
-
-func boolPtr(b bool) *bool { return &b }
 
 func TestResetAdmin(t *testing.T) {
 	ctx := context.Background()

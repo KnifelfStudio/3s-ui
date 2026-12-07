@@ -18,20 +18,19 @@ const (
 	envTelegramAPI   = "PANEL_TELEGRAM_API"
 	envWarpAPI       = "PANEL_WARP_API"
 
-	// 面板默认监听所有地址的 9527 端口，装好即可从浏览器访问；只想本机可达就把 PANEL_LISTEN 设成 127.0.0.1:9527。
-	defaultListen  = "0.0.0.0:9527"
 	defaultDataDir = "data"
 )
 
 // Config 是面板进程启动所需的全部配置。
 type Config struct {
-	// Listen 是面板 HTTP 监听地址。
+	// Listen 是显式指定的面板监听地址；空表示监听所有地址，端口取设置页里的「面板端口」（缺省 9527，装好即可从浏览器访问）。
+	// 只想本机可达就把 PANEL_LISTEN 设成 127.0.0.1:9527，此时设置页里的端口不再起作用。
 	Listen string
 	// DataDir 存放数据库、证书、sing-box 二进制和备份。
 	DataDir string
-	// ProxyProtocol 非 nil 时覆盖设置项 panel.proxy_protocol。它兼作锁定恢复手段：
-	// 设置页因为开错了这一项而进不去时，改环境变量重启即可，不必碰数据库。
-	ProxyProtocol *bool
+	// ProxyProtocol 为 true 时面板监听器要求每条连接带 PROXY protocol 头（面板在发它的前置代理之后才开）。
+	// 只能由环境变量或命令行参数设置：开错了进不了面板，改环境变量重启即可恢复，不必碰数据库。
+	ProxyProtocol bool
 	// PassphraseFile 是 restore 命令读备份口令的文件（"-" 为标准输入）；口令不走命令行参数，免得进 shell 历史。
 	PassphraseFile string
 	// Args 是参数之后的位置参数（restore 命令的归档路径）。
@@ -48,18 +47,18 @@ type Config struct {
 // getenv 由调用方注入（通常是 os.Getenv），便于测试。
 func Load(args []string, getenv func(string) string) (Config, error) {
 	cfg := Config{
-		Listen:      orDefault(getenv(envListen), defaultListen),
+		Listen:      getenv(envListen),
 		DataDir:     orDefault(getenv(envDataDir), defaultDataDir),
 		TelegramAPI: getenv(envTelegramAPI),
 		WarpAPI:     getenv(envWarpAPI),
 	}
 	if v := getenv(envProxyProtocol); v != "" {
-		// 写错时直接报错：恢复手段被悄悄忽略，比没有更糟。
+		// 写错时直接报错：悄悄按"关"处理会让登录限速看到的全是代理的地址。
 		b, err := strconv.ParseBool(v)
 		if err != nil {
 			return Config{}, fmt.Errorf("invalid config: $%s=%q: want true or false", envProxyProtocol, v)
 		}
-		cfg.ProxyProtocol = &b
+		cfg.ProxyProtocol = b
 	}
 
 	fs := flag.NewFlagSet("3s-ui", flag.ContinueOnError)
@@ -67,9 +66,9 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 		fmt.Fprintf(fs.Output(), "Usage:\n  3s-ui [flags]                  run the panel\n  3s-ui reset-admin [flags]      set a new random admin password, print it once, and exit\n  3s-ui restore [flags] ARCHIVE  stage a backup; it replaces the data when the panel starts next\n  3s-ui version                  print the version and exit\n\nFlags:\n")
 		fs.PrintDefaults()
 	}
-	fs.StringVar(&cfg.Listen, "listen", cfg.Listen, "panel listen address ($"+envListen+")")
+	fs.StringVar(&cfg.Listen, "listen", cfg.Listen, "panel listen address; default: all addresses on the panel port from the settings, 9527 at first ($"+envListen+")")
 	fs.StringVar(&cfg.DataDir, "data", cfg.DataDir, "data directory ($"+envDataDir+")")
-	fs.Var(optBool{&cfg.ProxyProtocol}, "proxy-protocol", "require PROXY protocol on the panel listener; overrides the setting ($"+envProxyProtocol+")")
+	fs.BoolVar(&cfg.ProxyProtocol, "proxy-protocol", cfg.ProxyProtocol, "require PROXY protocol on the panel listener ($"+envProxyProtocol+")")
 	fs.StringVar(&cfg.PassphraseFile, "passphrase-file", "", "restore: read the backup passphrase from this file (- for stdin)")
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err // 含 flag.ErrHelp，由调用方决定退出码
@@ -83,12 +82,14 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 }
 
 func (c Config) validate() error {
-	_, port, err := net.SplitHostPort(c.Listen)
-	if err != nil {
-		return fmt.Errorf("listen %q: %w", c.Listen, err)
-	}
-	if n, err := strconv.Atoi(port); err != nil || n < 0 || n > 65535 {
-		return fmt.Errorf("listen %q: invalid port", c.Listen)
+	if c.Listen != "" {
+		_, port, err := net.SplitHostPort(c.Listen)
+		if err != nil {
+			return fmt.Errorf("listen %q: %w", c.Listen, err)
+		}
+		if n, err := strconv.Atoi(port); err != nil || n < 0 || n > 65535 {
+			return fmt.Errorf("listen %q: invalid port", c.Listen)
+		}
 	}
 	if c.DataDir == "" {
 		return errors.New("data directory must not be empty")
@@ -122,25 +123,3 @@ func orDefault(v, def string) string {
 	}
 	return v
 }
-
-// optBool 让布尔参数区分"没给"与"给了 false"：没给就是 nil，交给设置项决定。
-type optBool struct{ p **bool }
-
-func (o optBool) String() string {
-	if o.p == nil || *o.p == nil {
-		return ""
-	}
-	return strconv.FormatBool(**o.p)
-}
-
-func (o optBool) Set(s string) error {
-	b, err := strconv.ParseBool(s)
-	if err != nil {
-		return err
-	}
-	*o.p = &b
-	return nil
-}
-
-// IsBoolFlag 允许只写 -proxy-protocol（等于 =true）。
-func (o optBool) IsBoolFlag() bool { return true }

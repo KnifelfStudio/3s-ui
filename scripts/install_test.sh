@@ -43,7 +43,7 @@ echo "$out" | grep -q 'password=secret' || fail "credentials not printed: $out"
 [ -x "$BIN_DIR/3s-ui" ] || fail "panel binary not executable"
 [ -f "$UNIT_DIR/3s-ui.service" ] || fail "unit not installed"
 [ "$(cat "$STATE_DIR/core/sing-box")" = core-bundled ] || fail "bundled core not seeded"
-grep -q '^PANEL_LISTEN=0.0.0.0:9527' "$CONF_DIR/3s-ui.env" || fail "env file not created"
+grep -q '^#PANEL_LISTEN=' "$CONF_DIR/3s-ui.env" || fail "env file not created"
 [ ! -e "$BIN_DIR/.3s-ui.new" ] || fail "temp binary left behind"
 case $(ls -ld "$STATE_DIR" | cut -c1-10) in drwx------) ;; *) fail "state dir is not 0700" ;; esac
 grep -q 'systemctl restart 3s-ui' "$t/calls" || fail "service not restarted"

@@ -383,14 +383,9 @@ export function securityText(inb: Inbound, certs: Pick<Cert, 'id' | 'domain'>[] 
   return `${tlsLabel(inb.tls.mode)} · ${certs.find((c) => c.id === certId)?.domain ?? t('inbounds.certId', { id: certId })}`
 }
 
-/** 客户端连接的节点地址，与后端 NodeHost 的前两级一致：设置里的节点地址，否则面板对外地址的主机；都没有为空串。 */
-export function nodeHost(s: Pick<Settings, 'node_address' | 'public_url'>): string {
-  if (s.node_address.trim()) return s.node_address.trim()
-  try {
-    return s.public_url ? new URL(s.public_url).hostname : ''
-  } catch {
-    return ''
-  }
+/** 客户端连接的节点地址，与后端 NodeHost 的前两级一致：设置里的节点地址，否则面板基础域名；都没有为空串。 */
+export function nodeHost(s: Pick<Settings, 'node_address' | 'domain'>): string {
+  return s.node_address.trim() || s.domain.trim()
 }
 
 /** 一个入站在分享链接与订阅里用的地址：它自己的节点地址，没填就用全局的（global，见 nodeHost）。 */

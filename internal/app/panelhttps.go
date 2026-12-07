@@ -4,46 +4,41 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net"
-	"strconv"
 
 	"github.com/knifelf/3s-ui/internal/panelhttps"
+	"github.com/knifelf/3s-ui/internal/settings"
 	"github.com/knifelf/3s-ui/internal/store"
 )
 
-// panelHTTPSTx 把面板 HTTPS 的设置写入与监听的变化放进一个数据库事务（实现 panelhttps.TxRunner）。
-type panelHTTPSTx struct{ db *store.DB }
-
-func (t panelHTTPSTx) InTx(ctx context.Context, fn func(panelhttps.Store) error) error {
-	return t.db.WithTx(ctx, func(q store.Querier) error { return fn(store.NewPanelHTTPS(q)) })
-}
-
-// newPanelHTTPS 组装面板自身的 HTTPS：监听在 listenHost 上（端口取自设置），PROXY protocol 与 HTTP 监听一致（listen 先剥 PROXY 头，TLS 在其上）。
-// fixed 是面板自己占着的端口（HTTP、核心的两个本机接口）；证书验证端口在设置页可改，与入站端口一起每次现查。
-func newPanelHTTPS(db *store.DB, listenHost string, proxyProtocol bool, log *slog.Logger, fixed ...int) (*panelhttps.Service, error) {
+// newPanelHTTPS 组装面板自身的 HTTPS：证书按设置里的面板基础域名从证书表里现找，每次握手与重定向都现读，
+// 所以改域名、证书签发与续签都不用重启。
+func newPanelHTTPS(db *store.DB, log *slog.Logger) (*panelhttps.Service, error) {
+	kv := store.NewSettings(db)
 	svc, err := panelhttps.NewService(panelhttps.Config{
-		Store: store.NewPanelHTTPS(db), Tx: panelHTTPSTx{db: db}, Log: log,
-		Listen: func(port int) (net.Listener, error) {
-			return listen(net.JoinHostPort(listenHost, strconv.Itoa(port)), proxyProtocol)
-		},
-		Taken: func(ctx context.Context) ([]int, error) {
-			certPort, err := certHTTPPort(ctx, db)
-			if err != nil {
-				return nil, err
-			}
-			inbounds, err := store.NewInbounds(db).List(ctx)
-			if err != nil {
-				return nil, err
-			}
-			taken := append(fixed[:len(fixed):len(fixed)], certPort)
-			for _, in := range inbounds {
-				taken = append(taken, in.Port)
-			}
-			return taken, nil
+		Store: store.NewPanelHTTPS(db), Log: log,
+		Domain: func(ctx context.Context) (string, error) {
+			v, err := settings.Load(ctx, kv)
+			return v.Domain, err
 		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("panel HTTPS: %w", err)
 	}
 	return svc, nil
+}
+
+// panelHTTPSOn 说的是面板此刻在用证书对外提供 HTTPS（找到了证书但文件读不出的 error 状态不算）。
+func panelHTTPSOn(svc *panelhttps.Service) func(context.Context) (bool, error) {
+	return func(ctx context.Context) (bool, error) {
+		st, err := svc.Status(ctx)
+		return st.State == panelhttps.StateOn, err
+	}
+}
+
+// panelDomain 取设置里的面板基础域名。
+func panelDomain(svc *settings.Service) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		v, err := svc.Get(ctx)
+		return v.Domain, err
+	}
 }

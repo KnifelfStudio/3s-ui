@@ -1,39 +1,39 @@
-// Package settings 是面板设置页管理的那几项：对外地址（订阅与分享链接用）、面板路径、PROXY protocol、核心二进制路径。
+// Package settings 是面板设置页管理的那几项：节点地址、面板基础域名与端口（订阅与分享链接的前缀由它们推出）、面板路径。
 // 键值存在 settings 表，各项的规则（取值范围、谁能改）都集中在这里。
 package settings
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/netip"
 	"net/url"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/knifelf/3s-ui/internal/core"
 	"github.com/knifelf/3s-ui/internal/hostname"
 	"github.com/knifelf/3s-ui/internal/store"
 )
 
 // settings 表里这几项的键。
 const (
-	KeyNodeAddress   = "node.address"         // 分享链接与订阅里的节点地址（主机名或 IP），空表示自动
-	KeyPublicURL     = "panel.public_url"     // 面板对外地址（订阅链接前缀），如 https://panel.example.com
-	KeyPanelPath     = "panel.path"           // 面板路径段（不带斜杠），首次启动由 app 写入缺省值；重启生效
-	KeyProxyProtocol = "panel.proxy_protocol" // "true"/"false"，缺省为关
-	KeyBinaryPath    = core.SettingBinaryPath // 核心二进制路径，空表示由核心版本管理决定
+	KeyNodeAddress = "node.address" // 分享链接与订阅里的节点地址（主机名或 IP），空表示自动
+	KeyDomain      = "panel.domain" // 面板基础域名（用户访问面板用的域名，面板 HTTPS 的证书按它找），空表示没设置
+	KeyPort        = "panel.port"   // 面板监听端口，缺省 DefaultPort；重启生效
+	KeyPanelPath   = "panel.path"   // 面板路径段（不带斜杠），首次启动由 app 写入缺省值；重启生效
 )
+
+// DefaultPort 是没设置过面板端口时的缺省值。
+const DefaultPort = 9527
 
 // Values 是设置页上的全部设置。
 type Values struct {
-	NodeAddress    string
-	PublicURL      string
-	PanelPath      string // 整个面板挂在 /<PanelPath>/ 下；重启生效
-	ProxyProtocol  bool   // 面板在发 PROXY protocol 的前置代理之后时开启；重启生效
-	CoreBinaryPath string
+	NodeAddress string
+	Domain      string // 面板基础域名，已小写；订阅地址的前缀是它加面板端口（有证书时用 https）
+	Port        int    // 面板监听端口；重启生效
+	PanelPath   string // 整个面板挂在 /<PanelPath>/ 下；重启生效
 }
 
 // InputError 表示提交的内容不合法，Msg 可以直接给用户看。httpapi 映射成 400。
@@ -55,44 +55,42 @@ type Getter interface {
 	Get(ctx context.Context, key string) (string, error)
 }
 
-// Load 读出全部设置，缺失的键取缺省值。值不合法（比如布尔写成了别的）时报错：PROXY protocol 是安全相关的开关，
-// 宁可拒绝启动也不要悄悄按"关"处理。
+// Load 读出全部设置，缺失的键取缺省值。端口写坏了（不是 1–65535 的整数）时报错：面板拿它监听，宁可拒绝启动也不要悄悄换一个。
 func Load(ctx context.Context, g Getter) (Values, error) {
-	get := func(key string) (value string, found bool, err error) {
-		value, err = g.Get(ctx, key)
+	get := func(key string) (string, error) {
+		value, err := g.Get(ctx, key)
 		if errors.Is(err, store.ErrNotFound) {
-			return "", false, nil
+			return "", nil
 		}
-		return value, err == nil, err
+		return value, err
 	}
 	var (
-		v   Values
-		err error
+		v    Values
+		err  error
+		port string
 	)
-	if v.NodeAddress, _, err = get(KeyNodeAddress); err != nil {
+	if v.NodeAddress, err = get(KeyNodeAddress); err != nil {
 		return Values{}, err
 	}
-	if v.PublicURL, _, err = get(KeyPublicURL); err != nil {
+	if v.Domain, err = get(KeyDomain); err != nil {
 		return Values{}, err
 	}
-	if v.CoreBinaryPath, _, err = get(KeyBinaryPath); err != nil {
+	if v.PanelPath, err = get(KeyPanelPath); err != nil {
 		return Values{}, err
 	}
-	if v.PanelPath, _, err = get(KeyPanelPath); err != nil {
+	if port, err = get(KeyPort); err != nil {
 		return Values{}, err
 	}
-	// 只有键不存在才是缺省的"关"；存在却不是布尔（包括空串）就是写坏了。
-	proxy, found, err := get(KeyProxyProtocol)
-	if err != nil {
-		return Values{}, err
-	}
-	if found {
-		if v.ProxyProtocol, err = strconv.ParseBool(proxy); err != nil {
-			return Values{}, fmt.Errorf("setting %q = %q: want true or false", KeyProxyProtocol, proxy)
+	v.Port = DefaultPort
+	if port != "" {
+		if v.Port, err = strconv.Atoi(port); err != nil || !validPort(v.Port) {
+			return Values{}, fmt.Errorf("setting %q = %q: want a port between 1 and 65535", KeyPort, port)
 		}
 	}
 	return v, nil
 }
+
+func validPort(p int) bool { return p >= 1 && p <= 65535 }
 
 // normalize 清理空白并校验，同一份规则管创建与更新。
 func (v *Values) normalize() error {
@@ -101,30 +99,20 @@ func (v *Values) normalize() error {
 		return invalid("node address must be a host name or an IP address, without scheme or port")
 	}
 
-	v.PublicURL = strings.TrimSpace(v.PublicURL)
-	if v.PublicURL != "" {
-		u, err := url.Parse(v.PublicURL)
-		switch {
-		case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "":
-			return invalid("public URL must look like https://panel.example.com")
-		case u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/"):
-			return invalid("public URL must be just the scheme, host and optional port")
-		}
-		v.PublicURL = u.Scheme + "://" + u.Host // 去掉末尾的斜杠，拼订阅路径时不必再处理
+	v.Domain = strings.ToLower(strings.TrimSpace(v.Domain))
+	if v.Domain != "" && !hostname.Valid(v.Domain) {
+		return invalid("panel domain must be a host name, without scheme, port or path")
+	}
+
+	v.Port = cmp.Or(v.Port, DefaultPort) // 漏写按缺省处理，与别的项"漏写即清空"一致
+	if !validPort(v.Port) {
+		return invalid("panel port must be between 1 and 65535")
 	}
 
 	// 前后的斜杠顺手去掉：照着地址栏抄过来的常带着。
 	v.PanelPath = strings.Trim(strings.TrimSpace(v.PanelPath), "/")
 	if !ValidPanelPath(v.PanelPath) {
 		return invalid("panel path must be 1-64 characters of letters, digits, - and _, and not \"sub\"")
-	}
-
-	v.CoreBinaryPath = strings.TrimSpace(v.CoreBinaryPath)
-	if v.CoreBinaryPath != "" {
-		if !filepath.IsAbs(v.CoreBinaryPath) {
-			return invalid("core binary path must be absolute")
-		}
-		v.CoreBinaryPath = filepath.Clean(v.CoreBinaryPath)
 	}
 	return nil
 }
@@ -143,26 +131,39 @@ type TxRunner interface {
 type Config struct {
 	Store Getter   // 读已提交的设置
 	Tx    TxRunner // 写
-	// CheckFile 与 CheckRun 一起验证一个核心二进制路径能用（core.CheckBinaryFile、core.CheckBinary）。
-	// CheckFile 只看文件（存在、可执行），不运行任何东西，先做：路径打错就不必去运行它。
-	// CheckRun 会运行这个程序，Update 在 CheckFile 通过之后才调用。
-	CheckFile func(path string) error
-	CheckRun  func(ctx context.Context, path string) error
+	// ActivePort 是这次启动时面板实际监听的端口（订阅地址里写它，而不是保存的、重启后才生效的那个）；
+	// PortLocked 表示它由 -listen / PANEL_LISTEN 指定，设置里改不了。
+	ActivePort int
+	PortLocked bool
+	// CheckPort 检查 port 能不能给面板用（没被入站或面板自己的其他端口占用、此刻能监听）；错误要能直接给用户看。nil 表示不检查。
+	CheckPort func(ctx context.Context, port int) error
+	// HTTPS 报告面板此刻是不是在用证书对外提供 HTTPS：是则订阅地址用 https。nil 表示没有。
+	HTTPS func(ctx context.Context) (bool, error)
 }
 
 // Service 读写设置。
 type Service struct{ cfg Config }
 
 func NewService(cfg Config) (*Service, error) {
-	if cfg.Store == nil || cfg.Tx == nil || cfg.CheckFile == nil || cfg.CheckRun == nil {
-		return nil, errors.New("settings: Store, Tx, CheckFile and CheckRun are required")
+	if cfg.Store == nil || cfg.Tx == nil {
+		return nil, errors.New("settings: Store and Tx are required")
 	}
 	return &Service{cfg: cfg}, nil
 }
 
 func (s *Service) Get(ctx context.Context) (Values, error) { return Load(ctx, s.cfg.Store) }
 
-// Update 用 v 替换全部设置。核心路径改了时先做不运行程序的检查（CheckFile），再运行核心二进制校验（CheckRun），最后落库。
+// Runtime 是这次启动时的端口情况：设置页据此判断保存的端口要不要重启才生效、能不能改。
+type Runtime struct {
+	ActivePort int
+	PortLocked bool
+}
+
+func (s *Service) Runtime() Runtime {
+	return Runtime{ActivePort: s.cfg.ActivePort, PortLocked: s.cfg.PortLocked}
+}
+
+// Update 用 v 替换全部设置。端口改了时先检查它能用，最后落库。
 func (s *Service) Update(ctx context.Context, v Values) (Values, error) {
 	if err := v.normalize(); err != nil {
 		return Values{}, err
@@ -171,24 +172,23 @@ func (s *Service) Update(ctx context.Context, v Values) (Values, error) {
 	if err != nil {
 		return Values{}, err
 	}
-	binaryChanged := v.CoreBinaryPath != cur.CoreBinaryPath && v.CoreBinaryPath != ""
-	if binaryChanged {
-		if err := s.cfg.CheckFile(v.CoreBinaryPath); err != nil {
-			return Values{}, invalid("core binary: %v", err)
+	if v.Port != cur.Port {
+		if s.cfg.PortLocked {
+			return Values{}, invalid("the panel port is fixed by -listen or PANEL_LISTEN; change that and restart instead")
 		}
-	}
-	if binaryChanged {
-		if err := s.cfg.CheckRun(ctx, v.CoreBinaryPath); err != nil {
-			return Values{}, invalid("core binary: %v", err)
+		// 改回此刻在用的端口不必查：它当然是通的。
+		if s.cfg.CheckPort != nil && v.Port != s.cfg.ActivePort {
+			if err := s.cfg.CheckPort(ctx, v.Port); err != nil {
+				return Values{}, invalid("%v", err)
+			}
 		}
 	}
 	err = s.cfg.Tx.InTx(ctx, func(w Writer) error {
 		for _, kv := range [...][2]string{
 			{KeyNodeAddress, v.NodeAddress},
-			{KeyPublicURL, v.PublicURL},
+			{KeyDomain, v.Domain},
+			{KeyPort, strconv.Itoa(v.Port)},
 			{KeyPanelPath, v.PanelPath},
-			{KeyProxyProtocol, strconv.FormatBool(v.ProxyProtocol)},
-			{KeyBinaryPath, v.CoreBinaryPath},
 		} {
 			if err := w.Set(ctx, kv[0], kv[1]); err != nil {
 				return err
@@ -202,16 +202,37 @@ func (s *Service) Update(ctx context.Context, v Values) (Values, error) {
 	return v, nil
 }
 
-// PublicURL 是设置里的面板对外地址（订阅地址的前缀，scheme://host[:port]，不带末尾斜杠），没设置时为空串。
+// PublicURL 是面板对外地址（订阅地址的前缀，scheme://域名[:端口]，不带末尾斜杠）：设置里的基础域名加这次启动的端口，
+// 面板此刻在用证书时是 https，否则是 http；默认端口（443、80）省略。没设置基础域名时为空串。
 func (s *Service) PublicURL(ctx context.Context) (string, error) {
 	v, err := s.Get(ctx)
-	return v.PublicURL, err
+	if err != nil || v.Domain == "" {
+		return "", err
+	}
+	scheme, def := "http", 80
+	if s.cfg.HTTPS != nil {
+		on, err := s.cfg.HTTPS(ctx)
+		if err != nil {
+			return "", err
+		}
+		if on {
+			scheme, def = "https", 443
+		}
+	}
+	host := v.Domain
+	if strings.Contains(host, ":") { // IPv6 字面量
+		host = "[" + host + "]"
+	}
+	if port := cmp.Or(s.cfg.ActivePort, v.Port); port != def {
+		host += ":" + strconv.Itoa(port)
+	}
+	return scheme + "://" + host, nil
 }
 
-// ErrNodeAddressRequired 表示没有可用的节点地址：设置里没填，面板对外地址也没填，而这次请求的主机又不像公网地址。
+// ErrNodeAddressRequired 表示没有可用的节点地址：设置里没填，面板基础域名也没填，而这次请求的主机又不像公网地址。
 var ErrNodeAddressRequired = errors.New("node address is not set and cannot be worked out from this request")
 
-// NodeHost 是分享链接与订阅里写的节点地址：设置里的"节点地址"；没填就取"面板对外地址"的主机；
+// NodeHost 是分享链接与订阅里写的节点地址：设置里的"节点地址"；没填就取"面板基础域名"；
 // 再没有才用这次请求访问面板用的主机（requestHost，可带端口），且只在它像公网地址时：
 // 面板在反向代理或容器之后，Host 常常是 127.0.0.1、网关 IP 或内网名，照着它生成的链接看着正常却连不上。
 func (s *Service) NodeHost(ctx context.Context, requestHost string) (string, error) {
@@ -222,15 +243,22 @@ func (s *Service) NodeHost(ctx context.Context, requestHost string) (string, err
 	if v.NodeAddress != "" {
 		return v.NodeAddress, nil
 	}
-	if v.PublicURL != "" {
-		if u, err := url.Parse(v.PublicURL); err == nil && u.Hostname() != "" {
-			return u.Hostname(), nil
-		}
+	if v.Domain != "" {
+		return v.Domain, nil
 	}
-	if u, err := url.Parse("//" + requestHost); err == nil && publicHost(u.Hostname()) {
-		return u.Hostname(), nil
+	if h, err := hostOf(requestHost); err == nil && publicHost(h) {
+		return h, nil
 	}
 	return "", ErrNodeAddressRequired
+}
+
+// hostOf 取 hostport（可带端口）里的主机。
+func hostOf(hostport string) (string, error) {
+	u, err := url.Parse("//" + hostport)
+	if err != nil {
+		return "", err
+	}
+	return u.Hostname(), nil
 }
 
 // publicHost 判断 h 是不是像能从外网访问的地址：合法主机名或 IP，不是 localhost、回环、私网、链路本地或未指定地址，

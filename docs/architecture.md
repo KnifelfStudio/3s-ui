@@ -19,7 +19,8 @@
     conns/                 在线连接：列出、断开、按用户断开（数据源由 core 经 Clash API 实现）
     health/                入站端口健康检查：核心是否在监听每个启用入站的端口，连续失败才告警
     share/                 分享链接（纯函数，每协议一条；二维码在前端生成）
-    settings/              设置页的五项设置：节点地址、面板对外地址、面板路径、PROXY protocol、核心路径
+    settings/              设置页的四项设置：节点地址、面板基础域名、面板端口、面板路径（PROXY protocol 只走环境变量，核心二进制由核心版本管理，都不在设置里）
+    panelhttps/            面板端口上的 HTTPS：同一个端口按首字节区分 TLS 与明文（嗅探监听器），握手时按基础域名从证书表里现找证书，有证书时把用基础域名访问的明文请求 307 到 HTTPS
     sysinfo/               服务器状态
     faillog/               后台循环的失败日志去重（同一种失败只记一次，恢复时记一条）
     logbuf/                日志页的环形缓冲区（面板 slog 与 sing-box 输出共用）、级别、清洗与脱敏
@@ -107,7 +108,7 @@
 
 ## 关键流程：登录人机验证
 
-两个密钥（settings 表的 `login.turnstile.site_key` 与加密后的 `login.turnstile.secret`）都配了才开启，缺省关闭、登录行为不变。开启（保存密钥）有两个前提，由 `app.turnstilePrerequisites` 判断、经 `Config.Missing` 注入（turnstile 不认识面板 HTTPS 与设置）：面板 HTTPS 在监听，且设置了主机是域名的面板对外地址（Turnstile 的 Widget 绑定域名，IP 用不了）；缺哪个保存就 409 `turnstile_prerequisites`，`GET /account/turnstile` 的 `missing` 列出缺的。前提只在保存时检查，已开启的之后关掉 TLS 或改域名不会锁死登录页，也随时能关。登录页在登录之前取 `GET /auth/options`（不鉴权，只有公开的站点密钥）决定是否渲染 Turnstile 组件；`POST /auth/login` 外面包一层 `requireHuman`，开启时要求请求头 `X-Turnstile-Token` 并向 Cloudflare 校验，没过就 403 `challenge_failed`，连不上 502 `challenge_unavailable`。这道关卡在登录限速之前：机器人既猜不了密码，也耗不掉管理员自己的限速额度。令牌只能用一次，所以带两步验证码的第二次提交也要换新令牌（前端每次提交后 reset 组件）。保存密钥时先拿它向 Cloudflare 试一次（假令牌的答复分得清"秘密密钥不对"），站点密钥是否配对无从验证，写错了登录页进不去时用 `3s-ui reset-admin` 关掉它（同时会打印一行说明）。
+两个密钥（settings 表的 `login.turnstile.site_key` 与加密后的 `login.turnstile.secret`）都配了才开启，缺省关闭、登录行为不变。开启（保存密钥）有两个前提，由 `app.turnstilePrerequisites` 判断、经 `Config.Missing` 注入（turnstile 不认识面板 HTTPS 与设置）：面板此刻在用证书提供 HTTPS（`panelhttps.Status` 是 `on`），且设置了面板基础域名、它是域名而不是 IP（Turnstile 的 Widget 绑定域名，IP 用不了）；缺哪个保存就 409 `turnstile_prerequisites`，`GET /account/turnstile` 的 `missing` 列出缺的。前提只在保存时检查，已开启的之后关掉 TLS 或改域名不会锁死登录页，也随时能关。登录页在登录之前取 `GET /auth/options`（不鉴权，只有公开的站点密钥）决定是否渲染 Turnstile 组件；`POST /auth/login` 外面包一层 `requireHuman`，开启时要求请求头 `X-Turnstile-Token` 并向 Cloudflare 校验，没过就 403 `challenge_failed`，连不上 502 `challenge_unavailable`。这道关卡在登录限速之前：机器人既猜不了密码，也耗不掉管理员自己的限速额度。令牌只能用一次，所以带两步验证码的第二次提交也要换新令牌（前端每次提交后 reset 组件）。保存密钥时先拿它向 Cloudflare 试一次（假令牌的答复分得清"秘密密钥不对"），站点密钥是否配对无从验证，写错了登录页进不去时用 `3s-ui reset-admin` 关掉它（同时会打印一行说明）。
 
 ## 关键流程：分享链接与设置
 
@@ -117,9 +118,9 @@
 
 ## 关键流程：订阅
 
-客户端定时拉取 `/sub/<令牌>`（`httpapi` 的路由，不走面板鉴权）。它有意放在面板路径之外：订阅地址会发给每个用户，不能顺带泄露面板入口；无效令牌与面板之外任何路径一样是默认的 404。`subscription.Service.Render` 按令牌找到用户（停用即 404），用 `share.Nodes` 取他在启用入站下的节点（`share.Node` 是与客户端格式无关的节点模型，分享链接与订阅共用），先用 `Renderer.Unsupported` 滤掉这种格式表示不了的节点（记一次日志，不让整份订阅失败），再交给一个 `Renderer`（每种客户端格式一个实现，都在 `subscription` 里，`renderers` 表登记）渲染成字节与内容类型；渲染器的输入是与格式无关的 `Profile`：节点，加上这个订阅能用的规则集地址与管理员的自定义规则（三种格式都照写死的分流表 `rules.Table` 渲染，代理组只有 `proxy` 与 `auto` 两个；设置里 Clash 语法的自定义规则存在 settings 的 `subscription.custom_rules`，由 `rules.ParseCustom` 解析成与分流表同样的行，排在表前面，渲染器表示不了的类型略过）。渲染之后，有节点时再与这种格式的订阅模板（settings 的 `subscription.template.<格式>`，sing-box 是 JSON、Clash 是 YAML）合并（`subscription.applyTemplate`：对象递归合并、列表模板在前接起来、其余以模板为准）；v2ray 没有模板。节点地址只在用户真有节点时才取。`subscription` 经 `Store`（`app` 用 store 实现）读数据、经 `Settings`（`settings.Service`）取节点地址与面板对外地址，不认识 sing-box 服务端配置。订阅地址等于凭据，与分享链接一起只经 `POST /share-links` 给出。
+客户端定时拉取 `/sub/<令牌>`（`httpapi` 的路由，不走面板鉴权）。它有意放在面板路径之外：订阅地址会发给每个用户，不能顺带泄露面板入口；无效令牌与面板之外任何路径一样是默认的 404。`subscription.Service.Render` 按令牌找到用户（停用即 404），用 `share.Nodes` 取他在启用入站下的节点（`share.Node` 是与客户端格式无关的节点模型，分享链接与订阅共用），先用 `Renderer.Unsupported` 滤掉这种格式表示不了的节点（记一次日志，不让整份订阅失败），再交给一个 `Renderer`（每种客户端格式一个实现，都在 `subscription` 里，`renderers` 表登记）渲染成字节与内容类型；渲染器的输入是与格式无关的 `Profile`：节点，加上这个订阅能用的规则集地址与管理员的自定义规则（三种格式都照写死的分流表 `rules.Table` 渲染，代理组只有 `proxy` 与 `auto` 两个；设置里 Clash 语法的自定义规则存在 settings 的 `subscription.custom_rules`，由 `rules.ParseCustom` 解析成与分流表同样的行，排在表前面，渲染器表示不了的类型略过）。渲染之后，有节点时再与这种格式的订阅模板（settings 的 `subscription.template.<格式>`，sing-box 是 JSON、Clash 是 YAML）合并（`subscription.applyTemplate`：对象递归合并、列表模板在前接起来、其余以模板为准）；v2ray 没有模板。节点地址只在用户真有节点时才取。`subscription` 经 `Store`（`app` 用 store 实现）读数据、经 `Settings`（`settings.Service`）取节点地址与面板对外地址（`settings.Service.PublicURL`：基础域名加这次启动的面板端口，面板在用证书时是 https，默认端口省略），不认识 sing-box 服务端配置。订阅地址等于凭据，与分享链接一起只经 `POST /share-links` 给出。
 
-规则集由面板缓存、经 `/sub/<令牌>/rules/<文件>` 提供给客户端，而不是让客户端直连上游：上游（GitHub）在大陆常被墙，客户端却要在连上代理之前下载它。分流表引用的是 Loyalsoldier/clash-rules 的 11 个规则集（上游只有 yaml 文本）：`rules.Updater` 每天本地 3 点（缓存缺失时立即）下载 yaml，原样给 Clash，转成 sing-box 的源格式 JSON 后交给核心 `sing-box rule-set compile`（`core.Manager.Compile`）编成 srs；服务端路由规则引用的 geosite（同一批域名集）与 geoip（Loyalsoldier/geoip 的 srs）一并保鲜。失败只记日志、保留旧文件；yaml 已更新而编译失败时，下一小时用缓存的 yaml 重试，不重复下载。渲染时只有文件已缓存才引用某个规则集，下载地址以面板对外地址为前缀，没设置时用客户端拉订阅所用的源（`scheme://Host`，协议按 `r.TLS`/`X-Forwarded-Proto` 判断）；没缓存的省略对应的规则（Clash 表末尾的 `GEOIP` 用 mihomo 内置数据，国内流量仍直连），所以规则集的任何故障都不会让订阅失败。
+规则集由面板缓存、经 `/sub/<令牌>/rules/<文件>` 提供给客户端，而不是让客户端直连上游：上游（GitHub）在大陆常被墙，客户端却要在连上代理之前下载它。分流表引用的是 Loyalsoldier/clash-rules 的 11 个规则集（上游只有 yaml 文本）：`rules.Updater` 每天本地 3 点（缓存缺失时立即）下载 yaml，原样给 Clash，转成 sing-box 的源格式 JSON 后交给核心 `sing-box rule-set compile`（`core.Manager.Compile`）编成 srs；服务端路由规则引用的 geosite（同一批域名集）与 geoip（Loyalsoldier/geoip 的 srs）一并保鲜。失败只记日志、保留旧文件；yaml 已更新而编译失败时，下一小时用缓存的 yaml 重试，不重复下载。渲染时只有文件已缓存才引用某个规则集，下载地址以面板对外地址（见上）为前缀，没设置时用客户端拉订阅所用的源（`scheme://Host`，协议按 `r.TLS`/`X-Forwarded-Proto` 判断）；没缓存的省略对应的规则（Clash 表末尾的 `GEOIP` 用 mihomo 内置数据，国内流量仍直连），所以规则集的任何故障都不会让订阅失败。
 
 未验证：Clash 订阅没有用 mihomo 实测过（`mihomo -t`）；sing-box 订阅已用 1.14.7 的 `sing-box check` 通过，规则集用 `rule-set decompile` 确认能还原。
 
@@ -136,7 +137,7 @@
 1. 校验并解包到 `<数据目录>/backup-work/staging-*`，`Preparer` 检查它确实是面板的库（`quick_check` 加 `settings` 表）、清掉会话、把证书记录里的绝对路径改到本机的证书目录。
 2. 把当前数据另存成 `backups/pre-restore-<时间>.tar.gz`。
 3. 暂存目录原子改名成 `backup-work/pending`（"待恢复"的标记），调用 `Restart`：`app.Run` 走与 SIGTERM 相同的优雅关闭并返回 `app.ErrRestart`，`main` 用 `syscall.Exec` 重新执行自己（PID 不变；失败则非零退出，交给 Docker/systemd 的重启策略）。
-4. 新进程在打开数据库之前调用 `backup.ApplyPending`：先把现有的库（含 -wal/-shm）、`secret.key`、`certs/`、`core/config.json*` 挪进 `old.partial` 再改名成 `old`，然后把 `pending` 里的逐个改名到位，最后删掉工作目录。每一步都可以重做，中途崩溃后再启动从断点继续。之后的一切（建表、配置生成、证书托管、面板 HTTPS、端口）都从恢复后的库开始。
+4. 新进程在打开数据库之前调用 `backup.ApplyPending`：先把现有的库（含 -wal/-shm）、`secret.key`、`certs/`、`core/config.json*` 挪进 `old.partial` 再改名成 `old`，然后把 `pending` 里的逐个改名到位，最后删掉工作目录。每一步都可以重做，中途崩溃后再启动从断点继续。之后的一切（建表、配置生成、证书托管、面板端口与基础域名）都从恢复后的库开始。
 
 任何一步失败都只影响工作目录，当前数据不变。命令行 `3s-ui restore` 走 1–3（不重启），面板下次启动时换上。
 
@@ -206,6 +207,19 @@ Ring.Add（不阻塞：分配序号，非阻塞地唤醒订阅者）
 
 "产生什么级别"是两个设置：面板的写进 `LevelVar`，立即生效；核心的由 `Builder` 写进配置的 `log.level`，改动在同一个事务里 `Apply`（重启核心），与入站、用户的写入同一套锁序与回滚。"显示什么级别"只是流的参数。面板关闭时先关缓冲区（流随之结束）再 `Shutdown` HTTP 服务。
 
+## 关键流程：面板端口上的 HTTPS
+
+面板只有一个监听端口，明文 HTTP 与 HTTPS 共用它，不再有单独的 HTTPS 端口、开关与手选证书（`panelhttps`）：
+
+```
+net.Listen ─(PANEL_PROXY_PROTOCOL 时 proxyproto 先剥头)─▶ sniffListener ──每条连接一个协程：Peek 第一个字节──┬─ 0x16 ─▶ tls.Server 握完手 ─▶ *tls.Conn（Request.TLS 非空）
+                                                                                                         └─ 其他 ─▶ 明文 bufConn
+                                      ▼ 同一个 http.Server、同一个 handler（面板路径隔离与 /sub 的例外在两种连接上完全一致）
+Handler：Request.TLS == nil 且没有 X-Forwarded-Proto 且 Host == 基础域名 且找得到证书 ─▶ 307 到 https://<原 Host><原 URI>
+```
+
+握手时 `GetCertificate` 现读设置里的基础域名，再让 `Store.CertFor` 在证书表里找已签发且覆盖它的证书（精确域名优先于泛域名；`cert.Cert.Covers`），文件由 `keyPair` 缓存并在每次握手时 stat 一下，所以改域名、签发、续签、手工换文件都立即生效，不用重启。没有证书时握手失败而明文照常可用：首次登录、申请证书这条路不会被锁住，证书过期或配错也一样。重定向用 307（浏览器不缓存，证书没了之后不会被带去一个打不开的地址），只对用基础域名访问的明文请求，用 IP 访问不受影响；前置代理已终止 TLS 的（带 `X-Forwarded-Proto`）不重定向，免得循环。`Status`（off / no_cert / on / error）经设置的响应给前端。面板端口改动保存后重启生效，其余都是实时的。
+
 ## API 约定
 
 - 路径：`/<面板路径>/api/v1/...`（缺省 `/3s-ui/`，可在设置里改），JSON。订阅端点 `/sub/<令牌>`（及其规则集文件 `/sub/<令牌>/rules/<文件>`）是唯一在面板路径之外的路由，不属于 API。
@@ -246,20 +260,20 @@ web/src/
 
 ## 端口策略
 
-面板默认监听 `0.0.0.0:9527`，直接访问即可用，不依赖前置代理。sing-box 的协议入站由 Docker host 网络直接对外暴露。入站不使用 80/443：
+面板默认监听 `0.0.0.0:9527`（端口是设置页里的「面板端口」，缺省 9527），直接访问即可用，不依赖前置代理。sing-box 的协议入站由 Docker host 网络直接对外暴露。入站不使用 80/443：
 
 - Hysteria2 的端口跳跃：入站的 `options.port_range`（如 `20000-30000,40000-40100`）写进分享链接与订阅，由 `portfwd` 在宿主机上用 nft（`nat prerouting` 的 `redirect`）转发到入站端口。转发由数据库推出，在入站每次写入时（`app.inboundTx`，先于 sing-box 的 Apply，nft 原子失败则整个写入回滚）与面板启动时整表重建；只有启用的入站有规则。转发只重定向 UDP，所以范围不能盖住其他 UDP 入站（Hysteria2、TUIC）的端口，也不能与其他入站的范围重叠（`inbound.checkHopRanges`），否则会截走它们的流量；面板自己的端口都是 TCP，可以被盖住。需要 nft 命令与 `CAP_NET_ADMIN`（compose 的 `cap_add`、systemd 单元的 `AmbientCapabilities`）；没用到端口跳跃时不调用 nft。
 - 面板和入站默认分配随机高端口，创建时检测冲突。
 - 入站的监听端口就是对外端口，不做端口映射。
-- 面板容器用 host 网络（入站端口由用户动态创建，无法预先映射）。面板监听地址由环境变量 `PANEL_LISTEN` 配置，缺省 `0.0.0.0:9527`；只想本机可达就设成 `127.0.0.1:9527`。
-- 设置里有两个地址：`面板对外地址`（订阅链接前缀，用户访问面板的网址，如 https://域名）和 `节点地址`（分享链接与订阅里的节点地址，默认是服务器域名）。单个入站可以填自己的节点地址（套 CDN、换域名伪装时与别的入站不同），优先于全局的；留空沿用全局。
-- 面板若放在前置代理之后，看到的来源 IP 是转发者，需要真实 IP 的功能（登录限速）依赖可选的 PROXY protocol（默认关）。
+- 面板容器用 host 网络（入站端口由用户动态创建，无法预先映射）。面板监听地址缺省是所有地址、端口取设置里的面板端口（改后重启生效，`settings.Update` 保存前用 `app.checkPanelPort` 检查它不与入站、证书验证、核心接口的端口冲突且此刻能监听）；环境变量 `PANEL_LISTEN`（或 `-listen`）显式指定时原样用，端口随它，设置里的面板端口就被锁住（`port_locked`），只想本机可达就设成 `127.0.0.1:9527`。
+- 设置里有三项地址：`面板基础域名`（用户访问面板用的域名，订阅链接的前缀由它加面板端口推出，面板 HTTPS 的证书按它找）、`面板端口`，和 `节点地址`（分享链接与订阅里的节点地址，默认是服务器域名）。单个入站可以填自己的节点地址（套 CDN、换域名伪装时与别的入站不同），优先于全局的；留空沿用全局。
+- 面板若放在前置代理之后，看到的来源 IP 是转发者，需要真实 IP 的功能（登录限速）依赖可选的 PROXY protocol（默认关，只能用环境变量 `PANEL_PROXY_PROTOCOL` 或 `-proxy-protocol` 开，不是设置项：开错了进不了面板，改环境变量重启即可恢复）。PROXY 头在监听器最底层先剥掉，之后才嗅探明文/TLS，所以两种连接都要求带头。
 - HTTP-01 验证缺省由面板在挑战期间临时监听 80 端口（certmagic 的 AltHTTPPort 可改）；默认推荐 DNS-01，不依赖 80。
 
 ## 部署与 sing-box 二进制
 
 - Docker Compose 为推荐方式，使用 host 网络和单一数据卷。
-- sing-box 二进制存放在数据卷的版本目录里（`<数据目录>/core/versions/<版本>+<哈希>/`，当前与上一个版本记在 settings），镜像与安装包只内置一个初始版本，放在 `<数据目录>/core/sing-box`（不存在才放）；面板启动时把它复制进版本目录纳管，原文件不动。核心的升级与回滚只操作数据卷，与镜像版本解耦；设置里指定了自定义核心路径时不做版本管理。
+- sing-box 二进制存放在数据卷的版本目录里（`<数据目录>/core/versions/<版本>+<哈希>/`，当前与上一个版本记在 settings），镜像与安装包只内置一个初始版本，放在 `<数据目录>/core/sing-box`（不存在才放）；面板启动时把它复制进版本目录纳管，原文件不动。核心的升级与回滚只操作数据卷，与镜像版本解耦；`core` 里仍保留「`core.binary_path` 键非空就不做版本管理」的内部逻辑（核心的测试靠它指向假的 sing-box），但设置页与 API 已不提供这个入口，升级脚本 `2.sql` 会清掉库里的旧值。
 - 切换版本先用新核心 `check` 当前配置，再在一个事务里改版本记录并重启核心（锁顺序同配置 Apply），健康检查失败则整个回滚、用上一次运行的二进制拉起；保留最近 3 个版本。
 - 内置与升级的核心必须带 `with_v2ray_api` 编译 tag（流量统计依赖它），官方发行版不带，需要自己编译；面板用 `sing-box version` 的 `Tags:` 行检测，没有时流量不可用并在界面提示。升级时不带它的核心默认只安装不切换，要管理员显式接受；主路径是上传自编译的核心，发行版来源（GitHub 仓库与资产名模板）也可改成自己发布的仓库。
 - WireGuard 出站（Warp）要核心带 `with_wireguard`（用户态网络栈 `with_gvisor`，不建网卡、不需要 root），内置的自编译核心已带上；官方发行版本来就带（源码 `release/DEFAULT_BUILD_TAGS`）。核心不带时含 WireGuard 出站的写入被 `check` 拒绝（422 `config_rejected`，原话是没有编译 WireGuard），面板不另做能力探测。

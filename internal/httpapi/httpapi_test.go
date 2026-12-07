@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -51,12 +50,10 @@ type harness struct {
 	bak   *fakeBackup
 	logs  *fakeLogs
 	db    *store.DB // 证书服务用的真实数据库：测试直接往里放引用证书的入站
-	// httpsAddr 是面板 HTTPS 的监听地址：真实的 panelhttps.Service，用与 HTTP 同一个 handler（h）。不管设置里是哪个端口都监听在这里。
-	httpsAddr string
+	// panelHTTPS 是真实的面板 HTTPS 服务（真实数据库）：证书按设置里的基础域名找。
+	panelHTTPS *panelhttps.Service
 	// restarts 是「重启面板」被调用的次数。
 	restarts *int
-	// binaryChecks 是设置服务检查（也就是运行）过的核心路径：文件检查没通过时不该有任何一条。
-	binaryChecks *[]string
 	// telegram 是假的 Bot API 收到的请求路径（真实的通知服务，通道指向它）。
 	telegram *telegramHits
 	// outApplyErr 是出站与路由规则写入时"应用配置"的结果（真实的 route 服务与数据库，只有核心是假的）；nil 即 sing-box 接受。
@@ -157,44 +154,37 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var checks []string
+	// 真实的面板 HTTPS 状态与设置服务（真实数据库）：证书按设置里的基础域名找，端口检查是假的（busyPort 被占）。
+	panelHTTPS, err := panelhttps.NewService(panelhttps.Config{
+		Store: store.NewPanelHTTPS(db), Log: log,
+		Domain: func(ctx context.Context) (string, error) {
+			v, err := settings.Load(ctx, store.NewSettings(db))
+			return v.Domain, err
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	settingsSvc, err := settings.NewService(settings.Config{
 		Store: store.NewSettings(db),
 		Tx:    testSettingsTx{db},
-		CheckFile: func(path string) error {
-			if path == "/missing/singbox" {
-				return errors.New("no such file")
+		// 面板这次启动在 testActivePort 上，保存的端口重启后才生效。
+		ActivePort: testActivePort,
+		CheckPort: func(_ context.Context, port int) error {
+			if port == busyPort {
+				return errors.New("port is already used by an inbound")
 			}
 			return nil
 		},
-		CheckRun: func(_ context.Context, path string) error {
-			checks = append(checks, path)
-			if path == "/not/singbox" {
-				return errors.New("does not look like sing-box")
-			}
-			return nil
+		HTTPS: func(ctx context.Context) (bool, error) {
+			st, err := panelHTTPS.Status(ctx)
+			return st.State == panelhttps.StateOn, err
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 先占一个空闲端口再放开：保存时的端口检查与之后（模拟重启）的监听都用这个地址。
-	probe, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	httpsAddr := probe.Addr().String()
-	_ = probe.Close()
 	restarts := 0
-	panelHTTPS, err := panelhttps.NewService(panelhttps.Config{
-		Store: store.NewPanelHTTPS(db), Tx: testPanelHTTPSTx{db}, Log: log,
-		Listen: func(int) (net.Listener, error) { return net.Listen("tcp", httpsAddr) },
-		Taken:  func(context.Context) ([]int, error) { return []int{testHTTPPort}, nil },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = panelHTTPS.Close(context.Background()) })
 	// 真实的通知服务（真实数据库与 Telegram 通道），Bot API 是本机的假服务；不启动 Run：规则在 notify 包里测，这里看路由、权限与不回显。
 	tg := &telegramHits{}
 	tgSrv := httptest.NewServer(tg)
@@ -257,7 +247,6 @@ func newHarness(t *testing.T) *harness {
 		Certs:          certSvc,
 		System:         fsys,
 		PanelHTTPS:     panelHTTPS,
-		HTTPPort:       testHTTPPort,
 		Restart:        func() { restarts++ },
 		Backup:         fbak,
 		BackupSchedule: sched,
@@ -271,10 +260,7 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := panelHTTPS.Start(ctx, h); err != nil {
-		t.Fatal(err)
-	}
-	return &harness{h: h, creds: *creds, clock: clock, core: fc, vers: fv, ins: fi, users: fu, traf: ft, conns: fconns, hlth: fhealth, share: fs, subs: fsub, sys: fsys, certs: fcert, bak: fbak, logs: flogs, db: db, httpsAddr: httpsAddr, restarts: &restarts, binaryChecks: &checks, telegram: tg, outApplyErr: outApplyErr, warp: fwarp, pupd: fpupd, turnMissing: turnMissing, routes: srv.routes}
+	return &harness{h: h, creds: *creds, clock: clock, core: fc, vers: fv, ins: fi, users: fu, traf: ft, conns: fconns, hlth: fhealth, share: fs, subs: fsub, sys: fsys, certs: fcert, bak: fbak, logs: flogs, db: db, panelHTTPS: panelHTTPS, restarts: &restarts, telegram: tg, outApplyErr: outApplyErr, warp: fwarp, pupd: fpupd, turnMissing: turnMissing, routes: srv.routes}
 }
 
 type reqOpt func(*http.Request)

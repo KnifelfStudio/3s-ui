@@ -25,10 +25,10 @@ sing-box 服务端管理面板，从零构建。单用户（单管理员），�
 - 客户端：Clash Meta（主）、sing-box；另给一种只有各协议分享链接的 v2ray 订阅（base64，不带分流）。订阅只做这三种格式
 - 协议：VLESS、VMess、Trojan、Hysteria2、TUIC、AnyTLS、Naive、Snell（sing-box 1.14 起自带入站；多用户 userkey 只有 sing-box 客户端支持，Clash Meta 与 v2ray 订阅里没有 Snell 节点）。不做 Shadowsocks 等其他协议
 - DNS 托管在 Cloudflare，DNS-01 先对接它
-- 端口：面板默认监听 `0.0.0.0:9527`，直接访问即可用，不依赖任何前置代理。sing-box 的各协议入站直接由 Docker host 网络对外暴露，默认随机高端口。80 只在证书 HTTP-01 验证期间由面板临时监听（缺省；systemd 单元的 `AmbientCapabilities=CAP_NET_BIND_SERVICE` 给了这项权限；Hysteria2 端口跳跃的 nft 转发另需 `CAP_NET_ADMIN`，Docker 里面板以 root 运行）；入站不能用 80/443
-- 容器拓扑：面板容器用 host 网络。面板监听地址由环境变量 `PANEL_LISTEN` 配置（缺省 `0.0.0.0:9527`，只想本机可达就设 `127.0.0.1:9527`）；前面可以另放反向代理，但不是必需的
-- 地址设置：设置里有"面板对外地址"（订阅链接前缀，如 https://域名）和"节点地址"（分享链接和订阅里的节点地址，默认是服务器域名）；入站端口就是对外端口，不做单独的对外端口映射
-- 面板若放在前置代理之后：登录限速需要真实客户端 IP，监听器支持可选的 PROXY protocol（默认关）；HTTP-01 验证缺省由面板临时监听 80 端口，默认推荐 DNS-01
+- 端口：面板默认监听 `0.0.0.0:9527`（设置里的面板端口，缺省 9527），明文 HTTP 与 HTTPS 共用它，直接访问即可用，不依赖任何前置代理。sing-box 的各协议入站直接由 Docker host 网络对外暴露，默认随机高端口。80 只在证书 HTTP-01 验证期间由面板临时监听（缺省；systemd 单元的 `AmbientCapabilities=CAP_NET_BIND_SERVICE` 给了这项权限；Hysteria2 端口跳跃的 nft 转发另需 `CAP_NET_ADMIN`，Docker 里面板以 root 运行）；入站不能用 80/443
+- 容器拓扑：面板容器用 host 网络。面板监听地址缺省是所有地址、端口取设置里的面板端口；环境变量 `PANEL_LISTEN` 显式指定时以它为准（此时设置里的端口被锁住），只想本机可达就设 `127.0.0.1:9527`；前面可以另放反向代理，但不是必需的
+- 地址设置：设置里有"面板基础域名"与"面板端口"（订阅链接的前缀由它们推出，面板在用证书时是 https；面板 HTTPS 就在面板端口上，证书按基础域名从证书页里现找，没有证书时明文照常可用，不另开 HTTPS 端口）和"节点地址"（分享链接和订阅里的节点地址，默认是服务器域名）；入站端口就是对外端口，不做单独的对外端口映射
+- 面板若放在前置代理之后：登录限速需要真实客户端 IP，监听器支持可选的 PROXY protocol（默认关，只能用环境变量 `PANEL_PROXY_PROTOCOL` / `-proxy-protocol` 开，不是设置项）；HTTP-01 验证缺省由面板临时监听 80 端口，默认推荐 DNS-01
 - 界面：暗色为主（保留亮色切换）；默认只呈现简单配置，复杂项收进"高级"选项卡（入站弹窗例外：照 3x-ui 分成基础/协议参数/传输/安全，外加「高级」，基础页填完名称就能保存）；默认值要合理，基础表单只让用户填必要信息
 
 ## 功能范围
@@ -57,7 +57,7 @@ sing-box 服务端管理面板，从零构建。单用户（单管理员），�
 - `make build`：构建前端再编译，产出 `bin/3s-ui`
 - `make test`：gofmt 检查、`go vet`、`go test`、前端类型检查、前端单元测试（vitest + happy-dom，`web/src` 下的 `*.test.ts`；只给有逻辑的 composable 与工具函数写，不测组件的样子）
 - `make dev`：后端（默认 `0.0.0.0:9527`）与 Vite 开发服务器同时运行。Vite 需要面板路径才能转发 `/api`：先跑一次 `make dev-server`，从首次启动日志抄下路径，之后 `PANEL_PATH=<路径> make dev`（后端不在默认端口时再带 `PANEL_LISTEN`）
-- 配置：`-listen` / `PANEL_LISTEN`、`-data` / `PANEL_DATA_DIR`、`-proxy-protocol` / `PANEL_PROXY_PROTOCOL`（命令行优先于环境变量）；只用于本机联调的 `PANEL_TELEGRAM_API`与 `PANEL_WARP_API`，都只接受回环地址
+- 配置：`-listen` / `PANEL_LISTEN`（缺省监听所有地址，端口取设置里的面板端口；显式指定则锁定端口）、`-data` / `PANEL_DATA_DIR`、`-proxy-protocol` / `PANEL_PROXY_PROTOCOL`（命令行优先于环境变量）；只用于本机联调的 `PANEL_TELEGRAM_API`与 `PANEL_WARP_API`，都只接受回环地址
 - `make core`：自编译带统计接口的 sing-box（需网络）；`make docker`、`make release` 的细节看 `Makefile`、`Dockerfile`、`scripts/install.sh` 里的注释
 - 丢失密码或面板路径：`3s-ui reset-admin [-data DIR]`
 

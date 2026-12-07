@@ -9,7 +9,6 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
-	"errors"
 	"io"
 	"log/slog"
 	"math/big"
@@ -22,60 +21,22 @@ import (
 	"time"
 )
 
-// fakeStore 是内存里的 Store；InTx 在副本上运行，fn 成功才提交，与真实事务一样失败即回滚。
+const panelDomain = "panel.example.com"
+
+// fakeStore 是内存里的 Store：certs 里放着的就是"已签发且覆盖基础域名"的那张。
 type fakeStore struct {
-	mu    sync.Mutex
-	id    int64
-	port  int // 0 表示没设置过
-	certs map[int64]Cert
+	mu   sync.Mutex
+	cert *Cert
 }
 
-func (f *fakeStore) Port(context.Context) (int, error) {
+func (f *fakeStore) CertFor(_ context.Context, host string) (Cert, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.port == 0 {
-		return DefaultPort, nil
+	if f.cert == nil || host != panelDomain {
+		return Cert{}, false, nil
 	}
-	return f.port, nil
+	return *f.cert, true, nil
 }
-
-func (f *fakeStore) SetPort(_ context.Context, port int) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.port = port
-	return nil
-}
-
-func (f *fakeStore) CertID(context.Context) (int64, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.id, nil
-}
-
-func (f *fakeStore) SetCertID(_ context.Context, id int64) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.id = id
-	return nil
-}
-
-func (f *fakeStore) Cert(_ context.Context, id int64) (Cert, bool, error) {
-	c, ok := f.certs[id]
-	return c, ok, nil
-}
-
-func (f *fakeStore) InTx(ctx context.Context, fn func(Store) error) error {
-	tx := &fakeStore{id: must(f.CertID(ctx)), port: f.port, certs: f.certs}
-	if err := fn(tx); err != nil {
-		return err
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.id, f.port = tx.id, tx.port
-	return nil
-}
-
-func must[T any](v T, _ error) T { return v }
 
 // writeCert 像 certmagic 那样写一对自签证书：同目录写临时文件再改名，先私钥后证书。
 func writeCert(t *testing.T, crt, key string, serial int64) {
@@ -85,7 +46,7 @@ func writeCert(t *testing.T, crt, key string, serial int64) {
 		t.Fatal(err)
 	}
 	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: "panel.example.com"}, DNSNames: []string{"panel.example.com"},
+		SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: panelDomain}, DNSNames: []string{panelDomain},
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &priv.PublicKey, priv)
@@ -122,62 +83,54 @@ type fixture struct {
 	svc      *Service
 	addr     string
 	crt, key string
+	domain   string // 设置里的基础域名，测试里可以改
+	mu       sync.Mutex
 }
 
-// takenPort 是 Taken 报告的面板自己的端口。
-const takenPort = 9527
-
-// busyPort 是被别的程序占着的端口：在它上面监听一律失败。
-const busyPort = 8444
-
-// newFixture 准备一张已签发的证书（id 1，序列号 1）、一张没签发的（id 2）与一张文件不存在的（id 3）。
-// 端口 DefaultPort 映射到本机一个固定的空闲端口 addr，busyPort 监听失败，其他端口随便一个空闲的。
+// newFixture 在本机一个空闲端口上起一个同时说明文与 TLS 的服务，handler 回显路径。证书文件已写好（序列号 1），但 store 里还没有它。
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	dir := t.TempDir()
-	crt, key := filepath.Join(dir, "a.crt"), filepath.Join(dir, "a.key")
-	writeCert(t, crt, key, 1)
-	st := &fakeStore{certs: map[int64]Cert{
-		1: {Domain: "panel.example.com", Issued: true, CertFile: crt, KeyFile: key},
-		2: {Domain: "pending.example.com"},
-		3: {Domain: "gone.example.com", Issued: true, CertFile: filepath.Join(dir, "gone.crt"), KeyFile: filepath.Join(dir, "gone.key")},
-	}}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := ln.Addr().String()
-	_ = ln.Close()
+	fx := &fixture{store: &fakeStore{}, crt: filepath.Join(dir, "a.crt"), key: filepath.Join(dir, "a.key"), domain: panelDomain}
+	writeCert(t, fx.crt, fx.key, 1)
 	svc, err := NewService(Config{
-		Store: st, Tx: st, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Listen: func(port int) (net.Listener, error) {
-			switch port {
-			case DefaultPort:
-				return net.Listen("tcp", addr)
-			case busyPort:
-				return nil, errors.New("address already in use")
-			}
-			return net.Listen("tcp", "127.0.0.1:0")
+		Store: fx.store, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Domain: func(context.Context) (string, error) {
+			fx.mu.Lock()
+			defer fx.mu.Unlock()
+			return fx.domain, nil
 		},
-		Taken: func(context.Context) ([]int, error) { return []int{takenPort}, nil },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = svc.Close(context.Background()) })
-	return &fixture{store: st, svc: svc, addr: addr, crt: crt, key: key}
-}
-
-func (fx *fixture) start(t *testing.T) error {
-	t.Helper()
-	return fx.svc.Start(context.Background(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	fx.svc = svc
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx.addr = ln.Addr().String()
+	srv := &http.Server{Handler: svc.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "panel "+r.URL.Path)
-	}))
+	}))}
+	go func() { _ = srv.Serve(svc.Listener(ln)) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return fx
 }
 
-// served 返回此刻新握手出示的证书序列号；连不上为 -1。
-func served(addr string) int64 {
-	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", addr, &tls.Config{InsecureSkipVerify: true}) // 只看出示的是哪张
+func (fx *fixture) useCert() {
+	fx.store.cert = &Cert{Domain: panelDomain, CertFile: fx.crt, KeyFile: fx.key}
+}
+
+func (fx *fixture) setDomain(d string) {
+	fx.mu.Lock()
+	fx.domain = d
+	fx.mu.Unlock()
+}
+
+// served 返回此刻新握手出示的证书序列号；握手失败为 -1。
+func (fx *fixture) served() int64 {
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", fx.addr, &tls.Config{InsecureSkipVerify: true}) // 只看出示的是哪张
 	if err != nil {
 		return -1
 	}
@@ -185,43 +138,53 @@ func served(addr string) int64 {
 	return conn.ConnectionState().PeerCertificates[0].SerialNumber.Int64()
 }
 
-func (fx *fixture) status(t *testing.T) Status {
-	t.Helper()
-	st, err := fx.svc.Get(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return st
+// noRedirect 的客户端不跟随重定向，让测试看到它。
+var noRedirect = &http.Client{
+	Timeout:       2 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	Transport:     &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}},
 }
 
-// 启动时按保存的证书在 HTTPS 端口上握手，请求交给同一个 handler；换文件之后新连接拿到新证书，不重启。
-func TestServeAndReloadWithoutRestart(t *testing.T) {
-	fx := newFixture(t)
-	fx.store.id = 1
-	if err := fx.start(t); err != nil {
-		t.Fatal(err)
-	}
-	if got := served(fx.addr); got != 1 {
-		t.Fatalf("serial = %d, want 1", got)
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://" + fx.addr + "/x/y")
+func (fx *fixture) get(t *testing.T, scheme, host, path string, header http.Header) (*http.Response, string) {
+	t.Helper()
+	req, err := http.NewRequest("GET", scheme+"://"+fx.addr+path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	req.Host = host
+	for k, v := range header {
+		req.Header[k] = v
+	}
+	resp, err := noRedirect.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if string(body) != "panel /x/y" {
-		t.Errorf("body = %q", body)
+	return resp, string(body)
+}
+
+// 同一个端口上明文与 TLS 都由同一个 handler 应答；有证书之前 TLS 握手失败而明文照常可用，
+// 签发之后不用重启就能握手，续签换文件之后新连接拿到新证书。
+func TestSamePortServesPlainAndTLS(t *testing.T) {
+	fx := newFixture(t)
+	if got := fx.served(); got != -1 {
+		t.Fatalf("handshake succeeded without a certificate (serial %d)", got)
+	}
+	if _, body := fx.get(t, "http", fx.addr, "/x", nil); body != "panel /x" {
+		t.Errorf("plain body = %q", body)
 	}
 
-	writeCert(t, fx.crt, fx.key, 2) // 续签：certmagic 原子替换两个文件
-	if got := served(fx.addr); got != 2 {
-		t.Errorf("after renewal serial = %d, want 2", got)
+	fx.useCert()
+	if got := fx.served(); got != 1 {
+		t.Fatalf("serial = %d, want 1", got)
 	}
-	want := Status{Settings: Settings{CertID: 1, Port: DefaultPort}, Domain: "panel.example.com", ActivePort: DefaultPort, State: StateOn}
-	if st := fx.status(t); st != want {
-		t.Errorf("status = %+v, want %+v", st, want)
+	if _, body := fx.get(t, "https", fx.addr, "/x/y", nil); body != "panel /x/y" {
+		t.Errorf("TLS body = %q", body)
+	}
+	writeCert(t, fx.crt, fx.key, 2) // 续签：certmagic 原子替换两个文件
+	if got := fx.served(); got != 2 {
+		t.Errorf("after renewal serial = %d, want 2", got)
 	}
 	// 最低 TLS 1.2。
 	if conn, err := tls.Dial("tcp", fx.addr, &tls.Config{InsecureSkipVerify: true, MaxVersion: tls.VersionTLS11}); err == nil {
@@ -230,13 +193,66 @@ func TestServeAndReloadWithoutRestart(t *testing.T) {
 	}
 }
 
-// 证书文件读不出（不配对、坏了、被删）时沿用上一份并在状态里报出，文件好了自动恢复。
-func TestReloadFailureKeepsPreviousCertificate(t *testing.T) {
+// 有证书时用基础域名访问的明文请求被临时重定向到 HTTPS；用 IP、经代理终止了 TLS 的、没有证书的都不动。
+func TestPlainRequestsRedirect(t *testing.T) {
 	fx := newFixture(t)
-	fx.store.id = 1
-	if err := fx.start(t); err != nil {
-		t.Fatal(err)
+	hostPort := panelDomain + ":9527"
+
+	if resp, body := fx.get(t, "http", hostPort, "/p/", nil); resp.StatusCode != 200 || body != "panel /p/" {
+		t.Errorf("without a certificate: %d %q, want served plain", resp.StatusCode, body)
 	}
+	fx.useCert()
+	resp, _ := fx.get(t, "http", hostPort, "/p/a?b=1", nil)
+	if resp.StatusCode != http.StatusTemporaryRedirect || resp.Header.Get("Location") != "https://"+hostPort+"/p/a?b=1" {
+		t.Errorf("redirect = %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	if resp, _ := fx.get(t, "http", "PANEL.example.com", "/", nil); resp.StatusCode != http.StatusTemporaryRedirect {
+		t.Errorf("host match is case-sensitive: %d", resp.StatusCode)
+	}
+	for name, tc := range map[string]struct {
+		host   string
+		header http.Header
+	}{
+		"IP host":               {host: fx.addr},
+		"other name":            {host: "other.example.com"},
+		"proxy already did TLS": {host: panelDomain, header: http.Header{"X-Forwarded-Proto": {"https"}}},
+	} {
+		if resp, body := fx.get(t, "http", tc.host, "/p/", tc.header); resp.StatusCode != 200 || body != "panel /p/" {
+			t.Errorf("%s: %d %q, want served plain", name, resp.StatusCode, body)
+		}
+	}
+	fx.setDomain("")
+	if resp, _ := fx.get(t, "http", hostPort, "/", nil); resp.StatusCode != 200 {
+		t.Errorf("without a domain: %d", resp.StatusCode)
+	}
+}
+
+// 状态：没域名、没证书、在用、文件读不出（不配对、坏了、被删）时沿用上一份并在状态里报出，好了自动恢复。
+func TestStatus(t *testing.T) {
+	ctx := context.Background()
+	fx := newFixture(t)
+	status := func() Status {
+		t.Helper()
+		st, err := fx.svc.Status(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+
+	fx.setDomain("")
+	if st := status(); st != (Status{State: StateOff}) {
+		t.Errorf("no domain: %+v", st)
+	}
+	fx.setDomain(panelDomain)
+	if st := status(); st != (Status{State: StateNoCert}) {
+		t.Errorf("no certificate: %+v", st)
+	}
+	fx.useCert()
+	if st := status(); st != (Status{State: StateOn, CertDomain: panelDomain}) {
+		t.Errorf("on: %+v", st)
+	}
+
 	keyOnly := filepath.Join(t.TempDir(), "other.key")
 	writeCert(t, filepath.Join(filepath.Dir(keyOnly), "other.crt"), keyOnly, 9)
 	other, err := os.ReadFile(keyOnly)
@@ -253,136 +269,38 @@ func TestReloadFailureKeepsPreviousCertificate(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writeCert(t, fx.crt, fx.key, 3)
-			if got := served(fx.addr); got != 3 {
+			if got := fx.served(); got != 3 {
 				t.Fatalf("serial = %d, want 3", got)
 			}
 			tc.damage()
-			if got := served(fx.addr); got != 3 {
+			if got := fx.served(); got != 3 {
 				t.Errorf("with broken files serial = %d, want the previous 3", got)
 			}
-			if st := fx.status(t); st.State != StateOn || st.Error == "" {
+			if st := status(); st.State != StateOn || st.Error == "" {
 				t.Errorf("status = %+v, want on with the reload error", st)
 			}
 			writeCert(t, fx.crt, fx.key, 4)
-			if got := served(fx.addr); got != 4 {
+			if got := fx.served(); got != 4 {
 				t.Errorf("after repair serial = %d, want 4", got)
 			}
-			if st := fx.status(t); st.Error != "" {
+			if st := status(); st.Error != "" {
 				t.Errorf("status after repair = %+v", st)
 			}
 		})
 	}
 }
 
-// 启动时选用的证书不可用、端口被占：不监听（面板只有 HTTP），原因在状态里；没选证书就什么都不做。
-func TestStartWithoutHTTPS(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		id    int64
-		busy  bool
-		state State
-	}{
-		{name: "off", id: 0, state: StateOff},
-		{name: "certificate files gone", id: 3, state: StateError},
-		{name: "port busy", id: 1, busy: true, state: StateError},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fx := newFixture(t)
-			fx.store.id = tc.id
-			if tc.busy {
-				ln, err := net.Listen("tcp", fx.addr)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer ln.Close()
-			}
-			err := fx.start(t)
-			if (err != nil) != (tc.state == StateError) {
-				t.Fatalf("Start = %v", err)
-			}
-			if !tc.busy {
-				if got := served(fx.addr); got != -1 {
-					t.Errorf("listening (serial %d)", got)
-				}
-			}
-			if st := fx.status(t); st.State != tc.state || (tc.state == StateError) != (st.Error != "") || st.RestartRequired {
-				t.Errorf("status = %+v", st)
-			}
-		})
-	}
-}
-
-// 保存只落库，不碰监听；重启（Start）之前状态说的还是启动时的设置。
-func TestUpdate(t *testing.T) {
-	tests := []struct {
-		name        string
-		running     int64 // 启动时选用的证书
-		set         Settings
-		wantErr     any // nil、**InputError 或 **ConflictError
-		wantRestart bool
-	}{
-		{name: "turn on", set: Settings{CertID: 1, Port: 8443}, wantRestart: true},
-		{name: "same as running", running: 1, set: Settings{CertID: 1, Port: DefaultPort}},
-		{name: "running port is not busy for itself", running: 1, set: Settings{CertID: 1, Port: DefaultPort}},
-		{name: "change port", running: 1, set: Settings{CertID: 1, Port: 8443}, wantRestart: true},
-		{name: "turn off", running: 1, set: Settings{Port: DefaultPort}, wantRestart: true},
-		{name: "port does not matter while off", set: Settings{Port: takenPort}},
-		{name: "unknown certificate", set: Settings{CertID: 9, Port: DefaultPort}, wantErr: new(*InputError)},
-		{name: "certificate not issued", set: Settings{CertID: 2, Port: DefaultPort}, wantErr: new(*InputError)},
-		{name: "certificate files unreadable", set: Settings{CertID: 3, Port: DefaultPort}, wantErr: new(*InputError)},
-		{name: "negative id", set: Settings{CertID: -1, Port: DefaultPort}, wantErr: new(*InputError)},
-		{name: "port zero", set: Settings{CertID: 1}, wantErr: new(*InputError)},
-		{name: "port too large", set: Settings{CertID: 1, Port: 65536}, wantErr: new(*InputError)},
-		{name: "port taken by the panel", set: Settings{CertID: 1, Port: takenPort}, wantErr: new(*InputError)},
-		{name: "port busy", set: Settings{CertID: 1, Port: busyPort}, wantErr: new(*ConflictError)},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
-			fx := newFixture(t)
-			fx.store.id = tc.running
-			if err := fx.start(t); err != nil {
-				t.Fatal(err)
-			}
-			wantServed := served(fx.addr)
-			st, err := fx.svc.Update(ctx, tc.set)
-			switch want := tc.wantErr.(type) {
-			case nil:
-				if err != nil {
-					t.Fatalf("Update = %v", err)
-				}
-				if st.Settings != tc.set || st.RestartRequired != tc.wantRestart || st.ActivePort != DefaultPort {
-					t.Errorf("status = %+v", st)
-				}
-				if got := (Settings{CertID: fx.store.id, Port: must(fx.store.Port(ctx))}); got != tc.set {
-					t.Errorf("stored %+v, want %+v", got, tc.set)
-				}
-			default:
-				if !errors.As(err, want) {
-					t.Fatalf("Update = %v, want %T", err, want)
-				}
-				if fx.store.id != tc.running || fx.store.port != 0 {
-					t.Errorf("a refused update was stored: id %d port %d", fx.store.id, fx.store.port)
-				}
-			}
-			if got := served(fx.addr); got != wantServed {
-				t.Errorf("served serial = %d, want %d as before", got, wantServed)
-			}
-		})
-	}
-}
-
-// 面板退出（Close）之后不再监听。
-func TestClose(t *testing.T) {
+// 找到了证书但从没读出来过（文件不存在）：握手失败，状态是 error，明文不受影响、也不重定向。
+func TestCertificateNeverReadable(t *testing.T) {
 	fx := newFixture(t)
-	fx.store.id = 1
-	if err := fx.start(t); err != nil {
-		t.Fatal(err)
+	fx.store.cert = &Cert{Domain: panelDomain, CertFile: filepath.Join(t.TempDir(), "gone.crt"), KeyFile: filepath.Join(t.TempDir(), "gone.key")}
+	if got := fx.served(); got != -1 {
+		t.Errorf("handshake succeeded (serial %d)", got)
 	}
-	if err := fx.svc.Close(context.Background()); err != nil {
-		t.Fatal(err)
+	if st, err := fx.svc.Status(context.Background()); err != nil || st.State != StateError || st.Error == "" {
+		t.Errorf("status = %+v, %v", st, err)
 	}
-	if got := served(fx.addr); got != -1 {
-		t.Errorf("serving after Close (serial %d)", got)
+	if resp, body := fx.get(t, "http", panelDomain, "/p/", nil); resp.StatusCode != 200 || body != "panel /p/" {
+		t.Errorf("plain: %d %q", resp.StatusCode, body)
 	}
 }

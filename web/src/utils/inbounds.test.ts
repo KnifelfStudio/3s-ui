@@ -86,10 +86,9 @@ describe('summarize', () => {
 
 describe('nodeHost', () => {
   it.each([
-    [{ node_address: ' node.example.com ', public_url: 'https://panel.example.com' }, 'node.example.com'],
-    [{ node_address: '', public_url: 'https://panel.example.com:8443' }, 'panel.example.com'],
-    [{ node_address: '', public_url: '' }, ''],
-    [{ node_address: '', public_url: 'not a url' }, ''],
+    [{ node_address: ' node.example.com ', domain: 'panel.example.com' }, 'node.example.com'],
+    [{ node_address: '', domain: ' panel.example.com ' }, 'panel.example.com'],
+    [{ node_address: '', domain: '' }, ''],
   ])('%j', (s, want) => {
     expect(nodeHost(s)).toBe(want)
   })

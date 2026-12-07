@@ -24,8 +24,6 @@ type Store interface {
 	Delete(ctx context.Context, id int64) error
 	// InboundsUsing 返回引用证书 id 的入站名称（3.3：入站可以绑定面板证书）；没有就是空。
 	InboundsUsing(ctx context.Context, id int64) ([]string, error)
-	// PanelUses 报告面板自身的 HTTPS（3.4）是否选用了证书 id。
-	PanelUses(ctx context.Context, id int64) (bool, error)
 	// Settings 返回保存过的 ACME 设置；没保存过时 ok 为 false。
 	Settings(ctx context.Context) (s Settings, ok bool, err error)
 	SaveSettings(ctx context.Context, s Settings) error
@@ -273,19 +271,14 @@ func (s *Service) resolveProvider(ctx context.Context, id string) (string, error
 }
 
 // Delete 停止托管并删除记录与落盘的证书文件。先删记录：之后迟到的事件找不到它就丢弃，
-// 不会把状态写回一条已经不存在的证书。还有入站绑定着它时拒绝：入站会悄悄失去证书，从配置里消失；
-// 面板自身的 HTTPS 在用时同样拒绝：下次启动面板就只剩 HTTP。上传的证书不归 certmagic 管，只删它自己的 custom/<id>/。
+// 不会把状态写回一条已经不存在的证书。还有入站绑定着它时拒绝：入站会悄悄失去证书，从配置里消失。
+// 面板自己的 HTTPS 不拦：它按基础域名现找证书，找不到时面板端口仍可用明文访问。上传的证书不归 certmagic 管，只删它自己的 custom/<id>/。
 func (s *Service) Delete(ctx context.Context, id int64) error {
 	s.customMu.Lock()
 	defer s.customMu.Unlock()
 	c, err := s.cfg.Store.Get(ctx, id)
 	if err != nil {
 		return err
-	}
-	if panel, err := s.cfg.Store.PanelUses(ctx, id); err != nil {
-		return err
-	} else if panel {
-		return &ConflictError{Msg: "the certificate is used by the panel's own HTTPS; turn panel HTTPS off or switch it to another certificate in Settings first"}
 	}
 	users, err := s.cfg.Store.InboundsUsing(ctx, id)
 	if err != nil {

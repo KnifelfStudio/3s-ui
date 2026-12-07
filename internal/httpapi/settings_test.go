@@ -57,17 +57,20 @@ func (hn *harness) putSettings(cookie *http.Cookie, req settingsRequest) *httpte
 	return hn.do("PUT", apiPath+"/settings", string(body), withCookie(cookie))
 }
 
+// fresh 是还没保存过任何设置时的响应：端口取缺省值，面板这次启动就在这个端口上，HTTPS 是关的。
+var fresh = settingsResponse{Port: testActivePort, ActivePort: testActivePort, HTTPS: httpsResponse{State: "off"}}
+
 func TestSettingsDefaultsAndAddressChange(t *testing.T) {
 	hn := newHarness(t)
 	cookie := hn.mustLogin(t)
-	if got := hn.getSettings(t, cookie); got != (settingsResponse{}) {
-		t.Fatalf("fresh settings = %+v, want all defaults", got)
+	if got := hn.getSettings(t, cookie); got != fresh {
+		t.Fatalf("fresh settings = %+v, want %+v", got, fresh)
 	}
-	rec := hn.putSettings(cookie, settingsRequest{NodeAddress: "node.example.com", PublicURL: "https://panel.example.com/", PanelPath: "/new-panel/"})
+	rec := hn.putSettings(cookie, settingsRequest{NodeAddress: "node.example.com", Domain: " Panel.Example.com ", PanelPath: "/new-panel/"})
 	if rec.Code != 200 {
 		t.Fatalf("PUT = %d, body %s", rec.Code, rec.Body)
 	}
-	want := settingsResponse{NodeAddress: "node.example.com", PublicURL: "https://panel.example.com", PanelPath: "new-panel"}
+	want := settingsResponse{NodeAddress: "node.example.com", Domain: "panel.example.com", Port: testActivePort, PanelPath: "new-panel", ActivePort: testActivePort, HTTPS: httpsResponse{State: "no_cert"}}
 	if got := decodeBody[settingsResponse](t, rec); got != want {
 		t.Errorf("PUT response = %+v, want %+v", got, want)
 	}
@@ -76,59 +79,58 @@ func TestSettingsDefaultsAndAddressChange(t *testing.T) {
 	}
 }
 
+// 改端口只落库，重启面板后生效：响应里 active_port 还是这次启动用的，并标出要重启。
+func TestSettingsPortNeedsRestart(t *testing.T) {
+	hn := newHarness(t)
+	cookie := hn.mustLogin(t)
+	rec := hn.putSettings(cookie, settingsRequest{PanelPath: "p", Port: 9000})
+	if rec.Code != 200 {
+		t.Fatalf("PUT = %d, body %s", rec.Code, rec.Body)
+	}
+	if got := decodeBody[settingsResponse](t, rec); got.Port != 9000 || got.ActivePort != testActivePort || !got.RestartRequired {
+		t.Errorf("response = %+v, want port 9000 saved, active %d, restart required", got, testActivePort)
+	}
+	// 改回此刻在用的端口：不再需要重启。
+	rec = hn.putSettings(cookie, settingsRequest{PanelPath: "p", Port: testActivePort})
+	if got := decodeBody[settingsResponse](t, rec); rec.Code != 200 || got.RestartRequired {
+		t.Errorf("back to the active port: %d %+v", rec.Code, got)
+	}
+}
+
 func TestSettingsRejectInvalidInput(t *testing.T) {
 	hn := newHarness(t)
 	cookie := hn.mustLogin(t)
 	for name, req := range map[string]settingsRequest{
-		"node address with a port":  {PanelPath: "p", NodeAddress: "node.example.com:8443"},
-		"public url without scheme": {PanelPath: "p", PublicURL: "panel.example.com"},
-		"relative binary path":      {PanelPath: "p", CoreBinaryPath: "sing-box"},
-		"missing panel path":        {},
-		"panel path sub":            {PanelPath: "sub"},
+		"node address with a port": {PanelPath: "p", NodeAddress: "node.example.com:8443"},
+		"domain with a scheme":     {PanelPath: "p", Domain: "https://panel.example.com"},
+		"domain with a port":       {PanelPath: "p", Domain: "panel.example.com:9527"},
+		"port out of range":        {PanelPath: "p", Port: 65536},
+		"port that is taken":       {PanelPath: "p", Port: busyPort},
+		"missing panel path":       {},
+		"panel path sub":           {PanelPath: "sub"},
 	} {
 		rec := hn.putSettings(cookie, req)
 		if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_input" {
 			t.Errorf("%s: %d %s, want 400 invalid_input", name, rec.Code, rec.Body)
 		}
 	}
-	if got := hn.getSettings(t, cookie); got != (settingsResponse{}) {
+	if got := hn.getSettings(t, cookie); got != fresh {
 		t.Errorf("invalid requests changed settings: %+v", got)
 	}
 }
 
-// 改核心路径：先看文件本身，再运行它确认像 sing-box；不通过就什么都不保存。
-func TestSettingsCoreBinaryPath(t *testing.T) {
+// 旧客户端还在发的 PROXY protocol 与核心路径字段：不再是设置项，严格解码拒绝未知字段。
+func TestSettingsRejectsRemovedFields(t *testing.T) {
 	hn := newHarness(t)
 	cookie := hn.mustLogin(t)
-
-	rec := hn.putSettings(cookie, settingsRequest{PanelPath: "p", CoreBinaryPath: "/opt/sing-box", ProxyProtocol: true})
-	if rec.Code != 200 {
-		t.Fatalf("save: %d %s", rec.Code, rec.Body)
-	}
-	if got := hn.getSettings(t, cookie); got.CoreBinaryPath != "/opt/sing-box" || !got.ProxyProtocol {
-		t.Errorf("settings = %+v", got)
-	}
-	if fmt.Sprint(*hn.binaryChecks) != "[/opt/sing-box]" {
-		t.Errorf("binary checks = %v", *hn.binaryChecks)
-	}
-
-	// 文件本身不对：直接 400，不运行它。
-	before := len(*hn.binaryChecks)
-	rec = hn.putSettings(cookie, settingsRequest{PanelPath: "p", CoreBinaryPath: "/missing/singbox", ProxyProtocol: true})
-	if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_input" {
-		t.Errorf("a missing binary: %d %s, want 400 invalid_input", rec.Code, rec.Body)
-	}
-	if len(*hn.binaryChecks) != before {
-		t.Errorf("a missing binary was executed: %v", *hn.binaryChecks)
-	}
-
-	// 运行起来不像 sing-box：400，不保存。
-	rec = hn.putSettings(cookie, settingsRequest{PanelPath: "p", CoreBinaryPath: "/not/singbox", ProxyProtocol: true})
-	if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_input" {
-		t.Errorf("a bad binary: %d %s, want 400 invalid_input", rec.Code, rec.Body)
-	}
-	if got := hn.getSettings(t, cookie); got.CoreBinaryPath != "/opt/sing-box" {
-		t.Errorf("a rejected binary path was saved: %+v", got)
+	for _, body := range []string{
+		`{"panel_path":"p","proxy_protocol":true}`,
+		`{"panel_path":"p","core_binary_path":"/opt/sing-box"}`,
+		`{"panel_path":"p","public_url":"https://panel.example.com"}`,
+	} {
+		if rec := hn.do("PUT", apiPath+"/settings", body, withCookie(cookie)); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d %s, want 400", body, rec.Code, rec.Body)
+		}
 	}
 }
 

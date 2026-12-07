@@ -16,7 +16,7 @@ export function useSettings() {
     }
   }
 
-  async function save(next: api.Settings) {
+  async function save(next: api.SettingsInput) {
     saved.value = await api.updateSettings(next)
   }
 

@@ -9,24 +9,23 @@ import (
 
 func TestTurnstilePrerequisites(t *testing.T) {
 	tests := []struct {
-		name      string
-		httpsOn   bool
-		publicURL string
-		want      []string
+		name    string
+		httpsOn bool
+		domain  string
+		want    []string
 	}{
-		{"all set", true, "https://panel.example.com", nil},
-		{"all set with port", true, "https://panel.example.com:9527", nil},
+		{"all set", true, "panel.example.com", nil},
 		{"nothing set", false, "", []string{"panel_https", "public_url"}},
 		{"https only", true, "", []string{"public_url"}},
-		{"domain only", false, "https://panel.example.com", []string{"panel_https"}},
-		{"ip is not a domain", true, "https://203.0.113.7:9527", []string{"public_url"}},
-		{"ipv6 is not a domain", true, "https://[2001:db8::1]", []string{"public_url"}},
+		{"domain only", false, "panel.example.com", []string{"panel_https"}},
+		{"ip is not a domain", true, "203.0.113.7", []string{"public_url"}},
+		{"ipv6 is not a domain", true, "2001:db8::1", []string{"public_url"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			missing := turnstilePrerequisites(
 				func(context.Context) (bool, error) { return tt.httpsOn, nil },
-				func(context.Context) (string, error) { return tt.publicURL, nil },
+				func(context.Context) (string, error) { return tt.domain, nil },
 			)
 			got, err := missing(context.Background())
 			if err != nil || !slices.Equal(got, tt.want) {
