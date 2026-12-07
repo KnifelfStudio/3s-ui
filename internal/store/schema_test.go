@@ -135,65 +135,6 @@ func TestUpgradeMatchesSchema(t *testing.T) {
 	}
 }
 
-// 2.sql：旧的面板对外地址、面板 HTTPS 的证书选择变成面板基础域名，已不是设置项的几项被清掉；其余设置原样保留。
-func TestUpgrade2MigratesPanelAddressSettings(t *testing.T) {
-	tests := []struct {
-		name  string
-		old   map[string]string
-		certs []string // 先建的证书域名（id 从 1 起）
-		want  string   // 升级后的 panel.domain，空表示没有这一项
-	}{
-		{"public url loses scheme and port", map[string]string{"panel.public_url": "https://Panel.Example.com:8443"}, nil, "panel.example.com"},
-		{"public url without a port", map[string]string{"panel.public_url": "http://panel.example.com"}, nil, "panel.example.com"},
-		{"ipv6 public url", map[string]string{"panel.public_url": "https://[2001:db8::1]:8443"}, nil, "2001:db8::1"},
-		{"public url wins over the https certificate", map[string]string{"panel.public_url": "https://a.example.com", "panel.https_cert": "1"}, []string{"b.example.com"}, "a.example.com"},
-		{"https certificate's domain when there is no public url", map[string]string{"panel.https_cert": "1"}, []string{"b.example.com"}, "b.example.com"},
-		{"a wildcard certificate is not a domain to visit", map[string]string{"panel.https_cert": "1"}, []string{"*.example.com"}, ""},
-		{"nothing to migrate", nil, nil, ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
-			db := openTemp(t)
-			if _, err := db.ExecContext(ctx, schemaV1SQL); err != nil {
-				t.Fatal(err)
-			}
-			for _, d := range tt.certs {
-				if _, err := db.ExecContext(ctx, "INSERT INTO certs (domain, names, status, created_at) VALUES (?, ?, 'issued', 1)", d, d); err != nil {
-					t.Fatal(err)
-				}
-			}
-			kv := NewSettings(db)
-			for k, v := range tt.old {
-				if err := kv.Set(ctx, k, v); err != nil {
-					t.Fatal(err)
-				}
-			}
-			// 不再是设置项的几项，和一项原样保留的。
-			for _, k := range []string{"panel.proxy_protocol", "core.binary_path", "panel.https_port", "node.address"} {
-				if err := kv.Set(ctx, k, "x"); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := db.Init(ctx); err != nil {
-				t.Fatal(err)
-			}
-			got, err := kv.Get(ctx, "panel.domain")
-			if tt.want == "" && !errors.Is(err, ErrNotFound) || tt.want != "" && (err != nil || got != tt.want) {
-				t.Errorf("panel.domain = %q, %v; want %q", got, err, tt.want)
-			}
-			for _, k := range []string{"panel.public_url", "panel.https_cert", "panel.https_port", "panel.proxy_protocol", "core.binary_path"} {
-				if _, err := kv.Get(ctx, k); !errors.Is(err, ErrNotFound) {
-					t.Errorf("%s survived the upgrade: %v", k, err)
-				}
-			}
-			if v, err := kv.Get(ctx, "node.address"); err != nil || v != "x" {
-				t.Errorf("node.address = %q, %v; want it kept", v, err)
-			}
-		})
-	}
-}
-
 func columns(t *testing.T, db *DB, table string) []string {
 	t.Helper()
 	rows, err := db.QueryContext(context.Background(), "SELECT name FROM pragma_table_info(?)", table)

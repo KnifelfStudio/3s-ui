@@ -67,7 +67,7 @@
 | route_rules | 路由规则：`position`（顺序，重排时整体改写）、`name`（备注）、`enabled`、`match`（一列 JSON，结构见 `internal/route` 的 `Match`；入站与用户按 id，用户条件在配置里是 `auth_user: <用户名称>`）、`action`（route/reject）、`outbound`（tag，reject 时为空）；兜底出站记在 settings 的 `route.final`（缺省 direct）。引用的出站、入站与用户存在 JSON 里，删除（出站还有改 tag）时在事务里检查，被引用的 409 |
 | dns_servers | DNS 服务器：`tag`（唯一，即 sing-box 标签与引用名）、`type`（https/tls/udp/tcp）、`options`（一列 JSON，结构见 `internal/route` 的 `DNSOptions`；detour 按 tag 引用出站，domain_resolver 引用其他服务器）；内置的 local 与 fakeip 不在表里 |
 | dns_rules | DNS 规则：与 `route_rules` 同形（`position`、`name`、`enabled`、`match`、`action`），去向列是 `server`（DNS 服务器 tag，reject 时为空）；全局设置（兜底、策略、接管、FakeIP）是 settings 里一个键 `dns.settings`（JSON） |
-| sub_rules | 订阅的分流表（设置里的「订阅规则管理」）：`position`（顺序，重排时整体改写）、`type`（RULE-SET/DOMAIN/GEOIP/MATCH）、`value`（RULE-SET 是 Loyalsoldier 规则集名，MATCH 为空）、`target`（proxy/direct/reject）、`enabled`；`(type, value)` 唯一，都没有 CHECK，规则在 `rules.Service` 里校验。默认行由 `schema.sql` 与 `upgrade/3.sql` 灌入，必须等于 `rules.Table()`（`TestSubRulesSeedMatchesTable` 盯着，「恢复默认」用的就是 `Table()`）。恰有一行 `MATCH`（兜底）且在最后，不能关、不能删、不能挪，由 `rules.Service` 保证；读的一侧（`Service.Table`）对手工改库弄丢它也照样补上走代理的兜底。自定义规则不在这张表里，仍是 settings 的 `subscription.custom_rules`，永远排在表前面 |
+| sub_rules | 订阅的分流表（设置里的「订阅规则管理」）：`position`（顺序，重排时整体改写）、`type`（RULE-SET/DOMAIN/GEOIP/MATCH）、`value`（RULE-SET 是 Loyalsoldier 规则集名，MATCH 为空）、`target`（proxy/direct/reject）、`enabled`；`(type, value)` 唯一，都没有 CHECK，规则在 `rules.Service` 里校验。默认行由 `schema.sql` 灌入，必须等于 `rules.Table()`（`TestSubRulesSeedMatchesTable` 盯着，「恢复默认」用的就是 `Table()`）。恰有一行 `MATCH`（兜底）且在最后，不能关、不能删、不能挪，由 `rules.Service` 保证；读的一侧（`Service.Table`）对手工改库弄丢它也照样补上走代理的兜底。自定义规则不在这张表里，仍是 settings 的 `subscription.custom_rules`，永远排在表前面 |
 
 ## 关键流程：应用配置
 

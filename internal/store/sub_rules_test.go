@@ -9,37 +9,26 @@ import (
 	"github.com/knifelf/3s-ui/internal/rules"
 )
 
-// 默认行用 SQL 灌进库（schema.sql 与 upgrade/3.sql 各一份），内容必须等于 rules.Table()：
-// "恢复默认"用 Table()，新库与升级后的库用 SQL，两边不一致用户就会看到两张不同的"默认表"。
+// 默认行用 SQL 灌进库（schema.sql），内容必须等于 rules.Table()：
+// "恢复默认"用 Table()，新库用 SQL，两边不一致用户就会看到两张不同的"默认表"。
 func TestSubRulesSeedMatchesTable(t *testing.T) {
 	ctx := context.Background()
 	fresh := openTemp(t)
 	if err := fresh.Init(ctx); err != nil {
 		t.Fatal(err)
 	}
-	upgraded := openTemp(t)
-	if _, err := upgraded.ExecContext(ctx, schemaV1SQL); err != nil {
+	rows, err := NewSubRules(fresh).List(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := upgraded.Init(ctx); err != nil {
-		t.Fatal(err)
+	want := rules.Table()
+	if len(rows) != len(want) {
+		t.Fatalf("%d rows, want %d", len(rows), len(want))
 	}
-	for name, db := range map[string]*DB{"fresh": fresh, "upgraded": upgraded} {
-		t.Run(name, func(t *testing.T) {
-			rows, err := NewSubRules(db).List(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			want := rules.Table()
-			if len(rows) != len(want) {
-				t.Fatalf("%d rows, want %d", len(rows), len(want))
-			}
-			for i, r := range rows {
-				if r.Entry() != want[i] || !r.Enabled {
-					t.Errorf("row %d = %+v, want %+v enabled", i, r, want[i])
-				}
-			}
-		})
+	for i, r := range rows {
+		if r.Entry() != want[i] || !r.Enabled {
+			t.Errorf("row %d = %+v, want %+v enabled", i, r, want[i])
+		}
 	}
 }
 
