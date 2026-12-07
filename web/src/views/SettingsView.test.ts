@@ -23,6 +23,7 @@ const stub = vi.hoisted(() => async (name: string) => {
 })
 vi.mock('../components/GeneralPanel.vue', () => stub('general'))
 vi.mock('../components/SubscriptionCustomPanel.vue', () => stub('template'))
+vi.mock('../components/SubscriptionRulesPanel.vue', () => stub('rules'))
 vi.mock('../components/AccountCard.vue', () => stub('account'))
 vi.mock('../components/TwoFactorCard.vue', () => stub('twoFactor'))
 vi.mock('../components/ApiTokensCard.vue', () => stub('tokens'))
@@ -80,6 +81,7 @@ describe('SettingsView tabs', () => {
       ['/settings', 'general'],
       ['/settings?tab=bogus', 'general'],
       ['/settings?tab=template', 'template'],
+      ['/settings?tab=rules', 'rules'],
       ['/settings?tab=notify&tab=template', 'notify'],
     ] as const) {
       const { el } = await mountAt(path)
@@ -136,5 +138,16 @@ describe('SettingsView tabs', () => {
     expect(selected(el)).toEqual([t('nav.general')])
     // 回到通用时它还是原来那个实例
     expect(mounts.count.general).toBe(1)
+  })
+
+  it('shows the subscription rules tab and keeps it mounted after the first visit', async () => {
+    const { el } = await mountAt('/settings?tab=rules')
+    expect(cards(el)).toEqual(['rules'])
+    await typeInto(card(el, 'rules'), 'draft')
+
+    await openTab(el, t('nav.template'))
+    await openTab(el, t('nav.rules'))
+    expect(card(el, 'rules').value).toBe('draft')
+    expect(mounts.count.rules).toBe(1)
   })
 })

@@ -26,6 +26,8 @@ export default {
     outbound_not_found: 'This outbound does not exist or has been deleted',
     route_rule_not_found: 'This route rule does not exist or has been deleted',
     dns_server_not_found: 'This DNS server does not exist or has been deleted',
+    subscription_rule_not_found: 'This subscription rule does not exist or has been deleted',
+    subscription_rule_protected: 'The fallback rule cannot be disabled, deleted or moved; only its target can change',
     dns_rule_not_found: 'This DNS rule does not exist or has been deleted',
     user_not_found: 'This user does not exist or has been deleted',
     connection_not_found: 'This connection has already ended',

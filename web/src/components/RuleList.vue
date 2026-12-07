@@ -1,6 +1,7 @@
 <script setup lang="ts" generic="T extends { id: number; name: string; enabled: boolean }">
 // 有序规则的列表：拖动或上移下移调整顺序，开关启停，编辑与删除。路由规则（5.2）与 DNS 规则（5.3）共用，
 // 顺序怎么提交、失败怎么回滚由页面的 composable 负责（见 useRouteRules 的 move）。
+// 订阅规则管理（设置页）也用它：行内多一个去向下拉（extra 插槽），兜底行带去向（fallback 插槽），没有编辑。
 import { ArrowDown, ArrowRight, ArrowUp, Ellipsis, GripVertical, Pencil, Trash2 } from '@lucide/vue'
 import { ref } from 'vue'
 import { Button } from '@/components/ui/button'
@@ -10,15 +11,20 @@ import { t } from '../i18n'
 import EnableSwitch from './EnableSwitch.vue'
 import RowActions from './RowActions.vue'
 
-defineProps<{
-  rules: T[]
-  /** 每一行的说明。 */
-  subtitle: (rule: T) => string
-  /** 有操作在进行（每次改动都会重启核心，要几秒钟）：禁用列表上的操作。 */
-  busy: boolean
-  /** 列表最后一行：都没命中的去哪里（兜底），让"规则之后还有一步"看得见。 */
-  fallback: string
-}>()
+withDefaults(
+  defineProps<{
+    rules: T[]
+    /** 每一行的说明。 */
+    subtitle: (rule: T) => string
+    /** 有操作在进行（每次改动都会重启核心，要几秒钟）：禁用列表上的操作。 */
+    busy: boolean
+    /** 列表最后一行：都没命中的去哪里（兜底），让"规则之后还有一步"看得见。 */
+    fallback: string
+    /** 行内是否有编辑入口；订阅规则只改启停、去向与顺序，没有编辑表单。 */
+    editable?: boolean
+  }>(),
+  { editable: true },
+)
 const emit = defineEmits<{
   move: [from: number, to: number]
   toggle: [rule: T, enabled: boolean]
@@ -98,9 +104,11 @@ const label = (r: T, i: number) => name(r, i) + (r.enabled ? '' : t('routing.dis
               <ArrowDown />
             </Button>
           </div>
-          <RowActions :name="name(r, i)" :enabled="r.enabled" :loading="false" :disabled="busy" @toggle="emit('toggle', r, $event)" @edit="emit('edit', r)" @delete="emit('delete', r)" />
+          <slot name="extra" :rule="r" />
+          <RowActions :name="name(r, i)" :enabled="r.enabled" :loading="false" :disabled="busy" :with-edit="editable" @toggle="emit('toggle', r, $event)" @edit="emit('edit', r)" @delete="emit('delete', r)" />
         </template>
         <div v-else class="flex items-center gap-1">
+          <slot name="extra" :rule="r" />
           <EnableSwitch class="mr-2" :name="name(r, i)" :enabled="r.enabled" :loading="false" :disabled="busy" @toggle="emit('toggle', r, $event)" />
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
@@ -111,7 +119,7 @@ const label = (r: T, i: number) => name(r, i) + (r.enabled ? '' : t('routing.dis
             <DropdownMenuContent align="end">
               <DropdownMenuItem :disabled="i === 0" @select="emit('move', i, i - 1)"><ArrowUp />{{ t('routing.list.up') }}</DropdownMenuItem>
               <DropdownMenuItem :disabled="i === rules.length - 1" @select="emit('move', i, i + 1)"><ArrowDown />{{ t('routing.list.down') }}</DropdownMenuItem>
-              <DropdownMenuItem @select="emit('edit', r)"><Pencil />{{ t('common.edit') }}</DropdownMenuItem>
+              <DropdownMenuItem v-if="editable" @select="emit('edit', r)"><Pencil />{{ t('common.edit') }}</DropdownMenuItem>
               <DropdownMenuItem variant="destructive" @select="emit('delete', r)"><Trash2 />{{ t('common.delete') }}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -124,6 +132,8 @@ const label = (r: T, i: number) => name(r, i) + (r.enabled ? '' : t('routing.dis
         <div class="font-medium wrap-anywhere">{{ t('routing.list.noMatch') }}</div>
         <div class="text-sm text-muted-foreground wrap-anywhere">{{ fallback }}</div>
       </div>
+      <!-- 兜底的去向（订阅规则管理里可以改）；路由规则与 DNS 的兜底在别处设置，这里没有 -->
+      <div v-if="$slots.fallback" class="flex shrink-0 items-center"><slot name="fallback" /></div>
     </li>
   </ul>
 </template>

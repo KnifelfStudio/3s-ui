@@ -10,6 +10,7 @@ import backup from './backup'
 import logs from './logs'
 import connections from './connections'
 import account from './account'
+import subscriptionRules from './subscriptionRules'
 
 export default {
   ...common,
@@ -24,4 +25,5 @@ export default {
   ...logs,
   ...connections,
   ...account,
+  ...subscriptionRules,
 }

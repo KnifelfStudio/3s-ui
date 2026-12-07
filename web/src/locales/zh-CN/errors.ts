@@ -25,6 +25,8 @@ export default {
     outbound_not_found: '这个出站不存在或已被删除',
     route_rule_not_found: '这条路由规则不存在或已被删除',
     dns_server_not_found: '这个 DNS 服务器不存在或已被删除',
+    subscription_rule_not_found: '这条订阅规则不存在或已被删除',
+    subscription_rule_protected: '兜底规则不能关闭、删除或挪动，只能改去向',
     dns_rule_not_found: '这条 DNS 规则不存在或已被删除',
     user_not_found: '这个用户不存在或已被删除',
     connection_not_found: '这条连接已经结束了',

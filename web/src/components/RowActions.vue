@@ -19,8 +19,10 @@ withDefaults(
     disabled: boolean
     share?: boolean
     withSwitch?: boolean
+    /** 没有可编辑的内容（如订阅规则只能改去向，在行内改）时设为 false，不显示编辑按钮。 */
+    withEdit?: boolean
   }>(),
-  { withSwitch: true },
+  { withSwitch: true, withEdit: true },
 )
 defineEmits<{ toggle: [enabled: boolean]; share: []; edit: []; delete: [] }>()
 </script>
@@ -32,7 +34,7 @@ defineEmits<{ toggle: [enabled: boolean]; share: []; edit: []; delete: [] }>()
     <Button v-if="share" type="button" variant="ghost" size="icon-sm" :disabled="disabled" :aria-label="t('users.shareName', { name })" :title="t('users.shareName', { name })" @click="$emit('share')">
       <Share2 />
     </Button>
-    <Button type="button" variant="ghost" size="icon-sm" :disabled="disabled" :aria-label="t('inbounds.editName', { name })" :title="t('inbounds.editName', { name })" @click="$emit('edit')">
+    <Button v-if="withEdit" type="button" variant="ghost" size="icon-sm" :disabled="disabled" :aria-label="t('inbounds.editName', { name })" :title="t('inbounds.editName', { name })" @click="$emit('edit')">
       <Pencil />
     </Button>
     <Button

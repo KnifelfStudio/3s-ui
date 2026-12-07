@@ -8,6 +8,7 @@ import GeneralPanel from '../components/GeneralPanel.vue'
 import NotifyCard from '../components/NotifyCard.vue'
 import PageHeader from '../components/PageHeader.vue'
 import SubscriptionCustomPanel from '../components/SubscriptionCustomPanel.vue'
+import SubscriptionRulesPanel from '../components/SubscriptionRulesPanel.vue'
 import TgBotCard from '../components/TgBotCard.vue'
 import TurnstileCard from '../components/TurnstileCard.vue'
 import TwoFactorCard from '../components/TwoFactorCard.vue'
@@ -48,7 +49,7 @@ const tgbotCard = ref<InstanceType<typeof TgBotCard> | null>(null)
   <div class="p-4 md:p-6">
     <PageHeader :title="t('nav.settings')" />
     <Tabs :model-value="tab" @update:model-value="setTab">
-      <!-- 窄屏放不下五个标签时只让标签栏自己横向滚，页面不滚；p-1 与 -m-1 给焦点环留出被裁掉的那一圈 -->
+      <!-- 窄屏放不下这些标签时只让标签栏自己横向滚，页面不滚；p-1 与 -m-1 给焦点环留出被裁掉的那一圈 -->
       <div ref="tabBar" class="-m-1 overflow-x-auto p-1">
         <TabsList :aria-label="t('settings.tabsLabel')">
           <TabsTrigger v-for="key in SETTINGS_TABS" :key="key" :value="key">{{ t(`nav.${key}`) }}</TabsTrigger>
@@ -79,6 +80,10 @@ const tgbotCard = ref<InstanceType<typeof TgBotCard> | null>(null)
           <NotifyCard @saved="tgbotCard?.load()" />
           <TgBotCard ref="tgbotCard" />
         </div>
+      </TabsContent>
+
+      <TabsContent value="rules" force-mount :class="PANE">
+        <SubscriptionRulesPanel v-if="visited.has('rules')" />
       </TabsContent>
 
       <TabsContent value="template" force-mount :class="PANE">

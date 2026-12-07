@@ -3,7 +3,7 @@ import * as api from '../api/subscriptionCustom'
 import { t } from '../i18n'
 import SavedTextCard from './SavedTextCard.vue'
 
-// 设置页「订阅模板」标签：自定义规则与两种格式的模板，三张卡片各自保存。
+// 设置页「订阅模板」标签：两种格式的模板，两张卡片各自保存。自定义规则在「订阅规则管理」标签。
 const templates: { format: api.TemplateFormat; key: 'singBox' | 'clash'; placeholder: string }[] = [
   { format: 'clash', key: 'clash', placeholder: 'mixed-port: 7891\nallow-lan: true\nrules:\n  - DOMAIN-SUFFIX,example.com,DIRECT' },
   {
@@ -16,15 +16,6 @@ const templates: { format: api.TemplateFormat; key: 'singBox' | 'clash'; placeho
 
 <template>
   <div class="flex flex-col gap-4">
-    <SavedTextCard
-      :title="t('subscriptionCustom.rules.title')"
-      :intro="[t('subscriptionCustom.rules.intro'), t('subscriptionCustom.rules.syntax')]"
-      :label="t('subscriptionCustom.rules.label')"
-      :placeholder="'# DOMAIN-SUFFIX,example.com,DIRECT\n# DOMAIN-KEYWORD,ads,REJECT\n# IP-CIDR,10.0.0.0/8,DIRECT,no-resolve\n# PROCESS-NAME,Telegram Desktop,PROXY'"
-      :saved="t('subscriptionCustom.saved')"
-      :load="async () => (await api.getCustomRules()).rules"
-      :save="async (text) => (await api.setCustomRules(text)).rules"
-    />
     <SavedTextCard
       v-for="x in templates"
       :key="x.format"

@@ -136,4 +136,26 @@ describe('RuleList', () => {
     expect(byLabel(el, t('routing.list.moveUp', { n: 2 }))).toBeNull()
     expect(byLabel(el, t('inbounds.editName', { name: '1. alpha' }))).toBeNull()
   })
+
+  it('without an edit form (editable=false) hides the edit buttons, and renders the extra and fallback slots', async () => {
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const app = createApp({
+      render: () =>
+        h(
+          RuleList,
+          { rules: RULES, subtitle: () => '', busy: false, fallback: 'rest', editable: false },
+          {
+            extra: ({ rule }: { rule: (typeof RULES)[number] }) => h('span', { 'data-extra': rule.id }),
+            fallback: () => h('span', { 'data-fallback': '' }),
+          },
+        ),
+    }).use(i18n)
+    app.mount(el)
+    apps.push({ app, el })
+    await flush()
+    expect(el.querySelectorAll('[aria-label^="' + t('inbounds.editName', { name: '' }).trim() + '"]').length).toBe(0)
+    expect([...el.querySelectorAll('[data-extra]')].map((x) => x.getAttribute('data-extra'))).toEqual(['1', '2', '3'])
+    expect(el.querySelectorAll('[data-fallback]').length).toBe(1)
+  })
 })
