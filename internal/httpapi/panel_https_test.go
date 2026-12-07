@@ -129,7 +129,7 @@ func TestPanelPortServesTLSWithTheSameHandler(t *testing.T) {
 	go func() { _ = srv.Serve(hn.panelHTTPS.Listener(ln)) }()
 	t.Cleanup(func() { _ = srv.Close() })
 
-	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} // 自签证书
+	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true, ServerName: "panel.example.com"}}} // 自签证书；SNI 必须是基础域名
 	base := "https://" + ln.Addr().String()
 	var session *http.Cookie
 	get := func(path string) (int, string, *http.Response) {
