@@ -51,7 +51,7 @@
 
 ### 数据
 
-`sub_rules`：`id`、`position`（重排时整体改写）、`type`、`value`、`target`（proxy/direct/reject，无 CHECK，规则在 `rules` 里校验）、`enabled`、`created_at`；`(type, value)` 唯一。
+`sub_rules`：`id`、`position`（重排时整体改写）、`type`、`value`、`target`（proxy/direct/reject，无 CHECK，规则在 `rules` 里校验）、`enabled`；`(type, value)` 唯一。没有 `created_at`：没有任何地方读它。
 `type` 取 `RULE-SET`（`value` 是规则集名）、`DOMAIN`、`GEOIP`、`MATCH`（`value` 为空），与现有 `rules.Entry` 一致，`Entry` 加一个 `Enabled` 字段。
 
 默认行由 `schema.sql` 与 `3.sql` 里的 `INSERT` 灌入，内容等于 `rules.Table()`（顺序、去向一致）；一个测试断言新库与升级后的库的这几行都等于 `Table()`，`Table()` 仍是"恢复默认"的来源。库里恰有一行 `MATCH`，且位置最后，由 service 保证。

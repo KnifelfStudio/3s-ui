@@ -25,7 +25,7 @@
     faillog/               后台循环的失败日志去重（同一种失败只记一次，恢复时记一条）
     logbuf/                日志页的环形缓冲区（面板 slog 与 sing-box 输出共用）、级别、清洗与脱敏
     subscription/          订阅
-    rules/                 写死的分流表、规则集的每日下载、转换与缓存
+    rules/                 订阅的分流表（默认表、托管行与 Service）、规则集目录、规则集的每日下载、转换与缓存
     cert/                  证书
     backup/  notify/       备份、通知
     telegram/              Telegram Bot API 的共用客户端（通知通道与 Bot 共用，token 不进错误与日志）
@@ -67,6 +67,7 @@
 | route_rules | 路由规则：`position`（顺序，重排时整体改写）、`name`（备注）、`enabled`、`match`（一列 JSON，结构见 `internal/route` 的 `Match`；入站与用户按 id，用户条件在配置里是 `auth_user: <用户名称>`）、`action`（route/reject）、`outbound`（tag，reject 时为空）；兜底出站记在 settings 的 `route.final`（缺省 direct）。引用的出站、入站与用户存在 JSON 里，删除（出站还有改 tag）时在事务里检查，被引用的 409 |
 | dns_servers | DNS 服务器：`tag`（唯一，即 sing-box 标签与引用名）、`type`（https/tls/udp/tcp）、`options`（一列 JSON，结构见 `internal/route` 的 `DNSOptions`；detour 按 tag 引用出站，domain_resolver 引用其他服务器）；内置的 local 与 fakeip 不在表里 |
 | dns_rules | DNS 规则：与 `route_rules` 同形（`position`、`name`、`enabled`、`match`、`action`），去向列是 `server`（DNS 服务器 tag，reject 时为空）；全局设置（兜底、策略、接管、FakeIP）是 settings 里一个键 `dns.settings`（JSON） |
+| sub_rules | 订阅的分流表（设置里的「订阅规则管理」）：`position`（顺序，重排时整体改写）、`type`（RULE-SET/DOMAIN/GEOIP/MATCH）、`value`（RULE-SET 是 Loyalsoldier 规则集名，MATCH 为空）、`target`（proxy/direct/reject）、`enabled`；`(type, value)` 唯一，都没有 CHECK，规则在 `rules.Service` 里校验。默认行由 `schema.sql` 与 `upgrade/3.sql` 灌入，必须等于 `rules.Table()`（`TestSubRulesSeedMatchesTable` 盯着，「恢复默认」用的就是 `Table()`）。恰有一行 `MATCH`（兜底）且在最后，不能关、不能删、不能挪，由 `rules.Service` 保证；读的一侧（`Service.Table`）对手工改库弄丢它也照样补上走代理的兜底。自定义规则不在这张表里，仍是 settings 的 `subscription.custom_rules`，永远排在表前面 |
 
 ## 关键流程：应用配置
 
@@ -118,9 +119,9 @@
 
 ## 关键流程：订阅
 
-客户端定时拉取 `/sub/<令牌>`（`httpapi` 的路由，不走面板鉴权）。它有意放在面板路径之外：订阅地址会发给每个用户，不能顺带泄露面板入口；无效令牌与面板之外任何路径一样是默认的 404。`subscription.Service.Render` 按令牌找到用户（停用即 404），用 `share.Nodes` 取他在启用入站下的节点（`share.Node` 是与客户端格式无关的节点模型，分享链接与订阅共用），先用 `Renderer.Unsupported` 滤掉这种格式表示不了的节点（记一次日志，不让整份订阅失败），再交给一个 `Renderer`（每种客户端格式一个实现，都在 `subscription` 里，`renderers` 表登记）渲染成字节与内容类型；渲染器的输入是与格式无关的 `Profile`：节点，加上这个订阅能用的规则集地址与管理员的自定义规则（三种格式都照写死的分流表 `rules.Table` 渲染，代理组只有 `proxy` 与 `auto` 两个；设置里 Clash 语法的自定义规则存在 settings 的 `subscription.custom_rules`，由 `rules.ParseCustom` 解析成与分流表同样的行，排在表前面，渲染器表示不了的类型略过）。渲染之后，有节点时再与这种格式的订阅模板（settings 的 `subscription.template.<格式>`，sing-box 是 JSON、Clash 是 YAML）合并（`subscription.applyTemplate`：对象递归合并、列表模板在前接起来、其余以模板为准）；v2ray 没有模板。节点地址只在用户真有节点时才取。`subscription` 经 `Store`（`app` 用 store 实现）读数据、经 `Settings`（`settings.Service`）取节点地址与面板对外地址（`settings.Service.PublicURL`：基础域名加这次启动的面板端口，面板在用证书时是 https，默认端口省略），不认识 sing-box 服务端配置。订阅地址等于凭据，与分享链接一起只经 `POST /share-links` 给出。
+客户端定时拉取 `/sub/<令牌>`（`httpapi` 的路由，不走面板鉴权）。它有意放在面板路径之外：订阅地址会发给每个用户，不能顺带泄露面板入口；无效令牌与面板之外任何路径一样是默认的 404。`subscription.Service.Render` 按令牌找到用户（停用即 404），用 `share.Nodes` 取他在启用入站下的节点（`share.Node` 是与客户端格式无关的节点模型，分享链接与订阅共用），先用 `Renderer.Unsupported` 滤掉这种格式表示不了的节点（记一次日志，不让整份订阅失败），再交给一个 `Renderer`（每种客户端格式一个实现，都在 `subscription` 里，`renderers` 表登记）渲染成字节与内容类型；渲染器的输入是与格式无关的 `Profile`：节点，加上这个订阅能用的规则集地址、分流表与管理员的自定义规则（两种带分流的格式都照 `Profile.Table` 渲染，它由 `rules.Service.Table` 给出：`sub_rules` 里启用的行，兜底恒在最后；管理员没改过时就是默认表 `rules.Table`，输出与改动前逐字节一致；兜底走直连或拒绝时，sing-box 写成最后一条没有条件的规则；代理组只有 `proxy` 与 `auto` 两个；设置里 Clash 语法的自定义规则存在 settings 的 `subscription.custom_rules`，由 `rules.ParseCustom` 解析成与分流表同样的行，排在表前面，渲染器表示不了的类型略过）。渲染之后，有节点时再与这种格式的订阅模板（settings 的 `subscription.template.<格式>`，sing-box 是 JSON、Clash 是 YAML）合并（`subscription.applyTemplate`：对象递归合并、列表模板在前接起来、其余以模板为准）；v2ray 没有模板。节点地址只在用户真有节点时才取。`subscription` 经 `Store`（`app` 用 store 实现）读数据、经 `Settings`（`settings.Service`）取节点地址与面板对外地址（`settings.Service.PublicURL`：基础域名加这次启动的面板端口，面板在用证书时是 https，默认端口省略），不认识 sing-box 服务端配置。订阅地址等于凭据，与分享链接一起只经 `POST /share-links` 给出。
 
-规则集由面板缓存、经 `/sub/<令牌>/rules/<文件>` 提供给客户端，而不是让客户端直连上游：上游（GitHub）在大陆常被墙，客户端却要在连上代理之前下载它。分流表引用的是 Loyalsoldier/clash-rules 的 11 个规则集（上游只有 yaml 文本）：`rules.Updater` 每天本地 3 点（缓存缺失时立即）下载 yaml，原样给 Clash，转成 sing-box 的源格式 JSON 后交给核心 `sing-box rule-set compile`（`core.Manager.Compile`）编成 srs；服务端路由规则引用的 geosite（同一批域名集）与 geoip（Loyalsoldier/geoip 的 srs）一并保鲜。失败只记日志、保留旧文件；yaml 已更新而编译失败时，下一小时用缓存的 yaml 重试，不重复下载。渲染时只有文件已缓存才引用某个规则集，下载地址以面板对外地址（见上）为前缀，没设置时用客户端拉订阅所用的源（`scheme://Host`，协议按 `r.TLS`/`X-Forwarded-Proto` 判断）；没缓存的省略对应的规则（Clash 表末尾的 `GEOIP` 用 mihomo 内置数据，国内流量仍直连），所以规则集的任何故障都不会让订阅失败。
+规则集由面板缓存、经 `/sub/<令牌>/rules/<文件>` 提供给客户端，而不是让客户端直连上游：上游（GitHub）在大陆常被墙，客户端却要在连上代理之前下载它。分流表引用的是 Loyalsoldier/clash-rules 的规则集（目录 `rules.Catalog` 共 13 个，上游只有 yaml 文本；默认表用其中 11 个，`gfw`、`tld-not-cn` 管理员可以自己加）：`rules.Updater` 只下载分流表里启用的规则集（`rules.Service.RuleSets`，改了表经 `Changed()` 立即检查一次，所以新加的马上下载、关掉的不再更新），每天本地 3 点（缓存缺失时立即）下载 yaml，原样给 Clash，转成 sing-box 的源格式 JSON 后交给核心 `sing-box rule-set compile`（`core.Manager.Compile`）编成 srs；服务端路由规则引用的 geosite（同一批域名集）与 geoip（Loyalsoldier/geoip 的 srs）一并保鲜。失败只记日志、保留旧文件；yaml 已更新而编译失败时，下一小时用缓存的 yaml 重试，不重复下载。渲染时只有文件已缓存才引用某个规则集，下载地址以面板对外地址（见上）为前缀，没设置时用客户端拉订阅所用的源（`scheme://Host`，协议按 `r.TLS`/`X-Forwarded-Proto` 判断）；没缓存的省略对应的规则（Clash 表末尾的 `GEOIP` 用 mihomo 内置数据，国内流量仍直连），所以规则集的任何故障都不会让订阅失败。
 
 未验证：Clash 订阅没有用 mihomo 实测过（`mihomo -t`）；sing-box 订阅已用 1.14.7 的 `sing-box check` 通过，规则集用 `rule-set decompile` 确认能还原。
 
@@ -240,7 +241,7 @@ web/src/
   layouts/      外壳：AppLayout（官方 Sidebar 加顶栏，窄屏侧栏是抽屉）、AppSidebar（可收成图标栏）、AppNav 与 SidebarSearch；
                 nav.ts 是菜单与命令面板共用的导航清单（新增菜单项与命令面板的动作只改这里）；RoutingLayout 是「路由」页（路由规则与 DNS）的标题与页内标签
   utils/        纯逻辑（草稿往返、摘要、列表的筛选与统计、引用说明、错误文案、菜单高亮、命令面板的匹配 ...），配 vitest 单元测试
-  views/        页面，一个路由一个文件：HomeView（总览）、InboundsView、UsersView、ConnectionsView、OutboundsView、RouteRulesView、DnsView、CertsView、SettingsView（五个标签）、LoginView
+  views/        页面，一个路由一个文件：HomeView（总览）、InboundsView、UsersView、ConnectionsView、OutboundsView、RouteRulesView、DnsView、CertsView、SettingsView（六个标签：通用、安全与账号、通知、订阅规则管理、订阅模板）、LoginView
   styles/       globals.css：Tailwind 入口与官方 neutral 主题的令牌（CSS 变量，亮色在 :root、暗色在 .dark）
   lib/          utils.ts（cn，类名合并）
   locales/      界面文案：zh-CN（基准）与 en，按功能分文件；en/backend.ts 是后端目录文字的英文译文
