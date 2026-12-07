@@ -12,7 +12,7 @@ import type { Cert } from '../api/certs'
 import { errorText } from '../api/errors'
 import type { Inbound, InboundInput, ProtocolInfo, TlsMode, TransportType } from '../api/inbounds'
 import { t } from '../i18n'
-import { bindableCerts, certMatchHint, expiryText, statusChip } from '../utils/certs'
+import { bindableCerts, certCovers, certMatchHint, expiryText, isWildcard, statusChip } from '../utils/certs'
 import {
   CERT_SOURCES,
   certReady,
@@ -171,14 +171,18 @@ const certItems = computed(() =>
   })),
 )
 // 选证书时把 SNI 填成证书域名：SNI 空着或还是上一张证书的域名（之前自动填的）才改，用户自己写的不动。
-// 泛域名不能当 SNI，此时清掉自动填的值，回到默认的节点地址。
+// 泛域名不能当 SNI：当前 SNI 已被它覆盖的保留（如从 a.example.com 换成 *.example.com），否则清掉回到默认的节点地址。
 function pickCert(id: number) {
   const domainOf = (cid: number | null) => props.certs.find((c) => c.id === cid)?.domain ?? ''
   const prev = domainOf(draft.value.certId)
   draft.value.certId = id
   if (draft.value.tlsServerName && draft.value.tlsServerName !== prev) return
   const next = domainOf(id)
-  draft.value.tlsServerName = next.startsWith('*.') ? '' : next
+  if (isWildcard(next)) {
+    if (!certCovers(next, draft.value.tlsServerName)) draft.value.tlsServerName = ''
+    return
+  }
+  draft.value.tlsServerName = next
 }
 // 默认用面板证书：用得上证书而还没选时，预选第一张已签发的（换协议、换成面板证书来源时同样），直接保存就能用。
 watch(
