@@ -121,11 +121,16 @@ func (s *Service) Listener(ln net.Listener) net.Listener {
 }
 
 // certificate 是握手时出示的证书：基础域名对应的那张。没有时握手失败（客户端看到 TLS 错误，明文不受影响）。
+// SNI 不是基础域名（别的域名指过来、直接用 IP、不带 SNI）也直接拒绝，不出示证书：否则浏览器只弹个证书不匹配的警告，
+// 点"继续访问"就进了面板，"只有基础域名能访问面板"就成了空话。
 func (s *Service) certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	ctx := hello.Context()
 	domain, err := s.cfg.Domain(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if !strings.EqualFold(strings.TrimSuffix(hello.ServerName, "."), domain) {
+		return nil, errors.New("panel HTTPS: SNI is not the panel domain")
 	}
 	c, ok, err := s.cfg.Store.CertFor(ctx, strings.ToLower(domain))
 	if err != nil {
@@ -143,7 +148,7 @@ func (s *Service) certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, err
 }
 
 // Handler 在 h 前面加一道：有证书时，用基础域名访问的明文请求重定向到同一个主机与端口的 HTTPS。
-// 用 IP 或别的主机名访问的不动（那样的 HTTPS 本来也过不了证书校验）。用 307 而不是 301：浏览器不缓存它，
+// 用 IP 或别的主机名访问的不动（明文是证书过期、配错时的退路；它们的 TLS 握手在 certificate 里已被拒绝）。用 307 而不是 301：浏览器不缓存它，
 // 证书没了之后不会还被带去一个打不开的地址。前置代理已经终止了 TLS 的（带 X-Forwarded-Proto）也不重定向，免得循环。
 func (s *Service) Handler(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

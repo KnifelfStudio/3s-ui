@@ -130,7 +130,7 @@ func (fx *fixture) setDomain(d string) {
 
 // served 返回此刻新握手出示的证书序列号；握手失败为 -1。
 func (fx *fixture) served() int64 {
-	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", fx.addr, &tls.Config{InsecureSkipVerify: true}) // 只看出示的是哪张
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", fx.addr, &tls.Config{InsecureSkipVerify: true, ServerName: panelDomain}) // 只看出示的是哪张
 	if err != nil {
 		return -1
 	}
@@ -142,7 +142,7 @@ func (fx *fixture) served() int64 {
 var noRedirect = &http.Client{
 	Timeout:       2 * time.Second,
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	Transport:     &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}},
+	Transport:     &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true, ServerName: panelDomain}},
 }
 
 func (fx *fixture) get(t *testing.T, scheme, host, path string, header http.Header) (*http.Response, string) {
@@ -190,6 +190,22 @@ func TestSamePortServesPlainAndTLS(t *testing.T) {
 	if conn, err := tls.Dial("tcp", fx.addr, &tls.Config{InsecureSkipVerify: true, MaxVersion: tls.VersionTLS11}); err == nil {
 		conn.Close()
 		t.Error("TLS 1.1 handshake succeeded")
+	}
+}
+
+// SNI 不是基础域名的握手（别的域名、IP、没有 SNI）一律失败，不出示证书让浏览器点"继续访问"。
+func TestHandshakeRejectsOtherSNI(t *testing.T) {
+	fx := newFixture(t)
+	fx.useCert()
+	for name, sni := range map[string]string{"other domain": "evil.example.com", "no SNI": "", "parent domain": "example.com"} {
+		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", fx.addr, &tls.Config{InsecureSkipVerify: true, ServerName: sni})
+		if err == nil {
+			conn.Close()
+			t.Errorf("%s: handshake succeeded", name)
+		}
+	}
+	if got := fx.served(); got != 1 {
+		t.Errorf("base domain serial = %d, want 1", got)
 	}
 }
 

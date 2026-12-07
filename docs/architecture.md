@@ -219,7 +219,7 @@ net.Listen ─(PANEL_PROXY_PROTOCOL 时 proxyproto 先剥头)─▶ sniffListene
 Handler：Request.TLS == nil 且没有 X-Forwarded-Proto 且 Host == 基础域名 且找得到证书 ─▶ 307 到 https://<原 Host><原 URI>
 ```
 
-握手时 `GetCertificate` 现读设置里的基础域名，再让 `Store.CertFor` 在证书表里找已签发且覆盖它的证书（精确域名优先于泛域名；`cert.Cert.Covers`），文件由 `keyPair` 缓存并在每次握手时 stat 一下，所以改域名、签发、续签、手工换文件都立即生效，不用重启。没有证书时握手失败而明文照常可用：首次登录、申请证书这条路不会被锁住，证书过期或配错也一样。重定向用 307（浏览器不缓存，证书没了之后不会被带去一个打不开的地址），只对用基础域名访问的明文请求，用 IP 访问不受影响；前置代理已终止 TLS 的（带 `X-Forwarded-Proto`）不重定向，免得循环。`Status`（off / no_cert / on / error）经设置的响应给前端。面板端口改动保存后重启生效，其余都是实时的。
+握手时 `GetCertificate` 现读设置里的基础域名，SNI 不是它（别的域名、IP、不带 SNI）就直接拒绝握手、不出示证书（否则浏览器只弹证书不匹配的警告，点继续就进了面板），是它才让 `Store.CertFor` 在证书表里找已签发且覆盖它的证书（精确域名优先于泛域名；`cert.Cert.Covers`），文件由 `keyPair` 缓存并在每次握手时 stat 一下，所以改域名、签发、续签、手工换文件都立即生效，不用重启。没有证书时握手失败而明文照常可用：首次登录、申请证书这条路不会被锁住，证书过期或配错也一样。重定向用 307（浏览器不缓存，证书没了之后不会被带去一个打不开的地址），只对用基础域名访问的明文请求，用 IP 访问不受影响；前置代理已终止 TLS 的（带 `X-Forwarded-Proto`）不重定向，免得循环。`Status`（off / no_cert / on / error）经设置的响应给前端。面板端口改动保存后重启生效，其余都是实时的。
 
 ## API 约定
 

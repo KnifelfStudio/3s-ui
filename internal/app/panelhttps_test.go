@@ -85,7 +85,7 @@ func panelRoundTrip(t *testing.T, addr string, preamble []byte, secure bool) (bo
 	}
 	conn := net.Conn(raw)
 	if secure {
-		tc := tls.Client(raw, &tls.Config{InsecureSkipVerify: true}) // 自签证书，只看链路
+		tc := tls.Client(raw, &tls.Config{InsecureSkipVerify: true, ServerName: "a.example.com"}) // 自签证书，只看链路
 		if err := tc.Handshake(); err != nil {
 			return "", false
 		}
