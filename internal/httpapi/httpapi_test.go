@@ -23,6 +23,7 @@ import (
 	"github.com/knifelf/3s-ui/internal/notify"
 	"github.com/knifelf/3s-ui/internal/panelhttps"
 	"github.com/knifelf/3s-ui/internal/route"
+	"github.com/knifelf/3s-ui/internal/rules"
 	"github.com/knifelf/3s-ui/internal/secret"
 	"github.com/knifelf/3s-ui/internal/settings"
 	"github.com/knifelf/3s-ui/internal/store"
@@ -224,6 +225,11 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 订阅分流表：真实的 rules.Service 配真实数据库（默认行由 schema.sql 灌入）。
+	subRuleSvc, err := rules.NewService(rules.ServiceConfig{Store: store.NewSubRules(db), Tx: testSubRuleTx{db}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	srv, h, err := build(Config{
 		Static: fstest.MapFS{
 			"index.html":    {Data: []byte(`<html><head></head><body>app</body></html>`)},
@@ -236,6 +242,7 @@ func newHarness(t *testing.T) *harness {
 		Inbounds:       fi,
 		Outbounds:      outboundSvc,
 		RouteRules:     routeRuleSvc,
+		SubRules:       subRuleSvc,
 		DNS:            dnsSvc,
 		Users:          fu,
 		Traffic:        ft,
@@ -692,6 +699,7 @@ func TestNewValidatesConfig(t *testing.T) {
 		Inbounds:       &fakeInbounds{},
 		Outbounds:      &route.Service{},
 		RouteRules:     &route.RuleService{},
+		SubRules:       &rules.Service{},
 		DNS:            &route.DNSService{},
 		Users:          &fakeUsers{},
 		Traffic:        &fakeTraffic{},
@@ -729,6 +737,7 @@ func TestNewValidatesConfig(t *testing.T) {
 		{"missing inbounds", func(c *Config) { c.Inbounds = nil }},
 		{"missing outbounds", func(c *Config) { c.Outbounds = nil }},
 		{"missing route rules", func(c *Config) { c.RouteRules = nil }},
+		{"missing subscription rules", func(c *Config) { c.SubRules = nil }},
 		{"missing DNS", func(c *Config) { c.DNS = nil }},
 		{"missing users", func(c *Config) { c.Users = nil }},
 		{"missing traffic", func(c *Config) { c.Traffic = nil }},
@@ -775,7 +784,8 @@ func TestDefaultCredentialsGateEverything(t *testing.T) {
 	// 令牌只试令牌本来就能用的端点（其余先被 session_required 拦下）。
 	for path, opts := range map[string][]func(*http.Request){
 		"/core": {withCookie(cookie), withBearer(token)}, "/inbounds": {withCookie(cookie), withBearer(token)},
-		"/users": {withCookie(cookie)}, "/settings": {withCookie(cookie)}, "/tokens": {withCookie(cookie)},
+		"/subscription-rules": {withCookie(cookie), withBearer(token)},
+		"/users":              {withCookie(cookie)}, "/settings": {withCookie(cookie)}, "/tokens": {withCookie(cookie)},
 	} {
 		for _, opt := range opts {
 			rec := hn.do("GET", apiPath+path, "", opt)

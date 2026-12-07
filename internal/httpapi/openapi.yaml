@@ -1690,6 +1690,140 @@ paths:
         '422': { $ref: '#/components/responses/ConfigRejected' }
         '500': { $ref: '#/components/responses/StartFailed' }
 
+  /api/v1/subscription-rules:
+    get:
+      operationId: listSubscriptionRules
+      tags: [分流模板]
+      summary: 订阅的分流表
+      description: >-
+        写进 Clash 与 sing-box 订阅的分流规则，自上而下第一条命中的生效；自定义规则（`/subscription/custom-rules`）始终排在它前面，不在这张表里。
+        最后一行是兜底（`MATCH`，没有规则命中的流量），不能关、不能删、不能挪动，只能改去向。`catalog` 是可以添加的 Loyalsoldier 规则集。
+        所有读取令牌都可以用，所有写入只认登录会话。
+      responses:
+        '200':
+          description: 分流表与规则集目录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubscriptionRules' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: addSubscriptionRule
+      tags: [分流模板]
+      summary: 添加一个规则集
+      description: 追加在兜底之前，启用，去向取目录里的默认值。规则集不在目录里、或已在表里时 400。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [set]
+              properties:
+                set: { type: string, description: '目录里的规则集名，如 `gfw`' }
+      responses:
+        '201':
+          description: 新增的行
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubscriptionRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/subscription-rules/order:
+    put:
+      operationId: reorderSubscriptionRules
+      tags: [分流模板]
+      summary: 重排分流表
+      description: '`ids` 必须**恰好**是现有的全部行（多了、少了或重复都是 409 `conflict`，说明列表过时了，重新读取再试）。兜底无论放在哪里都被放回最后。'
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reorder' }
+      responses:
+        '200':
+          description: 新顺序的分流表与规则集目录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubscriptionRules' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/subscription-rules/reset:
+    post:
+      operationId: resetSubscriptionRules
+      tags: [分流模板]
+      summary: 恢复默认分流表
+      description: 整张表回到内置的默认表（Loyalsoldier 白名单模式），全部启用；自定义规则不受影响。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      responses:
+        '200':
+          description: 默认的分流表与规则集目录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubscriptionRules' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/subscription-rules/{id}:
+    put:
+      operationId: updateSubscriptionRule
+      tags: [分流模板]
+      summary: 改一行的去向或启停
+      description: 只改请求里给出的字段。兜底不能停用（409 `subscription_rule_protected`），只能改去向。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                target: { $ref: '#/components/schemas/SubscriptionRuleTarget' }
+                enabled: { type: boolean }
+      responses:
+        '200':
+          description: 更新后的行
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubscriptionRule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: deleteSubscriptionRule
+      tags: [分流模板]
+      summary: 删除一行
+      description: 兜底不能删（409 `subscription_rule_protected`）。删掉的规则集回到目录里，可以再添加。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: 已删除 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /api/v1/route/settings:
     get:
       operationId: getRouteSettings
@@ -3037,6 +3171,8 @@ components:
         - releases_unavailable
         - route_rule_not_found
         - session_required
+        - subscription_rule_not_found
+        - subscription_rule_protected
         - token_not_found
         - too_large
         - too_many_streams
@@ -3659,6 +3795,32 @@ components:
       properties:
         final: { type: string, description: '兜底出站 tag，缺省 `direct`' }
         outbounds: { type: array, items: { type: string }, readOnly: true, description: '可以选作兜底的出站（内置的在前）；PUT 时忽略' }
+    SubscriptionRuleTarget:
+      type: string
+      enum: [proxy, direct, reject]
+      description: 命中后的去向：节点选择组、直连、拒绝
+    SubscriptionRule:
+      type: object
+      required: [id, type, value, target, enabled]
+      properties:
+        id: { type: integer, format: int64 }
+        type: { type: string, enum: [RULE-SET, DOMAIN, GEOIP, MATCH], description: 'RULE-SET 的 `value` 是 Loyalsoldier 规则集名；MATCH 是兜底，`value` 为空' }
+        value: { type: string }
+        target: { $ref: '#/components/schemas/SubscriptionRuleTarget' }
+        enabled: { type: boolean }
+    SubscriptionRuleSet:
+      type: object
+      required: [name, behavior, target]
+      properties:
+        name: { type: string }
+        behavior: { type: string, enum: [domain, ipcidr, classical] }
+        target: { $ref: '#/components/schemas/SubscriptionRuleTarget' }
+    SubscriptionRules:
+      type: object
+      required: [rules, catalog]
+      properties:
+        rules: { type: array, items: { $ref: '#/components/schemas/SubscriptionRule' }, description: '按匹配顺序，最后一行是兜底' }
+        catalog: { type: array, items: { $ref: '#/components/schemas/SubscriptionRuleSet' }, description: '可以添加的规则集（含已在表里的）；target 是添加时的默认去向' }
     CustomRules:
       type: object
       required: [rules]

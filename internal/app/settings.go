@@ -126,9 +126,9 @@ func (s subscriptionStore) SetText(ctx context.Context, key, text string) error 
 	return store.NewSettings(s.db).Set(ctx, key, text)
 }
 
-func newSubscriptionService(db *store.DB, settings subscription.Settings, ruleSets subscription.RuleSets, log *slog.Logger) (*subscription.Service, error) {
+func newSubscriptionService(db *store.DB, settings subscription.Settings, ruleSets subscription.RuleSets, table subscription.Table, log *slog.Logger) (*subscription.Service, error) {
 	svc, err := subscription.NewService(subscription.Config{
-		Store: subscriptionStore{shareSource{db: db}}, Settings: settings, RuleSets: ruleSets, Log: log,
+		Store: subscriptionStore{shareSource{db: db}}, Settings: settings, RuleSets: ruleSets, Table: table, Log: log,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("subscription service: %w", err)

@@ -18,6 +18,7 @@ import (
 	"github.com/knifelf/3s-ui/internal/logbuf"
 	"github.com/knifelf/3s-ui/internal/notify"
 	"github.com/knifelf/3s-ui/internal/route"
+	"github.com/knifelf/3s-ui/internal/rules"
 	"github.com/knifelf/3s-ui/internal/selfupdate"
 	"github.com/knifelf/3s-ui/internal/settings"
 	"github.com/knifelf/3s-ui/internal/subscription"
@@ -73,6 +74,7 @@ func (s *server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		ti *tgbot.InputError
 		pu *selfupdate.InputError
 		bs *subscription.InputError
+		ri *rules.InputError
 		pn *selfupdate.UnsupportedError
 	)
 	if status, code, message, ok := turnstileError(err); ok {
@@ -106,6 +108,14 @@ func (s *server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeErrorBody(w, http.StatusBadRequest, "invalid_input", ii.Msg)
 	case errors.As(err, &ic):
 		writeErrorBody(w, http.StatusConflict, "conflict", ic.Msg)
+	case errors.As(err, &ri):
+		writeErrorBody(w, http.StatusBadRequest, "invalid_input", ri.Msg)
+	case errors.Is(err, rules.ErrProtected):
+		writeErrorBody(w, http.StatusConflict, "subscription_rule_protected", rules.ErrProtected.Error())
+	case errors.Is(err, rules.ErrStale):
+		writeErrorBody(w, http.StatusConflict, "conflict", rules.ErrStale.Error())
+	case errors.Is(err, rules.ErrRowNotFound):
+		writeErrorBody(w, http.StatusNotFound, "subscription_rule_not_found", "no such subscription rule")
 	case errors.As(err, &oi):
 		writeErrorBody(w, http.StatusBadRequest, "invalid_input", oi.Msg)
 	case errors.As(err, &oc):

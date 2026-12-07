@@ -186,14 +186,19 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 	if err != nil {
 		return err
 	}
+	subRuleSvc, err := newSubRuleService(db)
+	if err != nil {
+		return err
+	}
 	ruleUpdater, err := rules.NewUpdater(rules.UpdaterConfig{
 		Cache: ruleCache, Fetch: rules.NewHTTPFetcher(), Compile: coreMgr,
+		Table: subRuleSvc, TableChanged: subRuleSvc.Changed(),
 		Routes: routeRuleSvc, RoutesChanged: routeRuleSvc.Changed(), RouteSetsAdded: applyAfterRuleSets(db, coreMgr, log), Log: log,
 	})
 	if err != nil {
 		return fmt.Errorf("rule set updater: %w", err)
 	}
-	subSvc, err := newSubscriptionService(db, settingsSvc, ruleCache, log)
+	subSvc, err := newSubscriptionService(db, settingsSvc, ruleCache, subRuleSvc, log)
 	if err != nil {
 		return err
 	}
@@ -228,7 +233,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 		return err
 	}
 	handler, err := httpapi.New(httpapi.Config{
-		Static: web.FS(), PanelPath: panelPath, Auth: authSvc, Core: coreMgr, CoreVersions: coreVersions, Inbounds: inboundSvc, Outbounds: outboundSvc, RouteRules: routeRuleSvc, DNS: dnsSvc, Users: userSvc,
+		Static: web.FS(), PanelPath: panelPath, Auth: authSvc, Core: coreMgr, CoreVersions: coreVersions, Inbounds: inboundSvc, Outbounds: outboundSvc, RouteRules: routeRuleSvc, SubRules: subRuleSvc, DNS: dnsSvc, Users: userSvc,
 		Traffic: trafficSvc, Connections: conns.NewService(core.NewConnSource(coreMgr, connUsers)), Health: healthSvc, Settings: settingsSvc, Share: shareSvc, Subscriptions: subSvc, Certs: certSvc, System: sampler,
 		PanelHTTPS: panelHTTPS, Restart: restart, Backup: backupSvc, BackupSchedule: scheduler, Notify: notifier, TgBot: bot, PanelUpdate: panelUpdate, Turnstile: turnstileSvc,
 		Logs: newLogService(db, coreMgr, level, panelLogs, coreLogs), Log: log,

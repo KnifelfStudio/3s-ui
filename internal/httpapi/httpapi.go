@@ -44,9 +44,10 @@ type Config struct {
 	// CoreVersions 是核心的版本管理：已安装的版本、发行版、安装、上传、切换、回滚。
 	CoreVersions CoreVersionService
 	Inbounds     InboundService
-	Outbounds    OutboundService  // 出站（路由，5.1）
-	RouteRules   RouteRuleService // 路由规则与兜底出站（5.2）
-	DNS          DNSService       // sing-box 服务端的 DNS（5.3）
+	Outbounds    OutboundService         // 出站（路由，5.1）
+	RouteRules   RouteRuleService        // 路由规则与兜底出站（5.2）
+	SubRules     SubscriptionRuleService // 订阅的分流表（设置里的「订阅规则管理」）
+	DNS          DNSService              // sing-box 服务端的 DNS（5.3）
 	Users        UserService
 	Traffic      TrafficService
 	Connections  ConnService   // 在线连接（6.2）
@@ -114,9 +115,9 @@ func build(cfg Config) (*server, http.Handler, error) {
 	if !settings.ValidPanelPath(cfg.PanelPath) {
 		return nil, nil, fmt.Errorf("panel path %q is invalid: want 1-64 characters of [A-Za-z0-9_-], not \"sub\"", cfg.PanelPath)
 	}
-	if cfg.Auth == nil || cfg.Core == nil || cfg.CoreVersions == nil || cfg.Inbounds == nil || cfg.Outbounds == nil || cfg.RouteRules == nil || cfg.DNS == nil || cfg.Users == nil || cfg.Traffic == nil || cfg.Connections == nil || cfg.Health == nil || cfg.Settings == nil ||
+	if cfg.Auth == nil || cfg.Core == nil || cfg.CoreVersions == nil || cfg.Inbounds == nil || cfg.Outbounds == nil || cfg.RouteRules == nil || cfg.SubRules == nil || cfg.DNS == nil || cfg.Users == nil || cfg.Traffic == nil || cfg.Connections == nil || cfg.Health == nil || cfg.Settings == nil ||
 		cfg.Share == nil || cfg.Subscriptions == nil || cfg.Certs == nil || cfg.System == nil || cfg.PanelHTTPS == nil || cfg.Restart == nil || cfg.Backup == nil || cfg.BackupSchedule == nil || cfg.Notify == nil || cfg.TgBot == nil || cfg.Logs == nil || cfg.PanelUpdate == nil || cfg.Turnstile == nil || cfg.Static == nil || cfg.Log == nil {
-		return nil, nil, errors.New("httpapi: Static, Auth, Core, CoreVersions, Inbounds, Outbounds, RouteRules, DNS, Users, Traffic, Connections, Health, Settings, Share, Subscriptions, Certs, System, PanelHTTPS, Restart, Backup, BackupSchedule, Notify, TgBot, Logs, PanelUpdate, Turnstile and Log are required")
+		return nil, nil, errors.New("httpapi: Static, Auth, Core, CoreVersions, Inbounds, Outbounds, RouteRules, SubRules, DNS, Users, Traffic, Connections, Health, Settings, Share, Subscriptions, Certs, System, PanelHTTPS, Restart, Backup, BackupSchedule, Notify, TgBot, Logs, PanelUpdate, Turnstile and Log are required")
 	}
 	s := &server{cfg: cfg, base: "/" + cfg.PanelPath + "/", humanLimit: newHumanLimiter()}
 
@@ -209,6 +210,12 @@ func (s *server) panel() http.Handler {
 	api.Handle("PUT /api/v1/route-rules/{id}", s.requireSession(s.handleUpdateRouteRule))
 	api.Handle("PATCH /api/v1/route-rules/{id}", s.requireSession(s.handleSetRouteRuleEnabled))
 	api.Handle("DELETE /api/v1/route-rules/{id}", s.requireSession(s.handleDeleteRouteRule))
+	api.Handle("GET /api/v1/subscription-rules", s.requireAuth(s.handleListSubscriptionRules))
+	api.Handle("POST /api/v1/subscription-rules", s.requireSession(s.handleAddSubscriptionRule))
+	api.Handle("PUT /api/v1/subscription-rules/order", s.requireSession(s.handleReorderSubscriptionRules))
+	api.Handle("POST /api/v1/subscription-rules/reset", s.requireSession(s.handleResetSubscriptionRules))
+	api.Handle("PUT /api/v1/subscription-rules/{id}", s.requireSession(s.handleUpdateSubscriptionRule))
+	api.Handle("DELETE /api/v1/subscription-rules/{id}", s.requireSession(s.handleDeleteSubscriptionRule))
 	api.Handle("GET /api/v1/route/settings", s.requireAuth(s.handleGetRouteSettings))
 	api.Handle("PUT /api/v1/route/settings", s.requireSession(s.handleUpdateRouteSettings))
 	// DNS：读取（类型与条件定义、服务器、规则、设置）令牌也可以用，里面没有凭据。所有写入只认登录会话，理由同路由规则：

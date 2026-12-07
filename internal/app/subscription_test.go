@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,7 @@ type subscriptionStack struct {
 	*inboundStack
 	users  *user.Service
 	subs   *subscription.Service
+	table  *rules.Service
 	cache  rules.Cache
 	userID int64
 }
@@ -54,11 +56,15 @@ func newSubscriptionStack(t *testing.T) *subscriptionStack {
 		t.Fatal(err)
 	}
 	cache := rules.Cache{Dir: filepath.Join(s.cfg.DataDir, "rules")}
-	subs, err := newSubscriptionService(s.db, settingsSvc, cache, nil)
+	table, err := newSubRuleService(s.db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &subscriptionStack{inboundStack: s, users: users, subs: subs, cache: cache, userID: u.ID}
+	subs, err := newSubscriptionService(s.db, settingsSvc, cache, table, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &subscriptionStack{inboundStack: s, users: users, subs: subs, table: table, cache: cache, userID: u.ID}
 }
 
 func (s *subscriptionStack) token(t *testing.T) string {
@@ -183,4 +189,57 @@ type failingCompiler struct{}
 
 func (failingCompiler) Compile(context.Context, []byte) ([]byte, error) {
 	return nil, errors.New("no sing-box")
+}
+
+// 验收：订阅规则管理里的改动（关掉、改去向、新增规则集）反映在之后拉取的订阅里，
+// 并且规则集更新器要下载的集合随之变化（新增的 gfw 要下载，关掉的 google 不再下载）。
+func TestSubscriptionFollowsManagedTable(t *testing.T) {
+	ctx := context.Background()
+	st := newSubscriptionStack(t)
+	tok := st.token(t)
+	if err := store.NewSettings(st.db).Set(ctx, settings.KeyDomain, "panel.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(st.cache.Dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"loyalsoldier-google.srs", "loyalsoldier-gfw.srs"} {
+		if err := os.WriteFile(filepath.Join(st.cache.Dir, f), []byte("SRS"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if body, err := st.render(tok, "sing-box"); err != nil || !strings.Contains(body, "loyalsoldier-google") || strings.Contains(body, "loyalsoldier-gfw") {
+		t.Fatalf("default table: err %v\n%s", err, body)
+	}
+
+	gfw, err := st.table.Add(ctx, "gfw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := st.table.List(ctx)
+	off := false
+	for _, r := range rows {
+		if r.Type == "RULE-SET" && r.Value == "google" {
+			if _, err := st.table.Update(ctx, r.ID, rules.Patch{Enabled: &off}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	body, err := st.render(tok, "sing-box")
+	if err != nil || strings.Contains(body, "loyalsoldier-google") || !strings.Contains(body, "/rules/loyalsoldier-gfw.srs") {
+		t.Fatalf("after editing the table: err %v\n%s", err, body)
+	}
+	sets, err := st.table.RuleSets(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(sets, rules.Set{Kind: rules.Loyalsoldier, Name: "gfw"}) || slices.Contains(sets, rules.Set{Kind: rules.Loyalsoldier, Name: "google"}) {
+		t.Errorf("updater sets = %v, want gfw and not google", sets)
+	}
+	if _, err := st.table.Update(ctx, gfw.ID, rules.Patch{Enabled: &off}); err != nil {
+		t.Fatal(err)
+	}
+	if body, _ := st.render(tok, "clash"); strings.Contains(body, "gfw") {
+		t.Errorf("a disabled rule set is still in the clash subscription:\n%s", body)
+	}
 }
