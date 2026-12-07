@@ -428,8 +428,9 @@ func (s *Supervisor) pump(r *run, pr *os.File, done chan<- struct{}) {
 			r.last = text
 		}
 		if readyLine.MatchString(text) {
-			r.markReady()
+			// 先置状态再放行 WaitReady：反过来的话，WaitReady 的调用方被唤醒后读 Status 可能还看到 starting。
 			s.setRunning(r)
+			r.markReady()
 		}
 	}
 }
