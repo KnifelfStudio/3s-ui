@@ -1,7 +1,7 @@
 import type { RouteLocationRaw } from 'vue-router'
 
 /** 设置页的标签，也是菜单里「面板设置」各子项的键；顺序就是显示顺序。 */
-export const SETTINGS_TABS = ['general', 'security', 'notify', 'template'] as const
+export const SETTINGS_TABS = ['general', 'security', 'notify', 'rules', 'template'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /** `?tab=` 的取值：缺省与未知值都当作通用；同一个参数写了几次时取第一个。 */

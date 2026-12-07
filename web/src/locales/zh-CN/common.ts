@@ -56,6 +56,7 @@ export default {
     general: '通用',
     security: '安全与账号',
     notify: '通知',
+    rules: '订阅规则管理',
     template: '订阅模板',
     about: '关于',
     logout: '退出登录',

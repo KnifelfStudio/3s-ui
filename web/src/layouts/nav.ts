@@ -10,6 +10,7 @@ import {
   File,
   House,
   IdCard,
+  ListFilter,
   Save,
   Settings,
   ShieldCheck,
@@ -44,6 +45,7 @@ const settingsIcons: Record<SettingsTab, Component> = {
   general: Wrench,
   security: ShieldCheck,
   notify: Bell,
+  rules: ListFilter,
   template: Code,
 }
 
@@ -61,7 +63,7 @@ export const nav: NavItem[] = [
     name: 'settingsGroup',
     label: 'settings',
     icon: Settings,
-    // 子项就是设置页的五个标签：键是标签名，不是路由名（路由都是 settings）。
+    // 子项就是设置页的各个标签：键是标签名，不是路由名（路由都是 settings）。
     children: SETTINGS_TABS.map((tab) => ({ name: tab, icon: settingsIcons[tab], to: settingsTabRoute(tab) })),
   },
 ]
