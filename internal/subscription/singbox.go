@@ -86,7 +86,7 @@ func (singBox) Render(p Profile) ([]byte, error) {
 			}
 			outbounds = append(outbounds, o)
 		}
-		moreRules, dnsRules, ruleSets := singBoxRouting(p.Custom, p.RuleSets)
+		moreRules, dnsRules, ruleSets := singBoxRouting(p.Custom, p.Table, p.RuleSets)
 		routeRules = append(routeRules, moreRules...)
 		if len(dnsRules) > 0 {
 			dns["rules"] = dnsRules
@@ -104,14 +104,14 @@ func (singBox) Render(p Profile) ([]byte, error) {
 	return json.MarshalIndent(cfg, "", "  ")
 }
 
-// singBoxRouting 把自定义规则与分流表（rules.Table，自定义的在前）写成路由规则、DNS 规则与规则集定义：每个 Loyalsoldier 规则集是一条规则，
+// singBoxRouting 把自定义规则与分流表（自定义的在前）写成路由规则、DNS 规则与规则集定义：每个 Loyalsoldier 规则集是一条规则，
 // 规则集定义是面板编译好的 srs（远程）。拿不到文件的规则集连同它的规则一起省略（sing-box 没有内置的同名数据）。
 // 表里的 GEOIP 行不写：sing-box 没有内置的 GEOIP 数据，局域网与国内网段由 lancidr、cncidr 两个规则集覆盖；
-// MATCH 就是 route.final，也不写。
+// 兜底 MATCH 走代理时就是 route.final（不写）；走直连或拒绝时写成最后一条没有条件的规则（final 只能是出站，拒绝不是出站）。
 // 域名类的规则（域名行为的规则集与 DOMAIN 行）另抄一份进 DNS 规则：直连的域名用本地 DNS 解析（拿到离自己近的 CDN 地址，也不必绕代理），
 // 走代理的用远端；网段类与进程名的不进 DNS（1.14 起 DNS 规则按 IP 匹配要改用应答匹配），拒绝的不用解析。
-func singBoxRouting(custom []rules.Entry, sets map[rules.Set]string) (route, dnsRules, ruleSets []any) {
-	for _, e := range slices.Concat(custom, rules.Table()) {
+func singBoxRouting(custom, table []rules.Entry, sets map[rules.Set]string) (route, dnsRules, ruleSets []any) {
+	for _, e := range slices.Concat(custom, table) {
 		match := map[string]any{}
 		domain := true // 能进 DNS 规则
 		switch e.Type {
@@ -126,22 +126,18 @@ func singBoxRouting(custom []rules.Entry, sets map[rules.Set]string) (route, dns
 			domain = rules.IsDomainSet(e.Value)
 		case "DOMAIN":
 			match["domain"] = []string{e.Value}
-		default: // 自定义规则的其他类型；GEOIP、GEOSITE（sing-box 没有内置数据）与 MATCH（就是 route.final）不写
+		case "MATCH":
+			if e.Target != rules.Proxy {
+				route = append(route, sbTarget(map[string]any{}, e.Target))
+			}
+			continue
+		default: // 自定义规则的其他类型；GEOIP、GEOSITE（sing-box 没有内置数据）不写
 			var ok bool
 			if domain, ok = sbCustomMatch(e, match); !ok {
 				continue
 			}
 		}
-		rule := maps.Clone(match)
-		switch e.Target {
-		case rules.Reject:
-			rule["action"] = "reject"
-		case rules.Direct:
-			rule["outbound"] = sbDirect
-		default:
-			rule["outbound"] = sbSelect
-		}
-		route = append(route, rule)
+		route = append(route, sbTarget(maps.Clone(match), e.Target))
 		if e.Target != rules.Reject && domain {
 			server := "remote"
 			if e.Target == rules.Direct {
@@ -152,6 +148,19 @@ func singBoxRouting(custom []rules.Entry, sets map[rules.Set]string) (route, dns
 		}
 	}
 	return route, dnsRules, ruleSets
+}
+
+// sbTarget 给路由规则 rule 写上命中后的去向。
+func sbTarget(rule map[string]any, t rules.Target) map[string]any {
+	switch t {
+	case rules.Reject:
+		rule["action"] = "reject"
+	case rules.Direct:
+		rule["outbound"] = sbDirect
+	default:
+		rule["outbound"] = sbSelect
+	}
+	return rule
 }
 
 // sbCustomMatch 把自定义规则（rules.ParseCustom）里 sing-box 写得出的类型写成路由规则的匹配字段，返回它是否域名类

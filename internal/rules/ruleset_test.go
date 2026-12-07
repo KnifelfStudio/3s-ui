@@ -397,3 +397,57 @@ func (m *mutableRouteSets) RuleSets(context.Context) ([]Set, error) {
 	defer m.mu.Unlock()
 	return m.sets, nil
 }
+
+// 下载哪些规则集由 Table 给的（订阅分流表里启用的行）决定，不再是写死的默认表：只下载 gfw，默认表里的其他集合不请求。
+func TestUpdaterDownloadsEnabledTableSets(t *testing.T) {
+	gfw := Set{Loyalsoldier, "gfw"}
+	files := map[string]string{upstreamURL(gfw, YAML): "payload:\n  - '+.gfw.example'\n"}
+	fetch := &fakeFetcher{files: files}
+	u, cache := newTestUpdater(t, UpdaterConfig{
+		Fetch: fetch, Compile: &fakeCompiler{}, Now: func() time.Time { return at(10, 4, 0) },
+		Table: fixedRouteSets{gfw},
+	})
+	if err := u.Update(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !cache.Has(gfw, YAML) || !cache.Has(gfw, SRS) {
+		t.Error("gfw was not downloaded")
+	}
+	for _, url := range fetch.calls {
+		if url != upstreamURL(gfw, YAML) {
+			t.Errorf("unexpected download %s", url)
+		}
+	}
+}
+
+// 分流表变了：Run 不等下一个间隔，马上下载新启用的规则集。
+func TestUpdaterRunsOnTableChange(t *testing.T) {
+	google, gfw := Set{Loyalsoldier, "google"}, Set{Loyalsoldier, "gfw"}
+	files := tableFiles()
+	files[upstreamURL(gfw, YAML)] = "payload:\n  - '+.gfw.example'\n"
+	table := &mutableRouteSets{sets: []Set{google}}
+	changed := make(chan struct{}, 1)
+	u, cache := newTestUpdater(t, UpdaterConfig{
+		Fetch: &fakeFetcher{files: files}, Compile: &fakeCompiler{}, Every: time.Hour,
+		Table: table, TableChanged: changed,
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { u.Run(ctx); close(done) }()
+	waitFor := func(s Set, why string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for !cache.Has(s, SRS) {
+			if time.Now().After(deadline) {
+				t.Fatal(why)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	waitFor(google, "the first check did not download the enabled sets")
+	table.set(google, gfw)
+	changed <- struct{}{}
+	waitFor(gfw, "a table change did not trigger a download")
+	cancel()
+	<-done
+}

@@ -129,12 +129,21 @@ type RouteSets interface {
 	RuleSets(ctx context.Context) ([]Set, error)
 }
 
+// TableSource 给出订阅分流表里启用的规则集，*Service 实现。
+type TableSource interface {
+	RuleSets(ctx context.Context) ([]Set, error)
+}
+
 // UpdaterConfig 是 Updater 的依赖；Cache、Fetch、Compile 必填，其余取默认。
 type UpdaterConfig struct {
 	Cache   Cache
 	Fetch   Fetcher
 	Compile Compiler
 	Every   time.Duration // 检查间隔，默认 1 小时
+	// Table 是订阅分流表里启用的规则集（管理员在设置里增删、启停），可以为空：为空时按默认表引用的集合（TableSets）。
+	Table TableSource
+	// TableChanged 有信号时立即检查（Service.Changed：改了分流表），可以为空。
+	TableChanged <-chan struct{}
 	// Routes 是服务端路由规则引用的规则集，可以为空。它们只需要 sing-box 的 srs 一种格式。
 	Routes RouteSets
 	// RoutesChanged 有信号时立即检查（RuleService.Changed：改了路由规则），可以为空。
@@ -172,7 +181,7 @@ func NewUpdater(cfg UpdaterConfig) (*Updater, error) {
 	return &Updater{cfg: cfg, fails: faillog.New(cfg.Log, "rule set update failed, keeping the cached files", "rule set update recovered")}, nil
 }
 
-// Run 立即检查一次，之后每隔 Every、以及每次 RoutesChanged 有信号时检查一次，直到 ctx 取消。
+// Run 立即检查一次，之后每隔 Every、以及每次 RoutesChanged 或 TableChanged 有信号时检查一次，直到 ctx 取消。
 // 改了路由规则要马上下载：规则集没缓存时引用它的规则进不了 sing-box 配置。检查间隔比一天短得多，失败的按这个间隔重试。
 func (u *Updater) Run(ctx context.Context) {
 	t := time.NewTicker(u.cfg.Every)
@@ -186,6 +195,7 @@ func (u *Updater) Run(ctx context.Context) {
 			return
 		case <-t.C:
 		case <-u.cfg.RoutesChanged:
+		case <-u.cfg.TableChanged:
 		}
 	}
 }
@@ -197,6 +207,15 @@ func (u *Updater) Update(ctx context.Context) error {
 	sets := TableSets()
 	route := map[Set]bool{} // 路由规则要用的集合
 	var errs []error
+	if u.cfg.Table != nil {
+		ts, err := u.cfg.Table.RuleSets(ctx)
+		if err != nil {
+			// 读不到就退回默认表引用的集合：宁可多下载，也不让订阅引用的规则集过期。
+			errs = append(errs, fmt.Errorf("read the subscription rules: %w", err))
+		} else {
+			sets = ts
+		}
+	}
 	if u.cfg.Routes != nil {
 		rs, err := u.cfg.Routes.RuleSets(ctx)
 		if err != nil {

@@ -229,7 +229,7 @@ func TestSingBoxGroups(t *testing.T) {
 			for _, name := range tt.nodes {
 				nodes = append(nodes, testNode(inbound.Inbound{Name: name, Protocol: inbound.Trojan, TLS: testCert}, "node.example.com"))
 			}
-			body, err := singBox{}.Render(Profile{Nodes: nodes})
+			body, err := singBox{}.Render(Profile{Nodes: nodes, Table: rules.Table()})
 			if err != nil {
 				t.Fatal(err)
 			}

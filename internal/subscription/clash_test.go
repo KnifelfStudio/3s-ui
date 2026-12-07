@@ -246,7 +246,7 @@ func TestClashGroupsAndRules(t *testing.T) {
 			for _, name := range tt.nodes {
 				nodes = append(nodes, testNode(inbound.Inbound{Name: name, Protocol: inbound.Trojan, TLS: testCert}, "node.example.com"))
 			}
-			body, err := clash{}.Render(Profile{Nodes: nodes})
+			body, err := clash{}.Render(Profile{Nodes: nodes, Table: rules.Table()})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -353,6 +353,7 @@ func tableProfile(f rules.Format) Profile {
 	p := Profile{
 		Nodes:    []share.Node{testNode(inbound.Inbound{Name: "hk", Protocol: inbound.Trojan, TLS: testCert}, "node.example.com")},
 		RuleSets: map[rules.Set]string{},
+		Table:    rules.Table(),
 	}
 	for _, s := range rules.TableSets() {
 		p.RuleSets[s] = "https://p.example.com/r/" + s.File(f)

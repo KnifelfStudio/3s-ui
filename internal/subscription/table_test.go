@@ -188,7 +188,7 @@ func TestRuleSetLinksBase(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			links, err := svc.ruleSetLinks(context.Background(), formatSingBox, rules.SRS, tt.origin, "/sub/t/rules/")
+			links, err := svc.ruleSetLinks(context.Background(), formatSingBox, rules.SRS, rules.Table(), tt.origin, "/sub/t/rules/")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -200,5 +200,166 @@ func TestRuleSetLinksBase(t *testing.T) {
 				t.Errorf("link = %q (present %v), want %q", got, ok, want)
 			}
 		})
+	}
+}
+
+// customTable 是管理员改过的分流表：reject 关掉（不在表里）、private 改成拒绝、加了 gfw、兜底直连。
+func customTable(f rules.Format) Profile {
+	p := tableProfile(f)
+	p.Table = []rules.Entry{
+		{Type: "RULE-SET", Value: "private", Target: rules.Reject},
+		{Type: "RULE-SET", Value: "gfw", Target: rules.Proxy},
+		{Type: "RULE-SET", Value: "google", Target: rules.Direct},
+		{Type: "MATCH", Target: rules.Direct},
+	}
+	p.RuleSets = map[rules.Set]string{}
+	for _, name := range []string{"private", "gfw", "google", "reject"} { // reject 有文件，但表里没有它
+		s := rules.Set{Kind: rules.Loyalsoldier, Name: name}
+		p.RuleSets[s] = "https://p.example.com/r/" + s.File(f)
+	}
+	return p
+}
+
+// 渲染器只看 Profile.Table：顺序、去向、增删、兜底去向都照表走；表里没有的规则集即使有文件也不写。
+func TestClashFollowsTable(t *testing.T) {
+	body, err := clash{}.Render(customTable(rules.YAML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := parseClash(t, body)
+	want := []string{"RULE-SET,private,REJECT", "RULE-SET,gfw,PROXY", "RULE-SET,google,DIRECT", "MATCH,DIRECT"}
+	if got := clashRuleLines(t, cfg); !reflect.DeepEqual(got, want) {
+		t.Errorf("rules = %q\nwant %q", got, want)
+	}
+	providers, _ := cfg["rule-providers"].(map[string]any)
+	if len(providers) != 3 || providers["gfw"] == nil || providers["reject"] != nil {
+		t.Errorf("rule-providers = %v, want private, gfw, google", providers)
+	}
+}
+
+func TestSingBoxFollowsTable(t *testing.T) {
+	body, err := singBox{}.Render(customTable(rules.SRS))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := parseConfig(t, body)
+	want := []map[string]any{
+		{"rule_set": []any{"loyalsoldier-private"}, "action": "reject"},
+		{"rule_set": []any{"loyalsoldier-gfw"}, "outbound": "proxy"},
+		{"rule_set": []any{"loyalsoldier-google"}, "outbound": "direct"},
+		{"outbound": "direct"}, // 兜底直连
+	}
+	if got := routeRuleList(t, cfg); !reflect.DeepEqual(got[3:], want) {
+		t.Errorf("route rules after the fixed ones = %v\nwant %v", got[3:], want)
+	}
+	defs, _ := cfg["route"].(map[string]any)["rule_set"].([]any)
+	if len(defs) != 3 || strings.Contains(string(body), "loyalsoldier-reject") {
+		t.Errorf("rule set definitions = %v, want private, gfw, google only", defs)
+	}
+}
+
+// 兜底拒绝：sing-box 的 final 只能是出站，拒绝写成最后一条没有条件的拒绝规则。
+func TestSingBoxMatchReject(t *testing.T) {
+	p := tableProfile(rules.SRS)
+	p.Table = []rules.Entry{{Type: "MATCH", Target: rules.Reject}}
+	body, err := singBox{}.Render(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rr := routeRuleList(t, parseConfig(t, body))
+	if last := rr[len(rr)-1]; !reflect.DeepEqual(last, map[string]any{"action": "reject"}) {
+		t.Errorf("last route rule = %v, want a bare reject", last)
+	}
+}
+
+// 表里只剩兜底：没有规则集定义，订阅仍然合法。
+func TestRenderersOnlyMatch(t *testing.T) {
+	p := tableProfile(rules.YAML)
+	p.Table = []rules.Entry{{Type: "MATCH", Target: rules.Proxy}}
+	body, err := clash{}.Render(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := parseClash(t, body)
+	if got := clashRuleLines(t, cfg); !reflect.DeepEqual(got, []string{"MATCH,PROXY"}) || cfg["rule-providers"] != nil {
+		t.Errorf("clash rules = %q, rule-providers = %v", got, cfg["rule-providers"])
+	}
+	body, err = singBox{}.Render(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sb := parseConfig(t, body)
+	if sb["route"].(map[string]any)["rule_set"] != nil || sb["http_clients"] != nil || sb["route"].(map[string]any)["final"] != "proxy" {
+		t.Errorf("sing-box route = %v", sb["route"])
+	}
+}
+
+// 自定义规则永远在表前面，表怎么改都一样。
+func TestSingBoxCustomRulesComeFirst(t *testing.T) {
+	p := customTable(rules.SRS)
+	var err error
+	if p.Custom, err = rules.ParseCustom("DOMAIN-SUFFIX,knifelf.club,DIRECT"); err != nil {
+		t.Fatal(err)
+	}
+	body, err := singBox{}.Render(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := routeRuleList(t, parseConfig(t, body))[3]
+	if !reflect.DeepEqual(got, map[string]any{"domain_suffix": []any{"knifelf.club"}, "outbound": "direct"}) {
+		t.Errorf("first rule = %v", got)
+	}
+}
+
+type fakeTable struct {
+	entries []rules.Entry
+	err     error
+}
+
+func (f fakeTable) Table(context.Context) ([]rules.Entry, error) { return f.entries, f.err }
+
+// Service 从 Config.Table 取表来渲染；没配时是默认表；取表失败时订阅失败，而不是悄悄换成默认表。
+func TestRenderUsesTable(t *testing.T) {
+	render := func(tbl Table) (string, error) {
+		svc, err := NewService(Config{Store: newStore(), Settings: fakeSettings{host: "n.example.com", publicURL: "https://p.example.com"}, RuleSets: rules.Cache{Dir: t.TempDir()}, Table: tbl})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := svc.Render(context.Background(), Request{Token: "tok-alice", Host: "sub.example.com", Format: "clash"})
+		return string(r.Body), err
+	}
+	body, err := render(fakeTable{entries: []rules.Entry{{Type: "DOMAIN", Value: "a.example", Target: rules.Reject}, {Type: "MATCH", Target: rules.Direct}}})
+	if err != nil || !strings.Contains(body, "DOMAIN,a.example,REJECT") || !strings.Contains(body, "MATCH,DIRECT") || strings.Contains(body, "GEOIP,CN") {
+		t.Errorf("custom table: err %v\n%s", err, body)
+	}
+	body, err = render(nil)
+	if err != nil || !strings.Contains(body, "GEOIP,CN,DIRECT") || !strings.Contains(body, "MATCH,PROXY") {
+		t.Errorf("default table: err %v\n%s", err, body)
+	}
+	boom := errors.New("boom")
+	if _, err := render(fakeTable{err: boom}); !errors.Is(err, boom) {
+		t.Errorf("table error: %v, want it returned", err)
+	}
+}
+
+// 规则集下载地址只给表里启用的规则集。
+func TestRuleSetLinksFollowTable(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"gfw", "google"} {
+		if err := os.WriteFile(filepath.Join(dir, rules.Set{Kind: rules.Loyalsoldier, Name: name}.File(rules.SRS)), []byte("SRS"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc, err := NewService(Config{Store: newStore(), Settings: fakeSettings{publicURL: "https://p.example.com"}, RuleSets: rules.Cache{Dir: dir}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := []rules.Entry{{Type: "RULE-SET", Value: "gfw", Target: rules.Proxy}, {Type: "MATCH", Target: rules.Proxy}}
+	links, err := svc.ruleSetLinks(context.Background(), formatSingBox, rules.SRS, table, "", "/r/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(links) != 1 || links[rules.Set{Kind: rules.Loyalsoldier, Name: "gfw"}] == "" {
+		t.Errorf("links = %v, want only gfw", links)
 	}
 }

@@ -17,7 +17,7 @@ import (
 // 也不能连没有 TLS 的 Trojan（Trojan 在 mihomo 里强制 TLS）；这些节点由 Unsupported 报告、Service 跳过。
 //
 // 骨架是两个策略组：PROXY（选择组，首位是 auto，其后是全部节点）与 auto（自动测速，成员是全部节点）。
-// 规则照分流表（rules.Table，取自 Loyalsoldier/clash-rules 的白名单模式）写，见 clashTableRules。
+// 规则照分流表（Profile.Table；默认表 rules.Table 取自 Loyalsoldier/clash-rules 的白名单模式）写，见 clashTableRules。
 type clash struct{}
 
 func (clash) ContentType() string { return "text/yaml; charset=utf-8" }
@@ -177,7 +177,7 @@ func (clash) Render(p Profile) ([]byte, error) {
 			{Name: clashSelect, Type: "select", Proxies: append([]string{clashAuto}, tags...)},
 			{Name: clashAuto, Type: "url-test", Proxies: tags, URL: clashTest, Interval: 300},
 		}
-		cfg.Rules, cfg.RuleProviders = clashTableRules(p.Custom, p.RuleSets)
+		cfg.Rules, cfg.RuleProviders = clashTableRules(p.Custom, p.Table, p.RuleSets)
 	}
 
 	var buf bytes.Buffer
@@ -192,8 +192,8 @@ func (clash) Render(p Profile) ([]byte, error) {
 // clashTableRules 把自定义规则与分流表（自定义的在前）写成规则行，规则集写成 rule-providers（键就是规则集名，yaml 原文，mihomo 自己定时下载）。
 // 规则集没缓存、或缓存了但给不出下载地址（没设面板对外地址）时省略那一行：Loyalsoldier 的规则集没有 mihomo 内置的同名数据可退回，
 // 表末尾的 GEOIP 规则用内置数据，所以国内流量仍直连。
-func clashTableRules(custom []rules.Entry, sets map[rules.Set]string) (lines []string, providers map[string]clashProvider) {
-	for _, e := range slices.Concat(custom, rules.Table()) {
+func clashTableRules(custom, table []rules.Entry, sets map[rules.Set]string) (lines []string, providers map[string]clashProvider) {
+	for _, e := range slices.Concat(custom, table) {
 		target := clashTarget(e.Target)
 		switch e.Type {
 		case "RULE-SET":

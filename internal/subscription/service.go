@@ -53,12 +53,19 @@ type RuleSets interface {
 	Open(s rules.Set, f rules.Format) (*os.File, error) // 没有时 errors.Is(err, fs.ErrNotExist)
 }
 
+// Table 是订阅的分流表（管理员在设置里管理），*rules.Service 实现。
+type Table interface {
+	Table(ctx context.Context) ([]rules.Entry, error)
+}
+
 // Config 是 Service 的依赖。
 type Config struct {
 	Store    Store
 	Settings Settings
 	RuleSets RuleSets
-	Log      *slog.Logger // 可空，默认 slog.Default()
+	// Table 是分流表，可以为空：为空时用默认表 rules.Table()。
+	Table Table
+	Log   *slog.Logger // 可空，默认 slog.Default()
 	// Now 与 Loc 用来判定流量周期是否已跨过重置日（与 user.Config 同义，Loc 要与它一致），可空，默认 time.Now 与本地时区。
 	Now func() time.Time
 	Loc *time.Location
@@ -122,7 +129,7 @@ type Result struct {
 // 被配额判定暂停（超额、到期）的用户照常拿到真实节点：暂停是暂时的，重置日到了或续期后自动恢复，
 // 客户端不用重新导入；节点此时连不上，剩余流量与到期由响应头告诉客户端（2.5）。
 //
-// 分流：sing-box 与 Clash 都照分流表（rules.Table）渲染；v2ray 只有节点链接，不带分流。
+// 分流：sing-box 与 Clash 都照分流表（Config.Table）渲染；v2ray 只有节点链接，不带分流。
 // 规则引用的规则集只有已缓存时才写进订阅，下载地址以面板对外地址为前缀，没设置时用客户端拉订阅的源；
 // 拿不到的记一次日志，由渲染器省略或改用客户端内置的规则，订阅本身照常给出：规则集更新失败不影响订阅可用。
 func (s *Service) Render(ctx context.Context, req Request) (Result, error) {
@@ -170,7 +177,10 @@ func (s *Service) Render(ctx context.Context, req Request) (Result, error) {
 	nodes = supported
 	p := Profile{Nodes: nodes}
 	if rf := r.RuleSetFormat(); len(nodes) > 0 && rf != "" { // 没有节点时一律拒绝，用不到分流
-		if p.RuleSets, err = s.ruleSetLinks(ctx, f, rf, req.Origin, req.RuleSetPath); err != nil {
+		if p.Table, err = s.table(ctx); err != nil {
+			return Result{}, err
+		}
+		if p.RuleSets, err = s.ruleSetLinks(ctx, f, rf, p.Table, req.Origin, req.RuleSetPath); err != nil {
 			return Result{}, err
 		}
 		if p.Custom, err = s.customRules(ctx); err != nil {
@@ -206,12 +216,20 @@ func (s *Service) user(ctx context.Context, token string) (user.User, error) {
 	return u, err
 }
 
+// table 取渲染用的分流表；取不到就让订阅失败，不悄悄换成默认表：管理员改过的表被默认表盖掉，比拿不到订阅更难发现。
+func (s *Service) table(ctx context.Context) ([]rules.Entry, error) {
+	if s.cfg.Table == nil {
+		return rules.Table(), nil
+	}
+	return s.cfg.Table.Table(ctx)
+}
+
 // ruleSetLinks 给分流表引用的每个已缓存的规则集一个下载地址：面板对外地址 + 这个订阅的规则集路径 + 文件名（见 Profile.RuleSets），
 // 文件格式是渲染器读的 rf。客户端自己去下载，地址必须是绝对的：没设置面板对外地址时退回 origin（客户端拉订阅用的源）——
 // 它拉得到订阅，就拉得到同一源下的规则集；只有两者都没有时才给空地址。
 // 还没下载到的不放进去。不退回上游的地址：上游在一些网络里连不上，
 // sing-box 第一次启动时下载不到规则集会直接起不来，省略那条规则比让客户端起不来好。
-func (s *Service) ruleSetLinks(ctx context.Context, f format, rf rules.Format, origin, path string) (map[rules.Set]string, error) {
+func (s *Service) ruleSetLinks(ctx context.Context, f format, rf rules.Format, table []rules.Entry, origin, path string) (map[rules.Set]string, error) {
 	base, err := s.cfg.Settings.PublicURL(ctx)
 	if err != nil {
 		return nil, err
@@ -219,7 +237,7 @@ func (s *Service) ruleSetLinks(ctx context.Context, f format, rf rules.Format, o
 	if base == "" {
 		base = origin
 	}
-	sets := rules.TableSets()
+	sets := rules.SetsOf(table)
 	links := make(map[rules.Set]string, len(sets))
 	for _, set := range sets {
 		switch {

@@ -74,7 +74,7 @@ func unaddressedProfile(nodes []share.Node) Profile {
 	for _, s := range rules.TableSets() {
 		sets[s] = ""
 	}
-	return Profile{Nodes: nodes, RuleSets: sets}
+	return Profile{Nodes: nodes, RuleSets: sets, Table: rules.Table()}
 }
 
 func newStore() *fakeStore {

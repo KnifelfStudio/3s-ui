@@ -20,7 +20,7 @@ type Renderer interface {
 	RuleSetFormat() rules.Format
 }
 
-// Profile 是渲染一份订阅的输入，与客户端格式无关，由 Service 填好。分流不在里面：带分流的格式都照 rules.Table 渲染。
+// Profile 是渲染一份订阅的输入，与客户端格式无关，由 Service 填好。分流表在 Table 里：带分流的格式都照它渲染。
 type Profile struct {
 	Nodes []share.Node // 顺序同绑定（按入站 id），节点地址已填好
 	// RuleSets 是分流表引用的、已缓存了这种格式的 Loyalsoldier 规则集 → 下载地址（面板经订阅地址提供的缓存，见 Service.RuleSet）；
@@ -29,6 +29,8 @@ type Profile struct {
 	RuleSets map[rules.Set]string
 	// Custom 是管理员写的自定义规则（rules.ParseCustom），排在分流表之前；渲染器表示不了的类型略过。没有节点时渲染器不用它。
 	Custom []rules.Entry
+	// Table 是管理员管理的分流表（启用的行，最后一条是兜底 MATCH），自上而下第一条命中的生效；Service 总会填好。没有节点时渲染器不用它。
+	Table []rules.Entry
 }
 
 // format 是订阅的输出格式。
