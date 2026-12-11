@@ -3,7 +3,13 @@
 // 数据经 Panel 接口取得（由 app 装配）；这个包不修改面板的任何配置。
 package agent
 
-import "net/netip"
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/netip"
+	"time"
+)
 
 // Private 是打码要认得的东西：哪些要换掉（用户名），哪些不换（管理员自己的域名与本机地址）。
 type Private struct {
@@ -11,3 +17,44 @@ type Private struct {
 	Hosts []string         // 管理员自己的域名（面板基础域名、节点地址、证书域名），可以是 *.x
 	Local []netip.Addr     // 本机地址
 }
+
+// Store 是读写设置所需的最小能力，*store.Settings 满足。
+type Store interface {
+	Get(ctx context.Context, key string) (string, error)
+	Set(ctx context.Context, key, value string) error
+}
+
+// Sealer 加解密 API Key，由 *secret.Box 实现。
+type Sealer interface {
+	Seal(plaintext, aad []byte) ([]byte, error)
+	Open(sealed, aad []byte) ([]byte, error)
+}
+
+// Config 是 Service 的依赖。
+type Config struct {
+	Store   Store
+	Secrets Sealer
+	HTTP    *http.Client // 调模型接口用，缺省超时 120 秒
+	Now     func() time.Time
+}
+
+// Service 保存 AI 设置并回答对话。它不留对话状态。
+type Service struct{ cfg Config }
+
+func New(cfg Config) (*Service, error) {
+	if cfg.Store == nil || cfg.Secrets == nil {
+		return nil, errors.New("agent: Store and Secrets are required")
+	}
+	if cfg.HTTP == nil {
+		cfg.HTTP = &http.Client{Timeout: 120 * time.Second}
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	return &Service{cfg: cfg}, nil
+}
+
+// InputError 表示提交的内容不合法，Msg 可以直接给用户看。
+type InputError struct{ Msg string }
+
+func (e *InputError) Error() string { return e.Msg }
