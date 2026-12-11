@@ -33,7 +33,7 @@
 
 ## Docker Compose 部署（推荐）
 
-Docker Hub 上有编译好的镜像 [`knifelfpro/3s-ui`](https://hub.docker.com/r/knifelfpro/3s-ui)（linux/amd64、arm64、arm/v7）：`latest` 跟随 main 分支，发版另有对应版本号的标签。服务器上不需要源码，建一个目录放下面这份 `compose.yaml`（与仓库里的 [`compose.yaml`](compose.yaml) 相同，那份带详细注释）：
+Docker Hub 上有编译好的镜像 [`knifelfpro/3s-ui`](https://hub.docker.com/r/knifelfpro/3s-ui)（linux/amd64、arm64、arm/v7）：`latest` 是最近一次发布的镜像，发版另有对应版本号的标签。服务器上不需要源码，建一个目录放下面这份 `compose.yaml`（与仓库里的 [`compose.yaml`](compose.yaml) 相同，那份带详细注释）：
 
 ```yaml
 services:

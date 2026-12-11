@@ -2,7 +2,7 @@
 # 用的是 Docker Hub 上发布的镜像（linux/amd64、arm64、arm/v7），不需要仓库源码。
 services:
   3s-ui:
-    # latest 跟随 main；想固定版本就写成 knifelfpro/3s-ui:<版本号>。自己构建的（make docker）改成 3s-ui:local。
+    # latest 是最近一次发布的镜像；想固定版本就写成 knifelfpro/3s-ui:<版本号>。自己构建的（make docker）改成 3s-ui:local。
     image: knifelfpro/3s-ui:latest
     container_name: 3s-ui
     restart: unless-stopped
