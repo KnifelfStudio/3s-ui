@@ -10,6 +10,7 @@ import settings from './settings'
 import backup from './backup'
 import logs from './logs'
 import connections from './connections'
+import diag from './diag'
 import account from './account'
 import subscriptionRules from './subscriptionRules'
 
@@ -25,6 +26,7 @@ export default {
   ...backup,
   ...logs,
   ...connections,
+  ...diag,
   ...account,
   ...subscriptionRules,
 }

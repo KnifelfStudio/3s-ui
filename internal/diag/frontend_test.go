@@ -25,3 +25,18 @@ func TestLinkTargetsMatchFrontend(t *testing.T) {
 		t.Errorf("PANEL_TARGETS = %v\nLinkTargets   = %v", got, LinkTargets)
 	}
 }
+
+// 每个原因码在中英两份文案里都有。
+func TestCodesHaveCopy(t *testing.T) {
+	for _, locale := range []string{"zh-CN", "en"} {
+		src, err := os.ReadFile("../../web/src/locales/" + locale + "/diag.ts")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, code := range Codes {
+			if !regexp.MustCompile(`(?m)^\s*` + code + `: \{`).Match(src) {
+				t.Errorf("%s: no copy for %s", locale, code)
+			}
+		}
+	}
+}

@@ -18,6 +18,7 @@
     traffic/               流量采集、累计、历史
     conns/                 在线连接：列出、断开、按用户断开（数据源由 core 经 Clash API 实现）
     health/                入站端口健康检查：核心是否在监听每个启用入站的端口，连续失败才告警
+    diag/                  体检：解析、证书、Cloudflare 套壳、监听与连通的判定，结果是原因码与跳转目标
     share/                 分享链接（纯函数，每协议一条；二维码在前端生成）
     settings/              设置页的四项设置：节点地址、面板基础域名、面板端口、面板路径（PROXY protocol 只走环境变量，核心二进制由核心版本管理，都不在设置里）
     panelhttps/            面板端口上的 HTTPS：同一个端口按首字节区分 TLS 与明文（嗅探监听器），握手时按基础域名从证书表里现找证书，有证书时把用基础域名访问的明文请求 307 到 HTTPS
@@ -102,6 +103,14 @@
 ## 关键流程：入站端口健康检查
 
 `health.Service`（`Run` 每 30 秒一轮，结果缓存，API 只读缓存）经三个小依赖工作，`app/health.go` 接上：要检查的入站（启用的，Naive 要有生效的用户）来自 store，核心状态来自 `core.Manager`，本机网络 `health.Net`（`HostNet`，gopsutil 只在 `host.go`）。核心没运行、没装或刚启动（宽限 15 秒）时不检查。判定是纯函数 `decide`：核心进程的 socket 表里有这个端口即 ok；没有时才探测（TCP 拨号、UDP 试绑）——没人占是 `not_listening`，被占且读得到核心的 socket 表是 `occupied_by_other`，读不出是 `unknown`（不算失败）。`tracker` 数连续失败，够 3 次发一次告警、好了发一次恢复，经 `OnChange` 交给 `app/notify.go` 的 `inboundAlert` 变成通知事件；health 不认识 notify。
+
+## 关键流程：体检
+
+`POST /api/v1/diagnostics`（只认会话）→ `diag.Service.Run`。`diag` 只做判定，经三个接口取数据：`Source`（面板设置、启用的入站、证书记录、健康检查的缓存，`app.diagSource`）、`Net`（解析、本机地址、TLS 握手，`diag.HostNet`）、`Prober`（经节点访问外网，`app.diagProber`）。对象之间并发（上限 4），单项超时只影响自己，整次最长 45 秒。
+
+连通测试：`subscription.ProbeConfig` 用订阅同一套出站生成只含一个节点的客户端配置（去掉端口跳跃范围，本机发出的包不经转发规则），`core.Manager.Fetch` 写进 0600 临时目录后执行 `sing-box tools fetch`，用完即删。
+
+后端只返回原因码、参数与跳转目标，文字在前端 `locales/*/diag.ts`。跳转目标是一份固定清单：`diag.LinkTargets` 与 `web/src/utils/panelLinks.ts` 的 `PANEL_TARGETS`（测试盯着两边与文案一致）。
 
 ## 关键流程：配额与到期
 

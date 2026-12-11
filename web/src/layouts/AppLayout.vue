@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { Power } from '@lucide/vue'
+import { Power, Stethoscope } from '@lucide/vue'
 import { onBeforeUnmount, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import CommandPalette from '../components/CommandPalette.vue'
+import DiagnosticsDock from '../components/DiagnosticsDock.vue'
 import ForceCredentialsDialog from '../components/ForceCredentialsDialog.vue'
 import LocaleMenu from '../components/LocaleMenu.vue'
 import PanelUpdateBanner from '../components/PanelUpdateBanner.vue'
 import ThemeToggle from '../components/ThemeToggle.vue'
 import { useAuth } from '../composables/useAuth'
 import { useCommandPalette } from '../composables/useCommandPalette'
+import { useDiagnostics } from '../composables/useDiagnostics'
 import { usePanelVersion } from '../composables/usePanelVersion'
 import { useSidebarOpen } from '../composables/useSidebarOpen'
 import { t } from '../i18n'
@@ -22,6 +24,7 @@ const { logout, mustChange } = useAuth()
 const { open: sidebarOpen, setOpen: setSidebarOpen } = useSidebarOpen()
 const { toggle: togglePalette } = useCommandPalette()
 const { load: loadPanelVersion } = usePanelVersion()
+const { open: diagOpen } = useDiagnostics()
 
 async function onLogout() {
   await logout()
@@ -55,6 +58,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <!-- 手机上侧栏是收起的抽屉，品牌只在抽屉里；宽屏的侧栏顶部自带，这里不重复 -->
         <span class="px-1 font-semibold md:hidden">3s-ui</span>
         <span class="flex-1" />
+        <Button variant="ghost" size="icon" :aria-label="t('diag.title')" :title="t('diag.title')" :aria-expanded="diagOpen" @click="diagOpen = !diagOpen">
+          <Stethoscope />
+        </Button>
         <LocaleMenu />
         <ThemeToggle />
         <Button variant="ghost" size="icon" :aria-label="t('nav.logout')" :title="t('nav.logout')" @click="onLogout">
@@ -64,6 +70,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <PanelUpdateBanner />
       <router-view />
     </SidebarInset>
+    <DiagnosticsDock />
     <CommandPalette />
     <!-- 默认凭据没改掉之前盖住整个外壳，且关不掉 -->
     <ForceCredentialsDialog v-if="mustChange" @logout="onLogout" />
