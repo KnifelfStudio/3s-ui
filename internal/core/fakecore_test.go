@@ -85,6 +85,8 @@ func fakeCoreMain(args []string) int {
 		return 0
 	case "rule-set":
 		return fakeCompile(args[1:])
+	case "tools":
+		return fakeFetch(args[1:])
 	case "check", "run":
 	default:
 		return 2
@@ -184,6 +186,19 @@ func fakeCompile(args []string) int {
 		return 1
 	}
 	if err := os.WriteFile(args[2], append([]byte("SRS"), in...), 0o600); err != nil {
+		return 1
+	}
+	return 0
+}
+
+// fakeFetch 是假的 `tools fetch ... -c CFG -o TAG URL`：在 CORE_FAKE_FETCH_ARGS 指向的文件里记下收到的参数；
+// CORE_FAKE_FETCH_FAIL 设了就以一条带配置路径的错误失败。
+func fakeFetch(args []string) int {
+	if f := os.Getenv("CORE_FAKE_FETCH_ARGS"); f != "" {
+		_ = os.WriteFile(f, []byte(strings.Join(args, " ")), 0o600)
+	}
+	if os.Getenv("CORE_FAKE_FETCH_FAIL") != "" {
+		fmt.Fprintf(os.Stderr, "FATAL[0000] decode config at %s: connection reset by peer\n", args[3])
 		return 1
 	}
 	return 0
