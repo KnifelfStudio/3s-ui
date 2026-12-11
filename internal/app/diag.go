@@ -10,6 +10,7 @@ import (
 	"github.com/knifelf/3s-ui/internal/core"
 	"github.com/knifelf/3s-ui/internal/diag"
 	"github.com/knifelf/3s-ui/internal/health"
+	"github.com/knifelf/3s-ui/internal/httpapi"
 	"github.com/knifelf/3s-ui/internal/inbound"
 	"github.com/knifelf/3s-ui/internal/panelhttps"
 	"github.com/knifelf/3s-ui/internal/settings"
@@ -25,7 +26,7 @@ const probeURL = "https://www.gstatic.com/generate_204"
 // newDiag 组装体检：数据来自库与各服务的现状，连通测试用订阅的出站和当前的核心。
 func newDiag(db *store.DB, mgr *core.Manager, hs *health.Service, https *panelhttps.Service, st *settings.Service, certs *cert.Service) (*diag.Service, error) {
 	svc, err := diag.New(diag.Config{
-		Source: diagSource{db: db, health: hs, https: https, settings: st, certs: certs},
+		Source: diagSource{db: db, core: mgr, health: hs, https: https, settings: st, certs: certs},
 		Net:    diag.HostNet{},
 		Prober: diagProber{db: db, core: mgr, url: probeURL},
 	})
@@ -35,9 +36,23 @@ func newDiag(db *store.DB, mgr *core.Manager, hs *health.Service, https *panelht
 	return svc, nil
 }
 
+// untilStopped 让进行中的体检随面板一起结束：体检最长 45 秒，而 Shutdown 只等几秒，等超时了重启会变成报错退出。
+type untilStopped struct {
+	stop context.Context // 面板要停下时取消
+	diag httpapi.DiagService
+}
+
+func (u untilStopped) Run(ctx context.Context, requestHost string) (diag.Report, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(u.stop, cancel)()
+	return u.diag.Run(ctx, requestHost)
+}
+
 // diagSource 实现 diag.Source。
 type diagSource struct {
 	db       *store.DB
+	core     *core.Manager
 	health   *health.Service
 	https    *panelhttps.Service
 	settings *settings.Service
@@ -71,10 +86,13 @@ func (s diagSource) Load(ctx context.Context, requestHost string) (diag.Input, e
 	for _, t := range targets {
 		served[t.ID] = true
 	}
-	listening := map[int64]health.Result{}
+	listening := map[int64]health.State{}
 	for _, r := range s.health.Report().Results {
-		listening[r.ID] = r
+		listening[r.ID] = r.State
 	}
+	// 核心在不在运行问它本人：健康检查的缓存最多落后半分钟，刚启停时会说反。
+	state := healthCore(s.core)(ctx).State
+	coreDown := state == health.CoreStopped || state == health.CoreNotInstalled
 	for _, in := range all {
 		if !in.Enabled {
 			continue
@@ -87,10 +105,13 @@ func (s diagSource) Load(ctx context.Context, requestHost string) (diag.Input, e
 				return out, err
 			}
 		}
-		r := listening[in.ID]
+		listen := string(listening[in.ID])
+		if coreDown {
+			listen = diag.ListenCoreDown
+		}
 		out.Inbounds = append(out.Inbounds, diag.Target{
 			In: in, Host: host, SNI: share.Node{Inbound: in, Host: host}.ServerName(),
-			Listen: string(r.State), ListenDetail: r.Detail, Idle: !served[in.ID],
+			Listen: listen, Idle: !served[in.ID],
 		})
 	}
 	return out, nil

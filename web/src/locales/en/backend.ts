@@ -49,6 +49,9 @@ const daysAhead = (name: string, description: string): Entries => ({
 })
 
 export default {
+  'health.not_listening': 'sing-box is running but nothing listens on this port. Usually the certificate the inbound uses is not issued or cannot be read (the core then leaves the inbound out); see the logs.',
+  'health.occupied_by_other': 'Another program holds this port, so sing-box could not listen. Find it with ss -lnp or lsof -i, then stop it or change the inbound port.',
+  'health.unknown': 'Cannot tell whether sing-box listens on this port: the probe failed, or the panel may not inspect the sockets of the core.',
   'outbound.type.selector': 'Manual select',
   'outbound.type.urltest': 'Auto select (URL test)',
   'outbound.type.direct': 'Direct',

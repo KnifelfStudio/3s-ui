@@ -43,7 +43,7 @@ func newDiagSource(t *testing.T, s *inboundStack) diagSource {
 	if _, err := newDiag(s.db, s.mgr, hs, https, st, certs); err != nil {
 		t.Fatal(err)
 	}
-	return diagSource{db: s.db, health: hs, https: https, settings: st, certs: certs}
+	return diagSource{db: s.db, core: s.mgr, health: hs, https: https, settings: st, certs: certs}
 }
 
 func TestDiagSource(t *testing.T) {
@@ -76,6 +76,12 @@ func TestDiagSource(t *testing.T) {
 	// 没有用户的 Naive 核心不会监听，其余照常。
 	if got.Inbounds[0].Idle || !got.Inbounds[2].Idle {
 		t.Errorf("idle = %v, %v", got.Inbounds[0].Idle, got.Inbounds[2].Idle)
+	}
+	// 没装核心：每个入站都说核心没在运行，而不是"暂时无法判断"。
+	for _, in := range got.Inbounds {
+		if in.Listen != "core_down" {
+			t.Errorf("%s: listen = %q, want core_down", in.In.Name, in.Listen)
+		}
 	}
 	if got.Panel.Port != 28080 || got.Panel.HTTPS != "off" || got.Panel.Domain != "" {
 		t.Errorf("panel = %+v", got.Panel)
@@ -136,6 +142,10 @@ func TestDiagProbeThroughRealSingBox(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer srv.Close()
+	loaded, err := newDiagSource(t, s).Load(ctx, "")
+	if err != nil || len(loaded.Inbounds) != 1 || loaded.Inbounds[0].Listen == "core_down" {
+		t.Errorf("with a running core: %+v, %v", loaded.Inbounds, err)
+	}
 	p := diagProber{db: s.db, core: s.mgr, url: srv.URL}
 	if err := p.Probe(ctx, in, "127.0.0.1"); err != nil {
 		t.Fatalf("Probe = %v", err)
@@ -144,5 +154,35 @@ func TestDiagProbeThroughRealSingBox(t *testing.T) {
 	case <-hit:
 	default:
 		t.Fatal("the request never arrived")
+	}
+}
+
+type blockingDiag struct{ started chan struct{} }
+
+func (b blockingDiag) Run(ctx context.Context, _ string) (diag.Report, error) {
+	close(b.started)
+	<-ctx.Done()
+	return diag.Report{}, ctx.Err()
+}
+
+// 面板要停下（重启、SIGTERM）时进行中的体检跟着结束，Shutdown 才不会等到超时。
+func TestDiagStopsWithThePanel(t *testing.T) {
+	stop, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	b := blockingDiag{started: make(chan struct{})}
+	done := make(chan error, 1)
+	go func() {
+		_, err := untilStopped{stop: stop, diag: b}.Run(context.Background(), "")
+		done <- err
+	}()
+	<-b.started
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("err = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("diagnostics outlived the panel")
 	}
 }

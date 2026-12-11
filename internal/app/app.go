@@ -238,7 +238,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 	}
 	handler, err := httpapi.New(httpapi.Config{
 		Static: web.FS(), PanelPath: panelPath, Auth: authSvc, Core: coreMgr, CoreVersions: coreVersions, Inbounds: inboundSvc, Outbounds: outboundSvc, RouteRules: routeRuleSvc, SubRules: subRuleSvc, DNS: dnsSvc, Users: userSvc,
-		Traffic: trafficSvc, Connections: conns.NewService(core.NewConnSource(coreMgr, connUsers)), Health: healthSvc, Diag: diagSvc, Settings: settingsSvc, Share: shareSvc, Subscriptions: subSvc, Certs: certSvc, System: sampler,
+		Traffic: trafficSvc, Connections: conns.NewService(core.NewConnSource(coreMgr, connUsers)), Health: healthSvc, Diag: untilStopped{stop: ctx, diag: diagSvc}, Settings: settingsSvc, Share: shareSvc, Subscriptions: subSvc, Certs: certSvc, System: sampler,
 		PanelHTTPS: panelHTTPS, Restart: restart, Backup: backupSvc, BackupSchedule: scheduler, Notify: notifier, TgBot: bot, PanelUpdate: panelUpdate, Turnstile: turnstileSvc,
 		Logs: newLogService(db, coreMgr, level, panelLogs, coreLogs), Log: log,
 	})

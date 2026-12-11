@@ -32,7 +32,10 @@ type fakeNet struct {
 	hsCalls  atomic.Int32
 }
 
-func (f *fakeNet) Resolve(_ context.Context, host string) ([]netip.Addr, error) {
+func (f *fakeNet) Resolve(ctx context.Context, host string) ([]netip.Addr, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if a, ok := f.hosts[host]; ok {
 		return a, nil
 	}
@@ -41,8 +44,11 @@ func (f *fakeNet) Resolve(_ context.Context, host string) ([]netip.Addr, error) 
 
 func (f *fakeNet) LocalAddrs(context.Context) ([]netip.Addr, bool) { return f.local, f.complete }
 
-func (f *fakeNet) Handshake(context.Context, string, string) error {
+func (f *fakeNet) Handshake(ctx context.Context, _, _ string) error {
 	f.hsCalls.Add(1)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	return f.hsErr
 }
 
@@ -138,7 +144,7 @@ func TestRunInbound(t *testing.T) {
 		}, []string{"cert_not_cover"}, nil},
 		{"handshake fails", func(s *scene) { s.net.hsErr = errors.New("bad certificate") }, []string{"handshake_failed"}, []string{"handshake_ok"}},
 		{"not listening", func(s *scene) { s.in.Inbounds[0].Listen = "not_listening" }, []string{"listen_failed"}, nil},
-		{"port taken", func(s *scene) { s.in.Inbounds[0].Listen = "occupied_by_other" }, []string{"listen_failed"}, nil},
+		{"port taken", func(s *scene) { s.in.Inbounds[0].Listen = "occupied_by_other" }, []string{"listen_occupied"}, []string{"listen_failed"}},
 		{"no health result", func(s *scene) { s.in.Inbounds[0].Listen = "" }, []string{"listen_unknown"}, nil},
 		{"no user", probeErr(ErrNoUser), []string{"connect_no_user"}, []string{"connect_ok"}},
 		{"no core", probeErr(ErrNoCore), []string{"connect_no_core"}, nil},
@@ -283,5 +289,41 @@ func TestIdleInbound(t *testing.T) {
 	got := codes(s.run(t).Subjects[1].Findings)
 	if !slices.Contains(got, "connect_no_user") || slices.Contains(got, "connect_unsupported") || s.net.hsCalls.Load() != 0 {
 		t.Errorf("idle inbound: %v, %d handshakes", got, s.net.hsCalls.Load())
+	}
+}
+
+// 总期限到了（入站很多又大多连不上）：没查完的说"没查完"，不能编出解析失败、握手失败；不用联网的项照常。
+func TestRunOutOfTime(t *testing.T) {
+	s := baseline()
+	s.in.Panel = Panel{Domain: "n.example.com", Port: 8443, HTTPS: "on"}
+	s.probe = func(ctx context.Context, _ inbound.Inbound, _ string) error { return ctx.Err() }
+	svc, err := New(Config{Source: fakeSource{in: s.in}, Net: s.net, Prober: s.probe, Now: func() time.Time { return testNow }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	r, err := svc.Run(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := codes(r.Subjects[0].Findings); !slices.Equal(got, []string{"timed_out", "panel_https_on"}) {
+		t.Errorf("panel = %v", got)
+	}
+	if got := codes(r.Subjects[1].Findings); !slices.Equal(got, []string{"timed_out", "cert_ok", "listen_ok"}) {
+		t.Errorf("inbound = %v", got)
+	}
+}
+
+// 核心没在运行：直说，不再去握手、拨号凑出一串后果。
+func TestCoreDown(t *testing.T) {
+	s := baseline()
+	s.in.Inbounds[0].Listen = "core_down"
+	sub := s.run(t).Subjects[1]
+	if got := codes(sub.Findings); !slices.Equal(got, []string{"dns_local", "cert_ok", "listen_no_core"}) || s.net.hsCalls.Load() != 0 {
+		t.Errorf("findings = %v, %d handshakes", got, s.net.hsCalls.Load())
+	}
+	if l := find(t, sub, "listen_no_core").Link; l == nil || l.Target != "home" {
+		t.Errorf("link = %+v", l)
 	}
 }

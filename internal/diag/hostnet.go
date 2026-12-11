@@ -68,6 +68,7 @@ func (n HostNet) trace(ctx context.Context, network string) netip.Addr {
 	defer cancel()
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.DisableKeepAlives = true
+	t.Proxy = nil // 要的是本机的出口地址，经代理查到的是代理的
 	t.DialContext = func(ctx context.Context, _, addr string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, addr)
 	}

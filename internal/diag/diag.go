@@ -51,7 +51,7 @@ var Codes = []string{
 	"cdn_ok", "cdn_protocol", "cdn_reality", "cdn_transport", "cdn_grpc", "cdn_port", "cdn_ssl_mode", "cdn_http01",
 	"cert_ok", "cert_expiring", "cert_expired", "cert_renew_failed", "cert_not_issued", "cert_not_cover", "cert_ip_host",
 	"handshake_ok", "handshake_failed",
-	"listen_ok", "listen_failed", "listen_unknown",
+	"listen_ok", "listen_failed", "listen_occupied", "listen_no_core", "listen_unknown", "timed_out",
 	"connect_ok", "connect_ok_hop", "connect_failed", "connect_no_user", "connect_no_core", "connect_unsupported",
 	"panel_no_domain", "panel_https_on", "panel_https_stale", "panel_no_cert", "panel_https_error", "panel_cdn_port",
 }

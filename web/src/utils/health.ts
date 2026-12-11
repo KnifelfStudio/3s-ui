@@ -1,5 +1,6 @@
 import type { HealthReport, InboundHealth, PortState } from '../api/health'
 import { t } from '../i18n'
+import { backendText } from './backendText'
 
 /** 状态 chip 的文字与颜色（语义色名，由 StatusTag 经 utils/tone.ts 映射成颜色）。 */
 export function stateChip(s: PortState): { text: string; color: string } {
@@ -13,6 +14,9 @@ export function stateChip(s: PortState): { text: string; color: string } {
       return { text: t('health.states.unknown'), color: 'default' }
   }
 }
+
+/** 不是 ok 时的原因。后端写的是中文，别的语言按状态取译文（locales/<语言>/backend.ts 的 health.*）。 */
+export const healthDetail = (i: Pick<InboundHealth, 'state' | 'detail'>): string => i.detail && backendText(`health.${i.state}`, i.detail)
 
 /** 确实有问题（没监听、被占用）；无法检测不算，没有检查结果（undefined）也不算。 */
 export const isProblem = (i: Pick<InboundHealth, 'state'> | undefined): boolean => i?.state === 'not_listening' || i?.state === 'occupied_by_other'

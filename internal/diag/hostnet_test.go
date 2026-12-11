@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"slices"
 	"testing"
 )
@@ -50,5 +51,25 @@ func TestHandshake(t *testing.T) {
 	}
 	if err := n.Handshake(context.Background(), addr, "wrong.test"); err == nil {
 		t.Error("accepted a certificate for another name")
+	}
+}
+
+// 要的是服务器自己的出口地址：面板进程设了代理也不能经它查，否则查到的是代理的地址。
+func TestLocalAddrsIgnoresProxy(t *testing.T) {
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "ip=198.51.100.9\n")
+	}))
+	defer proxy.Close()
+	proxyURL, err := url.Parse(proxy.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	def := http.DefaultTransport.(*http.Transport)
+	old := def.Proxy
+	def.Proxy = http.ProxyURL(proxyURL) // 环境变量只在进程里读一次，这里直接换掉它的结果
+	defer func() { def.Proxy = old }()
+	got, _ := HostNet{TraceURL: "http://trace.invalid/"}.LocalAddrs(context.Background())
+	if slices.Contains(got, netip.MustParseAddr("198.51.100.9")) {
+		t.Errorf("LocalAddrs went through the proxy: %v", got)
 	}
 }

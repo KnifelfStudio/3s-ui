@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HealthReport, InboundHealth } from '../api/health'
-import { externalCheckCommand, healthById, problems, reasonText, stateChip, summaryText } from './health'
+import { setLocale } from '../i18n'
+import { externalCheckCommand, healthById, healthDetail, problems, reasonText, stateChip, summaryText } from './health'
 
 function inb(id: number, state: InboundHealth['state'], over: Partial<InboundHealth> = {}): InboundHealth {
   return { inbound_id: id, name: `in${id}`, protocol: 'vless', port: 8000 + id, network: 'tcp', state, detail: '', ...over }
@@ -58,5 +59,19 @@ describe('externalCheckCommand', () => {
     ['', { network: 'tcp', port: 8443 }, 'nc -zv <节点地址> 8443'],
   ] as const)('%s %j', (host, i, want) => {
     expect(externalCheckCommand(host, i)).toBe(want)
+  })
+})
+
+describe('healthDetail', () => {
+  // 原因是后端写的中文：中文界面原样显示，英文界面按状态换成译文。
+  it('translates the backend reason by state', () => {
+    const taken = inb(1, 'occupied_by_other', { detail: 'TCP 端口 8001 被别的程序占着' })
+    expect(healthDetail(taken)).toBe(taken.detail)
+    setLocale('en')
+    for (const state of ['not_listening', 'occupied_by_other', 'unknown'] as const) {
+      expect(healthDetail(inb(1, state, { detail: '中文原因' }))).toMatch(/^[\x20-\x7e]+$/)
+    }
+    expect(healthDetail(inb(1, 'ok'))).toBe('')
+    setLocale('zh-CN')
   })
 })

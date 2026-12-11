@@ -106,7 +106,7 @@
 
 ## 关键流程：体检
 
-`POST /api/v1/diagnostics`（只认会话）→ `diag.Service.Run`。`diag` 只做判定，经三个接口取数据：`Source`（面板设置、启用的入站、证书记录、健康检查的缓存，`app.diagSource`）、`Net`（解析、本机地址、TLS 握手，`diag.HostNet`）、`Prober`（经节点访问外网，`app.diagProber`）。对象之间并发（上限 4），单项超时只影响自己，整次最长 45 秒。
+`POST /api/v1/diagnostics`（只认会话）→ `diag.Service.Run`。`diag` 只做判定，经三个接口取数据：`Source`（面板设置、启用的入站、证书记录、健康检查的缓存，`app.diagSource`）、`Net`（解析、本机地址、TLS 握手，`diag.HostNet`）、`Prober`（经节点访问外网，`app.diagProber`）。对象之间并发（上限 4），单项超时只影响自己，整次最长 45 秒，到期还没查完的项是 `timed_out` 而不是失败。面板要停下时进行中的体检随之取消（`app.untilStopped`），否则 `Shutdown` 会等到超时。
 
 连通测试：`subscription.ProbeConfig` 用订阅同一套出站生成只含一个节点的客户端配置（去掉端口跳跃范围，本机发出的包不经转发规则），`core.Manager.Fetch` 写进 0600 临时目录后执行 `sing-box tools fetch`，用完即删。
 

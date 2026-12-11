@@ -6,7 +6,7 @@ import { Spinner } from '@/components/ui/spinner'
 import type { HealthReport } from '../api/health'
 import type { Inbound } from '../api/inbounds'
 import { t } from '../i18n'
-import { externalCheckCommand, problems, reasonText, summaryText } from '../utils/health'
+import { externalCheckCommand, healthDetail, problems, reasonText, summaryText } from '../utils/health'
 import { inboundHost } from '../utils/inbounds'
 import { formatDateTime } from '../utils/time'
 import Notice from './Notice.vue'
@@ -62,7 +62,7 @@ const codeClass = 'rounded bg-foreground/10 px-1 py-0.5 font-mono text-xs break-
         <ul v-if="bad.length" class="flex flex-col gap-2">
           <li v-for="i in bad" :key="i.inbound_id">
             <div>{{ t('health.itemTitle', { name: i.name, network: i.network.toUpperCase(), port: i.port }) }}</div>
-            <div class="opacity-70">{{ i.detail }}</div>
+            <div class="opacity-70">{{ healthDetail(i) }}</div>
           </li>
         </ul>
 

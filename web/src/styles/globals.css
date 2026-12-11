@@ -126,3 +126,13 @@
     @apply font-sans antialiased;
     }
 }
+/* 诊断面板停靠时（DiagnosticsDock），弹窗只盖住它左边的内容区：点"前往"打开弹窗后，面板上写的改法还要看得清。
+   不放进 @layer，要盖过生成组件自带的工具类；24rem 是面板宽度（w-96），只改 width 让各弹窗自己的 max-width 照常生效。 */
+/* --scrollbar-width：弹窗锁住页面滚动时 reka 给 body 补上滚动条的宽度，面板随之左移这么多。 */
+body:has([data-diag-dock]) [data-slot='dialog-overlay'] {
+  right: calc(24rem + var(--scrollbar-width, 0px));
+}
+body:has([data-diag-dock]) [data-slot='dialog-content'] {
+  left: calc(50% - 12rem - var(--scrollbar-width, 0px) / 2);
+  width: calc(100% - 26rem - var(--scrollbar-width, 0px));
+}

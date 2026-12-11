@@ -26,14 +26,16 @@ type Panel struct {
 	HTTPSError string
 }
 
+// ListenCoreDown 表示核心此刻没在运行（没装、停了或起不来），端口上自然没有监听。
+const ListenCoreDown = "core_down"
+
 // Target 是一个要检查的入站（只含启用的）。
 type Target struct {
 	In   inbound.Inbound
 	Host string // 生效的节点地址，取不到为 ""
 	SNI  string // 客户端握手用的名字（share.Node.ServerName）
-	// Listen 是端口健康检查的结果（health.State），还没有结果为 ""。
-	Listen       string
-	ListenDetail string
+	// Listen 是端口健康检查的结果（health.State），还没有结果为 ""；核心没在运行时是 ListenCoreDown。
+	Listen string
 	// Idle 表示核心此刻不初始化这个入站（Naive、Snell 没有生效的用户）：端口上没人是应当的。
 	Idle bool
 }
@@ -189,6 +191,7 @@ func (r *run) inbound(ctx context.Context, t Target) Subject {
 		addressLink = editLink(in.ID, "basic")
 	}
 	record, hasRecord := r.cert(in.TLS)
+	coreDown := t.Listen == ListenCoreDown // 握手与连通测试的失败只会是它的后果，不做
 
 	behindCloudflare := false
 	if t.Host == "" {
@@ -221,12 +224,15 @@ func (r *run) inbound(ctx context.Context, t Target) Subject {
 				add(Finding{Check: "cert", Status: StatusFail, Code: "cert_not_cover",
 					Params: map[string]string{"sni": t.SNI, "domain": record.Domain}, Link: editLink(in.ID, "security")})
 			}
-			if in.Network() == "tcp" && !t.Idle {
+			if in.Network() == "tcp" && !t.Idle && !coreDown {
 				// 橙云后面的源站可以用 Cloudflare Origin CA 证书，只有 Cloudflare 认它：签发者不认识不能算故障，
 				// 真连不上由下面的连通测试发现。名字与有效期的问题照报（它们先于签发链被检查）。
 				err := r.handshake(ctx, in, t.SNI)
 				var unknown x509.UnknownAuthorityError
-				if !behindCloudflare || !errors.As(err, &unknown) {
+				switch {
+				case err != nil && ctx.Err() != nil:
+					add(timedOut("cert"))
+				case !behindCloudflare || !errors.As(err, &unknown):
 					add(handshakeFinding(err))
 				}
 			}
@@ -237,10 +243,26 @@ func (r *run) inbound(ctx context.Context, t Target) Subject {
 	switch {
 	case t.Idle:
 		add(Finding{Check: "connect", Status: StatusSkip, Code: "connect_no_user", Link: link("users")})
-	case t.Host != "":
+	case t.Host != "" && !coreDown:
 		add(r.connect(ctx, t))
 	}
+	s.Findings = onceTimedOut(s.Findings)
 	return s
+}
+
+// timedOut 是整次体检的期限到了、这一项没查完：不能把被打断说成检查失败。
+func timedOut(check string) Finding {
+	return Finding{Check: check, Status: StatusSkip, Code: "timed_out"}
+}
+
+// onceTimedOut 只留第一条"没查完"：一个对象里的几条文字完全一样。
+func onceTimedOut(fs []Finding) []Finding {
+	seen := false
+	return slices.DeleteFunc(fs, func(f Finding) bool {
+		dup := seen && f.Code == "timed_out"
+		seen = seen || f.Code == "timed_out"
+		return dup
+	})
 }
 
 // cert 找出入站引用的面板证书记录；手填路径的没有记录。
@@ -291,6 +313,9 @@ func (r *run) dns(ctx context.Context, host string, fix *Link) Finding {
 			err = errors.New("no address records")
 		}
 		if err != nil {
+			if ctx.Err() != nil {
+				return timedOut("dns")
+			}
 			f.Status, f.Code, f.Link = StatusFail, "dns_unresolved", fix
 			f.Params["error"] = truncate(err.Error())
 			return f
@@ -341,20 +366,24 @@ func handshakeFinding(err error) Finding {
 }
 
 func listenFinding(t Target) Finding {
+	port := map[string]string{"port": strconv.Itoa(t.In.Port)}
 	switch t.Listen {
 	case "ok":
 		return Finding{Check: "listen", Status: StatusOK, Code: "listen_ok"}
-	case "not_listening", "occupied_by_other":
-		return Finding{Check: "listen", Status: StatusFail, Code: "listen_failed",
-			Params: map[string]string{"detail": truncate(t.ListenDetail)}, Link: link("logs")}
+	case "not_listening":
+		return Finding{Check: "listen", Status: StatusFail, Code: "listen_failed", Params: port, Link: link("logs")}
+	case "occupied_by_other":
+		return Finding{Check: "listen", Status: StatusFail, Code: "listen_occupied", Params: port, Link: editLink(t.In.ID, "basic")}
+	case ListenCoreDown:
+		return Finding{Check: "listen", Status: StatusFail, Code: "listen_no_core", Link: link("home")}
 	}
 	return Finding{Check: "listen", Status: StatusSkip, Code: "listen_unknown"}
 }
 
 func (r *run) connect(ctx context.Context, t Target) Finding {
-	ctx, cancel := context.WithTimeout(ctx, r.cfg.ProbeTimeout)
+	probeCtx, cancel := context.WithTimeout(ctx, r.cfg.ProbeTimeout)
 	defer cancel()
-	err := r.cfg.Prober.Probe(ctx, t.In, t.Host)
+	err := r.cfg.Prober.Probe(probeCtx, t.In, t.Host)
 	f := Finding{Check: "connect", Status: StatusSkip}
 	switch {
 	case err == nil && t.In.Options.PortRange != "":
@@ -367,6 +396,8 @@ func (r *run) connect(ctx context.Context, t Target) Finding {
 		f.Code, f.Link = "connect_no_core", link("versions")
 	case errors.Is(err, ErrUnsupported):
 		f.Code = "connect_unsupported"
+	case ctx.Err() != nil: // 整次的期限到了；单次探测超时仍算失败
+		return timedOut("connect")
 	default:
 		f.Status, f.Code, f.Params, f.Link = StatusFail, "connect_failed", errParams(err.Error()), link("logs")
 	}

@@ -29,7 +29,7 @@ import { useInbounds } from '../composables/useInbounds'
 import { useIsMobile } from '../composables/useMediaQuery'
 import { t } from '../i18n'
 import { formatBytes } from '../utils/bytes'
-import { healthById, stateChip } from '../utils/health'
+import { healthById, healthDetail, stateChip } from '../utils/health'
 import { boundUsers, countInbounds, lacksUsers, filterInbounds, trafficTotals, type InboundFilterState, type InboundHealthMap } from '../utils/inboundList'
 import { deleteInboundErrorText, inboundHost, PROTOCOL_LABELS, summarize, tlsLabel, TRANSPORT_LABELS } from '../utils/inbounds'
 
@@ -255,7 +255,7 @@ async function submitDelete() {
                   <div class="flex min-w-0 flex-1 flex-col gap-0.5">
                     <div class="flex flex-wrap items-center gap-x-2 gap-y-1" :class="!inb.enabled && 'opacity-50'">
                       <span class="font-medium wrap-anywhere">{{ inb.name }}</span>
-                      <StatusTag v-if="healthOf(inb)" :tone="stateChip(healthOf(inb)!.state).color" :title="healthOf(inb)!.detail">{{ stateChip(healthOf(inb)!.state).text }}</StatusTag>
+                      <StatusTag v-if="healthOf(inb)" :tone="stateChip(healthOf(inb)!.state).color" :title="healthDetail(healthOf(inb)!)">{{ stateChip(healthOf(inb)!.state).text }}</StatusTag>
                     </div>
                     <div class="text-sm text-muted-foreground">
                       {{ summarize(inb, certs) }} · {{ t('inbounds.usersCount', { n: boundOf(inb)?.length ?? '—' }) }}
@@ -325,7 +325,7 @@ async function submitDelete() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <StatusTag v-if="healthOf(inb)" :tone="stateChip(healthOf(inb)!.state).color" :title="healthOf(inb)!.detail">{{ stateChip(healthOf(inb)!.state).text }}</StatusTag>
+                    <StatusTag v-if="healthOf(inb)" :tone="stateChip(healthOf(inb)!.state).color" :title="healthDetail(healthOf(inb)!)">{{ stateChip(healthOf(inb)!.state).text }}</StatusTag>
                   </TableCell>
                   <!-- 操作列右对齐，右内边距收到 pr-0.5：图标比按钮边缘缩进 6px，与右对齐的表头文字大致齐 -->
                   <TableCell class="pr-0.5">
