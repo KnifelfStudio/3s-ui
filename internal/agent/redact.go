@@ -88,6 +88,7 @@ func (r *redactor) redact(s string) string {
 }
 
 // users 换掉其余位置的用户名。名字首尾是 ASCII 时要求前后不挨着单词字符，免得叫 "in" 的用户把 inbound、in-3 打烂；
+// 带点名字里的一段（叫 "hk" 的用户与 hk.example.com）也不换，整个域名交给后面那一步。
 // 中文名字没有词边界可言，见到就换。挨着 '#' 的是已经换好的占位符。
 func (r *redactor) users(s string) string {
 	if r.names == nil {
@@ -101,7 +102,9 @@ func (r *redactor) users(s string) string {
 		after, _ := utf8.DecodeRuneInString(s[to:])
 		first, _ := utf8.DecodeRuneInString(s[from:to])
 		final, _ := utf8.DecodeLastRuneInString(s[from:to])
-		if before == '#' || after == '#' || isWord(first) && isWord(before) || isWord(final) && isWord(after) {
+		if before == '#' || after == '#' ||
+			isWord(first) && (isWord(before) || dotted(before, s[:max(from-1, 0)], utf8.DecodeLastRuneInString)) ||
+			isWord(final) && (isWord(after) || dotted(after, s[min(to+1, len(s)):], utf8.DecodeRuneInString)) {
 			continue
 		}
 		fmt.Fprintf(&b, "%suser#%d", s[last:from], r.ids[s[from:to]])
@@ -109,6 +112,15 @@ func (r *redactor) users(s string) string {
 	}
 	b.WriteString(s[last:])
 	return b.String()
+}
+
+// dotted 判断紧邻的是不是"点加单词字符"：edge 是紧邻的字符，rest 是点另一侧的文字，next 取它挨着点的那个字符。
+func dotted(edge rune, rest string, next func(string) (rune, int)) bool {
+	if edge != '.' {
+		return false
+	}
+	c, _ := next(rest)
+	return isWord(c)
 }
 
 func isASCIILetter(c rune) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }

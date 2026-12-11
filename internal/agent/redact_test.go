@@ -43,3 +43,18 @@ func TestRedactStablePlaceholders(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// 用户名恰好是域名里的一段（叫 "hk" 的用户，节点是 hk.example.com）：域名要整个交给域名那一步处理。
+func TestRedactUserNameInsideDomain(t *testing.T) {
+	p := Private{Users: map[int64]string{3: "hk", 4: "google", 5: "john.doe"}, Hosts: []string{"hk.example.com"}}
+	for _, tt := range []struct{ in, want string }{
+		{"lookup hk.example.com: no such host", "lookup hk.example.com: no such host"},
+		{"inbound connection to www.google.com:443", "inbound connection to host#1:443"},
+		{"suspended user=hk.", "suspended user=user#3."},
+		{"user=john.doe over quota", "user=user#5 over quota"},
+	} {
+		if got := newRedactor(p).redact(tt.in); got != tt.want {
+			t.Errorf("redact(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}

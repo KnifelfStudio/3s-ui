@@ -21,13 +21,12 @@ const { status, error: loadError, load, save, clear } = useAgentSettings()
 void load()
 
 const form = reactive({ baseUrl: '', model: '', apiKey: '' })
-watch(
-  status,
-  (s) => {
-    if (s) Object.assign(form, { baseUrl: s.base_url, model: s.model, apiKey: '' }) // Key 只写不读：不回填
-  },
-  { immediate: true },
-)
+function reset() {
+  const s = status.value
+  if (s) Object.assign(form, { baseUrl: s.base_url, model: s.model, apiKey: '' }) // Key 只写不读：不回填
+}
+// 只在保存的内容真变了时同步表单：打开诊断助手也会重新读一次设置，不能冲掉正在填的。
+watch(() => status.value && [status.value.base_url, status.value.model, status.value.key_set].join('\n'), reset, { immediate: true })
 
 // 与后端的整理一致（去掉空白与尾部斜杠），只多打了斜杠不算换了地址。
 const addressChanged = computed(() => form.baseUrl.trim().replace(/\/+$/, '') !== status.value?.base_url)
@@ -47,6 +46,7 @@ async function submit() {
   saved.value = false
   try {
     await save(form.baseUrl, form.model, form.apiKey)
+    reset() // 只换了 Key 时上面的 watch 不会动
     saved.value = true
   } catch (e) {
     error.value = errorText(e)
