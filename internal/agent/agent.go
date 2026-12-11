@@ -34,16 +34,19 @@ type Sealer interface {
 type Config struct {
 	Store   Store
 	Secrets Sealer
+	Panel   Panel        // 工具查的数据
 	HTTP    *http.Client // 调模型接口用，缺省超时 120 秒
 	Now     func() time.Time
+	// Guide 是使用指南，DiagCopy 是体检原因码的文案表（前端那份），都原样放进系统提示词。
+	Guide, DiagCopy string
 }
 
 // Service 保存 AI 设置并回答对话。它不留对话状态。
 type Service struct{ cfg Config }
 
 func New(cfg Config) (*Service, error) {
-	if cfg.Store == nil || cfg.Secrets == nil {
-		return nil, errors.New("agent: Store and Secrets are required")
+	if cfg.Store == nil || cfg.Secrets == nil || cfg.Panel == nil {
+		return nil, errors.New("agent: Store, Secrets and Panel are required")
 	}
 	if cfg.HTTP == nil {
 		cfg.HTTP = &http.Client{Timeout: 120 * time.Second}

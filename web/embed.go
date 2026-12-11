@@ -19,3 +19,8 @@ func FS() fs.FS {
 	}
 	return sub
 }
+
+// DiagCopy 是体检原因码的中文文案（前端的那一份，原样）：诊断助手据此向模型解释原因码，不在 Go 里再抄一遍。
+//
+//go:embed src/locales/zh-CN/diag.ts
+var DiagCopy string

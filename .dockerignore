@@ -3,7 +3,10 @@
 .superpowers
 bin
 data
-docs
+# 使用指南要嵌进二进制（docs/embed.go），其余文档不进构建上下文
+docs/*
+!docs/embed.go
+!docs/guide.md
 web/node_modules
 web/dist
 *.db

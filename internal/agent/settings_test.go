@@ -36,7 +36,7 @@ func testBox(t *testing.T) *secret.Box {
 func newTestService(t *testing.T) (*Service, memStore) {
 	t.Helper()
 	st := memStore{}
-	s, err := New(Config{Store: st, Secrets: testBox(t)})
+	s, err := New(Config{Store: st, Secrets: testBox(t), Panel: &fakePanel{}})
 	if err != nil {
 		t.Fatal(err)
 	}
