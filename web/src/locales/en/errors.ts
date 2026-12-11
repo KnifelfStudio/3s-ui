@@ -8,6 +8,7 @@ export default {
     totp_required: 'Two-factor authentication is on for this account. Enter the code',
     turnstile_prerequisites: 'Turn on panel HTTPS and set a public panel URL with a domain name before enabling human verification',
     agent_not_configured: 'AI is not configured yet; set it up under Settings → General',
+    memory_changed: 'The memory changed while you were editing (perhaps the chat recorded something), so nothing was saved. Copy your changes, then load the latest.',
     memory_entry_not_found: 'That memory entry was already edited or tidied; see Settings → General',
     challenge_failed: 'Human verification failed. Complete the check and try again',
     challenge_unavailable: 'The panel cannot reach Cloudflare to verify you. Try again shortly',

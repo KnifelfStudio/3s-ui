@@ -43,6 +43,7 @@ export default {
       placeholder: '还没有记下任何内容',
       saved: '已保存',
       tidiedAt: '上次整理：{time}',
+      reload: '载入最新内容',
       restore: '恢复整理前',
       restoreTitle: '换回整理前的记忆？',
       restoreHelp: '现在的内容会被整理前的版本替换，整理之后记下和改过的都会丢掉。',

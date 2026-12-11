@@ -110,6 +110,8 @@ func (s *server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeErrorBody(w, http.StatusBadRequest, "invalid_input", ai.Msg)
 	case errors.Is(err, agent.ErrNoEntry):
 		writeErrorBody(w, http.StatusNotFound, "memory_entry_not_found", agent.ErrNoEntry.Error())
+	case errors.Is(err, agent.ErrMemoryChanged):
+		writeErrorBody(w, http.StatusConflict, "memory_changed", agent.ErrMemoryChanged.Error())
 	case errors.Is(err, agent.ErrNotConfigured):
 		writeErrorBody(w, http.StatusConflict, "agent_not_configured", agent.ErrNotConfigured.Error())
 	case errors.As(err, &ii):

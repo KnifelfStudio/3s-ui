@@ -44,6 +44,7 @@ export default {
       placeholder: 'Nothing remembered yet',
       saved: 'Saved',
       tidiedAt: 'Last tidied: {time}',
+      reload: 'Load the latest',
       restore: 'Restore pre-tidy version',
       restoreTitle: 'Go back to the version before tidying?',
       restoreHelp: 'The current content is replaced by the earlier version; anything recorded or edited since is lost.',

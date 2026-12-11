@@ -35,6 +35,9 @@ const tidyPrompt = `下面是一个服务器管理面板的诊断助手记下的
 // ErrNoEntry 表示要删的那一条已经不在了（被改过或整理过）。
 var ErrNoEntry = errors.New("no such memory entry")
 
+// ErrMemoryChanged 表示编辑期间记忆被别处改过（对话里新记了一条、整理、另一个页面）。
+var ErrMemoryChanged = errors.New("memory has changed since it was read")
+
 // Memory 是记忆的现状。
 type Memory struct {
 	Text       string
@@ -97,14 +100,22 @@ func (s *Service) Memory(ctx context.Context) (Memory, error) {
 	return m, nil
 }
 
-// SaveMemory 整体替换记忆（设置页的编辑与清空）。
-func (s *Service) SaveMemory(ctx context.Context, text string) (Memory, error) {
+// SaveMemory 整体替换记忆（设置页的编辑与清空）。base 是改之前读到的全文：
+// 和现在的不一样时返回 ErrMemoryChanged，免得盖掉这期间记下的。
+func (s *Service) SaveMemory(ctx context.Context, base, text string) (Memory, error) {
 	entries := lines(text)
 	if err := checkMemory(entries); err != nil {
 		return Memory{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	current, err := s.get(ctx, keyMemory)
+	if err != nil {
+		return Memory{}, err
+	}
+	if current != strings.Join(lines(base), "\n") {
+		return Memory{}, ErrMemoryChanged
+	}
 	if err := s.set(ctx, [][2]string{{keyMemory, strings.Join(entries, "\n")}}); err != nil {
 		return Memory{}, err
 	}

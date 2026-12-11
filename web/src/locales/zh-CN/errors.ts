@@ -7,6 +7,7 @@ export default {
     totp_required: '该账号已开启两步验证，请输入验证码',
     turnstile_prerequisites: '要先启用面板 HTTPS，并设置带域名的面板对外地址，才能启用人机验证',
     agent_not_configured: '还没配置 AI，到设置 → 通用里填写',
+    memory_changed: '记忆在你编辑期间变了（可能是对话里新记的），没有保存。先复制你改的部分，再点「载入最新内容」。',
     memory_entry_not_found: '这一条记忆已经被改过或整理过了，到设置 → 通用里查看',
     challenge_failed: '人机验证没有通过，请完成验证后重试',
     challenge_unavailable: '面板连不上 Cloudflare，无法完成人机验证，请稍后再试',

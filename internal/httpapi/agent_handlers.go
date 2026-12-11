@@ -20,7 +20,7 @@ type AgentService interface {
 	Clear(ctx context.Context) error
 	SetMemoryEnabled(ctx context.Context, on bool) error
 	Memory(ctx context.Context) (agent.Memory, error)
-	SaveMemory(ctx context.Context, text string) (agent.Memory, error)
+	SaveMemory(ctx context.Context, base, text string) (agent.Memory, error)
 	Forget(ctx context.Context, entry string) error
 	RestoreMemory(ctx context.Context) (agent.Memory, error)
 	Chat(ctx context.Context, requestHost string, history []agent.Message, emit func(agent.Event) error) error
@@ -108,13 +108,14 @@ func (s *server) handleGetAgentMemory(w http.ResponseWriter, r *http.Request, _ 
 
 func (s *server) handlePutAgentMemory(w http.ResponseWriter, r *http.Request, _ auth.Principal) {
 	var req struct {
+		Base string `json:"base"` // 改之前读到的全文
 		Text string `json:"text"`
 	}
 	if err := decodeJSON(w, r, &req); err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	m, err := s.cfg.Agent.SaveMemory(r.Context(), req.Text)
+	m, err := s.cfg.Agent.SaveMemory(r.Context(), req.Base, req.Text)
 	s.writeMemory(w, r, m, err)
 }
 

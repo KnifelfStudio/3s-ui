@@ -40,7 +40,7 @@ func TestRemember(t *testing.T) {
 			t.Errorf("remember(%q) = %v; want InputError", bad, err)
 		}
 	}
-	if _, err := s.SaveMemory(ctx, strings.TrimSpace(strings.Repeat(strings.Repeat("满", 199)+"\n", 20))); err != nil { // 3999 字
+	if _, err := s.SaveMemory(ctx, memoryText(t, s), strings.TrimSpace(strings.Repeat(strings.Repeat("满", 199)+"\n", 20))); err != nil { // 3999 字
 		t.Fatal(err)
 	}
 	var in *InputError
@@ -52,13 +52,13 @@ func TestRemember(t *testing.T) {
 func TestMemoryEdit(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newTestService(t)
-	got, err := s.SaveMemory(ctx, " a \r\n\n b \n")
+	got, err := s.SaveMemory(ctx, "", " a \r\n\n b \n")
 	if err != nil || got.Text != "a\nb" {
 		t.Fatalf("SaveMemory = %+v, %v", got, err)
 	}
 	var in *InputError
 	for _, bad := range []string{strings.Repeat("x ", 101), "ok\ntrojan://p@h:1", strings.Repeat(strings.Repeat("满", 200)+"\n", 20)} {
-		if _, err := s.SaveMemory(ctx, bad); !errors.As(err, &in) {
+		if _, err := s.SaveMemory(ctx, "a\nb", bad); !errors.As(err, &in) {
 			t.Errorf("SaveMemory(%.20q) = %v; want InputError", bad, err)
 		}
 	}
@@ -68,8 +68,26 @@ func TestMemoryEdit(t *testing.T) {
 	if err := s.Forget(ctx, "a"); !errors.Is(err, ErrNoEntry) {
 		t.Errorf("Forget twice = %v; want ErrNoEntry", err)
 	}
-	if got, err := s.SaveMemory(ctx, ""); err != nil || got.Text != "" {
+	if got, err := s.SaveMemory(ctx, "b", ""); err != nil || got.Text != "" {
 		t.Fatalf("clearing = %+v, %v", got, err)
+	}
+}
+
+// 编辑期间对话里记了新的一条：按旧内容改出来的全文不能盖掉它。
+func TestMemoryEditConflict(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newTestService(t)
+	if _, err := s.SaveMemory(ctx, "", "a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.remember(ctx, "b"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveMemory(ctx, "a", "a2"); !errors.Is(err, ErrMemoryChanged) {
+		t.Errorf("stale save = %v; want ErrMemoryChanged", err)
+	}
+	if got := memoryText(t, s); got != "a\nb" {
+		t.Errorf("memory = %q", got)
 	}
 }
 
@@ -77,7 +95,7 @@ func TestChatMemory(t *testing.T) {
 	ctx := context.Background()
 	model := newFakeModel(t, sayCall("1", "remember", `{"text":"MEMO-NEW"}`), sayText("好"))
 	s := chatService(t, model)
-	if _, err := s.SaveMemory(ctx, "MEMO-OLD"); err != nil {
+	if _, err := s.SaveMemory(ctx, "", "MEMO-OLD"); err != nil {
 		t.Fatal(err)
 	}
 	sent := func(i int) string {
@@ -137,7 +155,7 @@ func TestTidy(t *testing.T) {
 			t.Fatalf("model requests = %d, want %d", len(model.bodies), wantRequests)
 		}
 	}
-	if _, err := s.SaveMemory(ctx, "一\n二"); err != nil {
+	if _, err := s.SaveMemory(ctx, "", "一\n二"); err != nil {
 		t.Fatal(err)
 	}
 	tidy(0) // 记忆关着
@@ -202,13 +220,13 @@ func TestTidyKeepsOriginal(t *testing.T) {
 			if err := s.SetMemoryEnabled(ctx, true); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := s.SaveMemory(ctx, "原文"); err != nil {
+			if _, err := s.SaveMemory(ctx, "", "原文"); err != nil {
 				t.Fatal(err)
 			}
 			want := "原文"
 			if tt.edit {
 				want = "改过了"
-				edit = func() { _, _ = s.SaveMemory(ctx, want) }
+				edit = func() { _, _ = s.SaveMemory(ctx, "原文", want) }
 				s.cfg.HTTP = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
 					edit()
 					return http.DefaultTransport.RoundTrip(r)

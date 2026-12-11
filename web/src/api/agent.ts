@@ -31,7 +31,8 @@ export const clearAgentSettings = () => request<void>('DELETE', 'agent/settings'
 export const setAgentMemory = (on: boolean) => request<AgentStatus>('PUT', 'agent/settings', { memory: on })
 
 export const getMemory = () => request<AgentMemory>('GET', 'agent/memory')
-export const saveMemory = (text: string) => request<AgentMemory>('PUT', 'agent/memory', { text })
+/** base 是改之前读到的全文；记忆在这期间变了时后端不保存（409 memory_changed）。 */
+export const saveMemory = (base: string, text: string) => request<AgentMemory>('PUT', 'agent/memory', { base, text })
 export const forgetMemory = (text: string) => request<void>('DELETE', 'agent/memory/entries', { text })
 export const restoreMemory = () => request<AgentMemory>('POST', 'agent/memory/restore')
 

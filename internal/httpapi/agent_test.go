@@ -43,7 +43,10 @@ func (f *fakeAgent) SetMemoryEnabled(_ context.Context, on bool) error {
 	return nil
 }
 func (f *fakeAgent) Memory(context.Context) (agent.Memory, error) { return f.memory, nil }
-func (f *fakeAgent) SaveMemory(_ context.Context, text string) (agent.Memory, error) {
+func (f *fakeAgent) SaveMemory(_ context.Context, base, text string) (agent.Memory, error) {
+	if base != f.memory.Text {
+		return agent.Memory{}, agent.ErrMemoryChanged
+	}
 	f.memory.Text = text
 	return f.memory, nil
 }
@@ -113,7 +116,8 @@ func TestAgentMemory(t *testing.T) {
 		code               int
 		want               string
 	}{
-		{"PUT", "/agent/memory", `{"text":"a"}`, 200, `{"text":"a","can_restore":false}`},
+		{"PUT", "/agent/memory", `{"base":"","text":"a"}`, 200, `{"text":"a","can_restore":false}`},
+		{"PUT", "/agent/memory", `{"base":"old","text":"b"}`, 409, ``},
 		{"GET", "/agent/memory", "", 200, `{"text":"a","can_restore":false}`},
 		{"DELETE", "/agent/memory/entries", `{"text":"a"}`, 204, ``},
 		{"DELETE", "/agent/memory/entries", `{"text":"gone"}`, 404, ``},

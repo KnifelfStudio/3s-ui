@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { Button } from '@/components/ui/button'
 import * as api from '../api/agent'
+import { ApiError } from '../api/client'
 import { errorText } from '../api/errors'
 import { useAgentSettings } from '../composables/useAgentSettings'
 import { currentLocale, t } from '../i18n'
@@ -11,7 +12,6 @@ import SavedTextCard from './SavedTextCard.vue'
 import SwitchField from './SwitchField.vue'
 
 // 开关与 AI 设置是同一份状态（由上面的 AgentCard 读取）。
-// ponytail: 开着这个页面时对话里新记的条目不会刷出来，这时保存会盖掉它；要紧的话让保存带上改之前的原文，由后端查冲突。
 const { status, setMemory } = useAgentSettings()
 
 const memory = ref<api.AgentMemory | null>(null)
@@ -20,7 +20,16 @@ async function keep(request: Promise<api.AgentMemory>) {
   return memory.value.text
 }
 const load = () => keep(api.getMemory())
-const save = (text: string) => keep(api.saveMemory(text))
+// 对话就在这页旁边，随时可能记下新的一条：保存带上改之前的内容，变过了就不盖，让人选择载入最新的。
+const stale = ref(false)
+async function save(text: string) {
+  try {
+    return await keep(api.saveMemory(memory.value?.text ?? '', text))
+  } catch (e) {
+    stale.value = e instanceof ApiError && e.code === 'memory_changed'
+    throw e
+  }
+}
 const tidiedAt = computed(() => (memory.value?.tidied_at ? new Date(memory.value.tidied_at).toLocaleString(currentLocale()) : ''))
 
 const switching = ref(false)
@@ -37,12 +46,16 @@ async function toggle(on: boolean) {
   }
 }
 
-// 恢复后换个 key 重建文本卡片，让它重新读一遍。
+// 换个 key 重建文本卡片，让它重新读一遍（没保存的改动随之丢掉）。
 const version = ref(0)
+function reload() {
+  stale.value = false
+  version.value++
+}
 const restoreOpen = ref(false)
 async function restore() {
   await api.restoreMemory()
-  version.value++
+  reload()
 }
 </script>
 
@@ -69,6 +82,7 @@ async function restore() {
       <p v-if="tidiedAt" class="text-muted-foreground text-sm">{{ t('agent.memory.tidiedAt', { time: tidiedAt }) }}</p>
     </template>
     <template #actions>
+      <Button v-if="stale" type="button" variant="outline" @click="reload">{{ t('agent.memory.reload') }}</Button>
       <Button type="button" variant="outline" :disabled="!memory?.can_restore" @click="restoreOpen = true">{{ t('agent.memory.restore') }}</Button>
     </template>
   </SavedTextCard>

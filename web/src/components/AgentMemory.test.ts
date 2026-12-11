@@ -2,6 +2,7 @@
 import { createApp, h, nextTick, type App, type Component } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAgentSettings } from '../composables/useAgentSettings'
+import { ApiError } from '../api/client'
 import { i18n, t } from '../i18n'
 import AgentMemoryCard from './AgentMemoryCard.vue'
 import AgentSteps from './AgentSteps.vue'
@@ -59,6 +60,31 @@ describe('AgentMemoryCard', () => {
     await flush()
     expect(el.querySelector('textarea')!.value).toBe('整理前')
     expect(button(el, t('agent.memory.restore')).disabled).toBe(true)
+  })
+})
+
+describe('AgentMemoryCard conflict', () => {
+  it('sends what the edit started from, and offers the latest text when it changed meanwhile', async () => {
+    api.getMemory.mockImplementation(async () => ({ text: '旧', can_restore: false, tidied_at: '' }))
+    api.saveMemory.mockImplementation(async () => {
+      throw new ApiError(409, 'memory_changed', '')
+    })
+    const el = await mount(AgentMemoryCard)
+    expect(button(el, t('agent.memory.reload'))).toBeUndefined()
+    const area = el.querySelector('textarea')!
+    area.value = '我改的'
+    area.dispatchEvent(new Event('input', { bubbles: true }))
+    await flush()
+    button(el, t('common.save')).click()
+    await flush()
+    expect(api.saveMemory).toHaveBeenCalledWith('旧', '我改的')
+    expect(el.textContent).toContain(t('errors.memory_changed'))
+    expect(el.querySelector('textarea')!.value).toBe('我改的') // 没经同意不丢掉正在改的
+    api.getMemory.mockImplementation(async () => ({ text: '新', can_restore: false, tidied_at: '' }))
+    button(el, t('agent.memory.reload')).click()
+    await flush()
+    expect(el.querySelector('textarea')!.value).toBe('新')
+    expect(button(el, t('agent.memory.reload'))).toBeUndefined()
   })
 })
 
