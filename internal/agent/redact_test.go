@@ -22,6 +22,7 @@ func TestRedact(t *testing.T) {
 		{"user=小明说 name=in", "user=user#5说 name=user#4"},
 		{"inbound in-4 listening, config.json written", "inbound in-4 listening, config.json written"},
 		{"username=root login failed", "username=[redacted] login failed"},
+		{"initial admin created panel_path=/s3cret/ username=admin", "initial admin created panel_path=[redacted] username=[redacted]"},
 		{"got vless://u@h.test:443?x=1#n", "got [link]"},
 		{"GET https://panel.example.com:9527/sub/AbCd1234efGH5678", "GET [subscription]"},
 		{"unknown uuid 2dd61d93-75d8-4da4-ac0e-6aece7eac365", "unknown uuid [uuid]"},

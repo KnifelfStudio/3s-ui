@@ -36,7 +36,8 @@ function go(link: PanelLink) {
           <template v-for="(s, k) in row" :key="k">
             <strong v-if="s.type === 'bold'">{{ s.text }}</strong>
             <code v-else-if="s.type === 'code'" class="bg-muted rounded px-1">{{ s.text }}</code>
-            <Button v-else-if="s.type === 'link'" type="button" variant="link" class="h-auto p-0 align-baseline whitespace-normal" @click="go(s.link)">{{ s.text }}</Button>
+            <!-- 常显下划线：主题的链接色与正文几乎一样，不画出来看不出能点 -->
+            <Button v-else-if="s.type === 'link'" type="button" variant="link" class="h-auto p-0 align-baseline whitespace-normal underline underline-offset-4" @click="go(s.link)">{{ s.text }}</Button>
             <template v-else>{{ s.text }}</template>
           </template>
         </component>

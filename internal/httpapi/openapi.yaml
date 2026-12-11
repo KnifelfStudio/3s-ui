@@ -1322,7 +1322,7 @@ paths:
 
         响应是事件流（`text/event-stream`），每个事件一行 `data: <JSON>`，`type` 是：
         `start`（开始）、`step`（开始查一项：`id`、`tool`、`args`）、`result`（查到了：`id`、`tool`、`text` 是实际发给模型的数据，`failed` 表示工具出错）、
-        `answer`（`text` 是回答）、`error`（`code` 为 `model_error` 或 `internal`，`text` 是说明）。以 `: ` 开头的行是心跳。
+        `answer`（`text` 是回答）、`error`（`code` 为 `model_error`、`unavailable`（面板在停下）或 `internal`，`text` 是说明）。以 `: ` 开头的行是心跳。
 
         模型经只读工具查面板现状，**会把配置与打码后的日志发给设置里的接口**；它不能修改任何配置。一次提问至多 8 轮工具调用，最长 5 分钟。
       security:

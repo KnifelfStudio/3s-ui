@@ -71,6 +71,11 @@ export function stream(path: string, opts: RequestOptions = {}): Promise<Respons
   return send('GET', path, undefined, { ...opts, headers: { Accept: 'text/event-stream', ...opts.headers } })
 }
 
+/** POST 一个流式响应（诊断助手的对话），其余同 stream。 */
+export function postStream(path: string, body: unknown, signal: AbortSignal): Promise<Response> {
+  return send('POST', path, body, { signal, headers: { Accept: 'text/event-stream' } })
+}
+
 async function send(method: string, path: string, body?: unknown, opts: RequestOptions = {}): Promise<Response> {
   const init: RequestInit = { method, headers: { Accept: 'application/json', ...opts.headers }, signal: opts.signal }
   if (body instanceof FormData) {

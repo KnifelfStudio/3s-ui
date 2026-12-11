@@ -34,7 +34,7 @@ type agentSettingsResponse struct {
 
 type agentErrorEvent struct {
 	Type string `json:"type"` // 恒为 error
-	Code string `json:"code"` // model_error 或 internal
+	Code string `json:"code"` // model_error、unavailable（面板在停下）或 internal
 	Text string `json:"text"`
 }
 
@@ -150,7 +150,9 @@ func (s *server) streamAgent(w http.ResponseWriter, heartbeat time.Duration, run
 			ev.Code, ev.Text = "model_error", model.Msg
 		case errors.Is(err, context.DeadlineExceeded):
 			ev.Code, ev.Text = "model_error", "the answer took too long"
-		case !errors.Is(err, context.Canceled): // 取消是页面走了或面板在停
+		case errors.Is(err, context.Canceled): // 页面走了（这一行没人收），或面板在停下
+			ev.Code, ev.Text = "unavailable", "the panel is shutting down"
+		default:
 			s.cfg.Log.Error("agent chat failed", "err", err)
 		}
 		_ = send(ev)

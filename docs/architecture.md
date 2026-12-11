@@ -19,6 +19,7 @@
     conns/                 在线连接：列出、断开、按用户断开（数据源由 core 经 Clash API 实现）
     health/                入站端口健康检查：核心是否在监听每个启用入站的端口，连续失败才告警
     diag/                  体检：解析、证书、Cloudflare 套壳、监听与连通的判定，结果是原因码与跳转目标
+    agent/                 诊断助手的 AI 对话：设置（Key 只写不读）、OpenAI 兼容客户端、只读工具与调用循环、发给模型之前的打码
     share/                 分享链接（纯函数，每协议一条；二维码在前端生成）
     settings/              设置页的四项设置：节点地址、面板基础域名、面板端口、面板路径（PROXY protocol 只走环境变量，核心二进制由核心版本管理，都不在设置里）
     panelhttps/            面板端口上的 HTTPS：同一个端口按首字节区分 TLS 与明文（嗅探监听器），握手时按基础域名从证书表里现找证书，有证书时把用基础域名访问的明文请求 307 到 HTTPS
@@ -37,7 +38,7 @@
   web/                     Vue 3 + shadcn-vue（reka-ui、Tailwind CSS v4）+ TypeScript
   deploy/                  Docker 镜像的入口脚本（Dockerfile 与 compose.yaml 在仓库根目录）
   scripts/                 install.sh（及其冒烟测试）、systemd 单元；`make release` 把它们与面板、核心打成安装包
-  docs/                    guide.md（使用指南）、architecture.md（本文）、panel.png（README 的预览图）
+  docs/                    guide.md（使用指南，也经 embed.go 嵌进二进制给诊断助手）、architecture.md（本文）、panel.png（README 的预览图）
 ```
 
 ## 分层规则
@@ -111,6 +112,22 @@
 连通测试：`subscription.ProbeConfig` 用订阅同一套出站生成只含一个节点的客户端配置（去掉端口跳跃范围，本机发出的包不经转发规则），`core.Manager.Fetch` 写进 0600 临时目录后执行 `sing-box tools fetch`，用完即删。
 
 后端只返回原因码、参数与跳转目标，文字在前端 `locales/*/diag.ts`。跳转目标是一份固定清单：`diag.LinkTargets` 与 `web/src/utils/panelLinks.ts` 的 `PANEL_TARGETS`（测试盯着两边与文案一致）。
+
+## 关键流程：AI 对话
+
+`POST /api/v1/agent/chat`（只认会话）带着页面上的对话（只有用户与助手的话），`agent.Service.Chat` 不存任何状态：
+
+```
+系统提示词（要求 + diag 原因码文案 + 使用指南）+ 历史
+  └─▶ Chat Completions ──要调工具──▶ 工具（经 agent.Panel 读现状）──▶ view 类型 / 打码 ──▶ 结果追加进消息，再请求
+                       ──直接回答──▶ 结束          至多 8 轮，第 9 次请求带 tool_choice=none
+```
+
+发给模型的内容只从 `agent` 出去，两道限制：工具结果按 `tools.go` 里的 view 类型逐字段抄（领域类型以后加的字段默认出不去）；日志与错误原文经 `redact.go` 打码（凭据样式的串、用户名、非管理员自己的域名与地址）。新增工具或字段要过这两道，`TestToolsLeakNoSecrets` 盯着。模型没有任何写操作可用。
+
+系统提示词里的原因码含义直接取前端的 `locales/zh-CN/diag.ts`（`web.DiagCopy`），使用指南取 `docs/guide.md`（`docs.Guide`），都不另抄一份。
+
+响应是事件流（`start`/`step`/`result`/`answer`/`error`），第一个事件之前的错误仍是普通的 HTTP 错误；模型思考时每 20 秒发心跳。面板要停下时进行中的对话随之取消（`app.agentUntilStopped`）。前端只把 `panel:<目标>` 解析成链接（`utils/answer.ts`），不用 `v-html`。
 
 ## 关键流程：配额与到期
 

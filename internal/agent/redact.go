@@ -18,8 +18,8 @@ var (
 	uuidRe         = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
 	wireguardRe    = regexp.MustCompile(`[A-Za-z0-9+/]{43}=`)
 	longRe         = regexp.MustCompile(`[A-Za-z0-9+_=-]{24,}`)
-	// 面板日志里的 username 是管理员的登录名。
-	usernameRe = regexp.MustCompile(`\busername=(?:"[^"]*"|\S+)`)
+	// 面板日志里的 username 是管理员的登录名，panel_path 是面板的隐藏入口（首次启动时记一次）。
+	attrRe = regexp.MustCompile(`\b(username|panel_path)=(?:"[^"]*"|\S+)`)
 	// 核心认出用户时写 "inbound/vless[in-3]: [名字] …"：这个位置上的一定是用户名，已删掉的用户也认得出。
 	coreUserRe = regexp.MustCompile(`(inbound/[^\[\]: ]+\[[^\]]*\]: )\[([^\]]*)\]`)
 	// 候选再交给 netip 确认：时间 12:34:56 之类也长这样。
@@ -68,7 +68,7 @@ func (r *redactor) redact(s string) string {
 		}
 		return m
 	})
-	s = usernameRe.ReplaceAllString(s, "username=[redacted]")
+	s = attrRe.ReplaceAllString(s, "$1=[redacted]")
 	s = coreUserRe.ReplaceAllStringFunc(s, func(m string) string {
 		g := coreUserRe.FindStringSubmatch(m)
 		if id, ok := r.ids[g[2]]; ok {

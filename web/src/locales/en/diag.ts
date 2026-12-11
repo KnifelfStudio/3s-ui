@@ -2,11 +2,11 @@ import type zh from '../zh-CN/diag'
 
 export default {
   diag: {
-    title: 'Diagnostics',
+    title: 'Assistant',
     run: 'Run checks',
     go: 'Go',
     intro: 'Checks DNS, certificates, Cloudflare proxying, listening ports and real connectivity for the panel and every enabled inbound.',
-    description: 'Check results and where to fix them',
+    description: 'Health check results and chat',
     panel: 'Panel',
     noInbounds: 'No enabled inbounds.',
     ranAt: 'Checked at {time}',

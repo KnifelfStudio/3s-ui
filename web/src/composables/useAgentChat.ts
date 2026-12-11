@@ -1,0 +1,58 @@
+import { ref, shallowRef } from 'vue'
+import { openChat } from '../api/agent'
+import { ApiError } from '../api/client'
+import { errorText } from '../api/errors'
+import { t } from '../i18n'
+import { applyEvent, eventError, historyFor, type AgentEvent, type Turn } from '../utils/agent'
+import { createSSEParser } from '../utils/logs'
+import { useAgentSettings } from './useAgentSettings'
+
+// 模块级：面板收起、换页面时对话保留；不落任何存储，刷新即清空。
+const turns = shallowRef<Turn[]>([])
+const sending = ref(false)
+let controller: AbortController | undefined
+
+/** 提问。空话和上一个回答还没结束时不发，返回 false（输入框保留内容）。 */
+function send(text: string): boolean {
+  const content = text.trim()
+  if (!content || sending.value) return false
+  const asked: Turn[] = [...turns.value, { role: 'user', content, steps: [] }]
+  let answer: Turn = { role: 'assistant', content: '', steps: [] }
+  const update = (next: Turn) => {
+    answer = next
+    turns.value = [...asked, answer]
+  }
+  update(answer)
+  sending.value = true
+  const ctl = new AbortController()
+  controller = ctl
+
+  void (async () => {
+    try {
+      const res = await openChat(historyFor(asked), ctl.signal)
+      if (!res.body) throw new ApiError(0, 'network', 'no response body')
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+      const parser = createSSEParser()
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        for (const { data } of parser.push(value)) {
+          const ev = JSON.parse(data) as AgentEvent
+          update(applyEvent(answer, ev.type === 'error' ? { ...ev, text: eventError(ev) } : ev))
+        }
+      }
+      if (!answer.content && !answer.error) update({ ...answer, error: t('agent.disconnected') })
+    } catch (e) {
+      update({ ...answer, error: ctl.signal.aborted ? t('agent.stopped') : errorText(e) })
+      // 设置在别处被清掉了：重新读一次，输入框换成"去配置"。
+      if (e instanceof ApiError && e.code === 'agent_not_configured') void useAgentSettings().load()
+    } finally {
+      sending.value = false
+    }
+  })()
+  return true
+}
+
+const stop = () => controller?.abort()
+
+export const useAgentChat = () => ({ turns, sending, send, stop })

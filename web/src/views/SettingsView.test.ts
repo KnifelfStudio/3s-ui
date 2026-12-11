@@ -22,6 +22,7 @@ const stub = vi.hoisted(() => async (name: string) => {
   }
 })
 vi.mock('../components/GeneralPanel.vue', () => stub('general'))
+vi.mock('../components/AgentCard.vue', () => stub('agent'))
 vi.mock('../components/SubscriptionCustomPanel.vue', () => stub('template'))
 vi.mock('../components/SubscriptionRulesPanel.vue', () => stub('rules'))
 vi.mock('../components/AccountCard.vue', () => stub('account'))
@@ -94,12 +95,12 @@ describe('SettingsView tabs', () => {
 
   it('does not mount a tab nobody has opened yet', async () => {
     const { el } = await mountAt('/settings?tab=general')
-    expect(cards(el)).toEqual(['general'])
-    expect(mounts.count).toEqual({ general: 1 })
+    expect(cards(el)).toEqual(['general', 'agent'])
+    expect(mounts.count).toEqual({ general: 1, agent: 1 })
 
     await openTab(el, t('nav.template'))
-    expect(cards(el).sort()).toEqual(['general', 'template'])
-    expect(mounts.count).toEqual({ general: 1, template: 1 })
+    expect(cards(el).sort()).toEqual(['agent', 'general', 'template'])
+    expect(mounts.count).toEqual({ general: 1, agent: 1, template: 1 })
   })
 
   it('keeps a visited tab mounted but hidden, so unsaved edits survive a round trip', async () => {

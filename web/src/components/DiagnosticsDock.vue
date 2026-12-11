@@ -5,7 +5,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useDiagnostics } from '../composables/useDiagnostics'
 import { useMediaQuery } from '../composables/useMediaQuery'
 import { t } from '../i18n'
-import DiagnosticsPanel from './DiagnosticsPanel.vue'
+import AssistantPanel from './AssistantPanel.vue'
 
 // 宽屏停靠在内容区右边（挤窄它、不遮挡，可以照着结果改）；更窄时是抽屉。
 // 界限比手机宽度（768px）高得多：侧栏 16rem 加面板 24rem，1280px 以下留给内容区的不到 640px。
@@ -20,7 +20,7 @@ const docked = useMediaQuery('(min-width: 1280px)')
         <SheetTitle>{{ t('diag.title') }}</SheetTitle>
         <SheetDescription class="sr-only">{{ t('diag.description') }}</SheetDescription>
       </SheetHeader>
-      <DiagnosticsPanel @navigate="open = false" />
+      <AssistantPanel @navigate="open = false" />
     </SheetContent>
   </Sheet>
   <!-- data-diag-dock：停靠时弹窗让出这一栏（见 styles/globals.css） -->
@@ -29,6 +29,6 @@ const docked = useMediaQuery('(min-width: 1280px)')
       <h2 class="font-semibold">{{ t('diag.title') }}</h2>
       <Button type="button" variant="ghost" size="icon-sm" :aria-label="t('ui.close')" :title="t('ui.close')" @click="open = false"><X /></Button>
     </div>
-    <DiagnosticsPanel />
+    <AssistantPanel />
   </aside>
 </template>

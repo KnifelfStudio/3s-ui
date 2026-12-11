@@ -1,11 +1,11 @@
 // 诊断面板：codes 的键是后端 diag.Codes 的原因码，title 是结论，fix 是改法。
 export default {
   diag: {
-    title: '诊断',
+    title: '诊断助手',
     run: '开始体检',
     go: '前往',
     intro: '检查面板与各启用入站的解析、证书、Cloudflare 套壳、端口监听与实际连通。',
-    description: '体检结果与修改位置',
+    description: '体检结果与对话',
     panel: '面板',
     noInbounds: '没有启用的入站。',
     ranAt: '检查于 {time}',

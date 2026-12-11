@@ -109,6 +109,8 @@ func TestAgentChat(t *testing.T) {
 	}{
 		{&agent.ModelError{Msg: "boom"}, `{"type":"error","code":"model_error","text":"boom"}`},
 		{errors.New("database is on fire"), `{"type":"error","code":"internal","text":"internal error"}`},
+		// 面板要停下时对话被取消：不能说成内部错误。
+		{context.Canceled, `{"type":"error","code":"unavailable","text":"the panel is shutting down"}`},
 	} {
 		hn.agent.err = tt.err
 		if rec := post(); !strings.HasSuffix(rec.Body.String(), "data: "+tt.want+"\n\n") {

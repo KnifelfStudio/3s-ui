@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { CircleCheck, CircleMinus, CircleX, Stethoscope, TriangleAlert } from '@lucide/vue'
+import { CircleCheck, CircleMinus, CircleX, TriangleAlert } from '@lucide/vue'
 import { computed, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
-import { Spinner } from '@/components/ui/spinner'
 import type { DiagFinding, DiagStatus, DiagSubject } from '../api/diagnostics'
 import type { Protocol } from '../api/inbounds'
 import { useDiagnostics } from '../composables/useDiagnostics'
-import { currentLocale, i18n, t, tOr } from '../i18n'
+import { i18n, t, tOr } from '../i18n'
 import { sortSubjects, worstStatus } from '../utils/diagnostics'
 import { PROTOCOL_LABELS } from '../utils/inbounds'
 import { panelRoute, type PanelLink } from '../utils/panelLinks'
@@ -18,14 +17,13 @@ import Notice from './Notice.vue'
 const emit = defineEmits<{ navigate: [] }>()
 
 const router = useRouter()
-const { report, running, error, run } = useDiagnostics()
+const { report, error } = useDiagnostics()
 
 const ICONS: Record<DiagStatus, Component> = { ok: CircleCheck, warn: TriangleAlert, fail: CircleX, skip: CircleMinus }
 const TONES: Record<DiagStatus, string> = { ok: 'success', warn: 'warning', fail: 'error', skip: 'default' }
 
 const subjects = computed(() => sortSubjects(report.value?.subjects ?? []))
 const noInbounds = computed(() => report.value && !report.value.subjects.some((s) => s.kind === 'inbound'))
-const ranAt = computed(() => (report.value ? new Date(report.value.ran_at).toLocaleTimeString(currentLocale()) : ''))
 
 const nameOf = (s: DiagSubject) => (s.kind === 'panel' ? t('diag.panel') : s.name)
 
@@ -46,16 +44,8 @@ function go(link: PanelLink) {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <Button type="button" :disabled="running" @click="run">
-        <Spinner v-if="running" data-icon="inline-start" />
-        <Stethoscope v-else data-icon="inline-start" />
-        {{ t('diag.run') }}
-      </Button>
-      <span v-if="report" class="text-xs text-muted-foreground">{{ t('diag.ranAt', { time: ranAt }) }}</span>
-    </div>
-
+  <!-- 体检按钮在 AssistantPanel 顶上（对话很长时也点得到），这里只有结果 -->
+  <div class="flex flex-col gap-4">
     <Notice v-if="error" tone="error">{{ error }}</Notice>
     <p v-if="!report" class="text-sm text-muted-foreground">{{ t('diag.intro') }}</p>
 
