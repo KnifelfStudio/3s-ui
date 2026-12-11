@@ -159,6 +159,6 @@ curl -sS -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: applicatio
 
 ## 许可证
 
-本项目以 [PolyForm Noncommercial License 1.0.0](LICENSE.md) 发布：可以自由使用、修改和分发，**但不得用于商业目的**（个人、学习研究、非营利组织等用途不受限制）。注意它不是 OSI 认可的开源许可证，而是"源码可得"许可证。
+本项目以 [GNU General Public License v3.0](LICENSE)（GPL-3.0）发布：可以自由使用、修改和分发（包括商用）；分发本项目或其修改版时，须同样以 GPL-3.0 提供源码。
 
-Docker 镜像与安装包里附带的 sing-box 二进制来自 [SagerNet/sing-box](https://github.com/SagerNet/sing-box)，仍以其自身的 GPL-3.0 许可证发布，不受本许可证约束。
+Docker 镜像与安装包里附带的 sing-box 二进制来自 [SagerNet/sing-box](https://github.com/SagerNet/sing-box)，以其自身的 GPL-3.0 许可证发布。

@@ -1,6 +1,6 @@
 # 3s-ui
 
-sing-box 服务端管理面板，从零构建。单用户（单管理员），无多管理员/角色/审计/分销。以 PolyForm Noncommercial 1.0.0 开源（`LICENSE.md`，不可商用）。
+sing-box 服务端管理面板，从零构建。单用户（单管理员），无多管理员/角色/审计/分销。以 GPL-3.0 开源（`LICENSE`）。
 
 ## 文档
 
