@@ -2,6 +2,7 @@
 import { ChevronRight, Ellipsis, Plus, RefreshCw, Search, X } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { toast } from 'vue-sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -104,13 +105,16 @@ const onProtocol = (v: unknown) => (protocol.value = typeof v === 'string' && v 
 // 新建与编辑共用一个对话框。
 const dialogOpen = ref(false)
 const editing = ref<Inbound | null>(null)
+const editingTab = ref<string>()
 
 function openCreate() {
   editing.value = null
+  editingTab.value = undefined
   dialogOpen.value = true
 }
-function openEdit(inb: Inbound) {
+function openEdit(inb: Inbound, tab?: string) {
   editing.value = inb
+  editingTab.value = tab
   dialogOpen.value = true
 }
 async function save(input: InboundInput, id: number | null) {
@@ -128,6 +132,24 @@ watch(
     if (q !== '1') return
     await firstLoad
     if (loaded.value) openCreate()
+  },
+  { immediate: true },
+)
+
+// `?edit=<id>&tab=`（跳转链接）打开某个入站的编辑对话框，同样处理后去掉参数。
+// 对话框已经开着就不动它：里面可能是没保存的内容。
+watch(
+  () => route.query.edit,
+  async (id) => {
+    if (id === undefined) return
+    const { tab } = route.query
+    void router.replace({ query: { ...route.query, edit: undefined, tab: undefined } })
+    if (dialogOpen.value) return
+    await firstLoad
+    if (!loaded.value || dialogOpen.value) return
+    const inb = inbounds.value.find((i) => String(i.id) === id)
+    if (inb) openEdit(inb, typeof tab === 'string' ? tab : undefined)
+    else toast.error(t('inbounds.notFound'))
   },
   { immediate: true },
 )
@@ -328,7 +350,7 @@ async function submitDelete() {
     </div>
   </div>
 
-  <InboundDialog v-model="dialogOpen" :target="editing" :protocols="protocols" :certs="certs" :node-host="nodeHost" :submit="save" />
+  <InboundDialog v-model="dialogOpen" :target="editing" :initial-tab="editingTab" :protocols="protocols" :certs="certs" :node-host="nodeHost" :submit="save" />
 
   <ConfirmDeleteDialog :open="deleteOpen" :title="t('inbounds.deleteTitle')" :confirm="submitDelete" :describe="deleteInboundErrorText" @close="deleteOpen = false">
     {{ t('inbounds.deleteText', { name: deleteTarget?.name ?? '' }) }}

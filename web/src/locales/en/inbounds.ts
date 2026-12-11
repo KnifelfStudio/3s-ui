@@ -24,6 +24,7 @@ export default {
     deleteName: 'Delete {name}',
     empty: 'No inbounds yet. Click "New inbound", pick a protocol and a name, and you get a working inbound.',
     deleteTitle: 'Delete inbound',
+    notFound: 'This inbound no longer exists',
     deleteText: 'After deleting "{name}", clients using it are disconnected immediately. This cannot be undone.',
     deleteInUse: 'This inbound is still used by route rules. Remove it from the conditions of these rules on the "Route rules" page first: {message}',
     tlsModes: { reality: 'Reality', tls: 'TLS certificate', none: 'No TLS' },

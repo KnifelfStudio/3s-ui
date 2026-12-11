@@ -53,6 +53,8 @@ const props = defineProps<{
   modelValue: boolean
   /** 要编辑的入站；null 表示新建。 */
   target: Inbound | null
+  /** 打开时停在哪一页（跳转链接指定）；这个协议没有那一页就停在基础页。 */
+  initialTab?: string
   protocols: ProtocolInfo[]
   /** 面板证书（全部状态），表单只列出已签发的。 */
   certs: Cert[]
@@ -99,7 +101,8 @@ watch(
   (open) => {
     if (!open) return
     draft.value = props.target ? fromInbound(props.target) : emptyDraft(props.protocols[0])
-    tab.value = 'basic'
+    // 先换好 draft，tabAvailable 才是这个入站的。
+    tab.value = props.initialTab && tabAvailable.value[props.initialTab as Tab] ? (props.initialTab as Tab) : 'basic'
     error.value = ''
   },
 )

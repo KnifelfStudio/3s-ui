@@ -23,6 +23,7 @@ export default {
     deleteName: '删除 {name}',
     empty: '还没有入站。点击「新建入站」，选好协议、起个名字就能得到一个可用的入站。',
     deleteTitle: '删除入站',
+    notFound: '这个入站已经不存在',
     deleteText: '删除「{name}」后，连接它的客户端会立即断开，且无法恢复。',
     deleteInUse: '这个入站还被路由规则引用着，先在「路由规则」页把它从这些规则的条件里去掉：{message}',
     tlsModes: { reality: 'Reality', tls: 'TLS 证书', none: '无 TLS' },
