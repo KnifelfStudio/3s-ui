@@ -62,6 +62,15 @@ func (s diagSource) Load(ctx context.Context, requestHost string) (diag.Input, e
 	if err != nil {
 		return out, err
 	}
+	// 健康检查要看的就是核心此刻应当监听的入站，启用却不在其中的是闲置的。
+	targets, err := healthTargets(s.db)(ctx)
+	if err != nil {
+		return out, err
+	}
+	served := map[int64]bool{}
+	for _, t := range targets {
+		served[t.ID] = true
+	}
 	listening := map[int64]health.Result{}
 	for _, r := range s.health.Report().Results {
 		listening[r.ID] = r
@@ -81,7 +90,7 @@ func (s diagSource) Load(ctx context.Context, requestHost string) (diag.Input, e
 		r := listening[in.ID]
 		out.Inbounds = append(out.Inbounds, diag.Target{
 			In: in, Host: host, SNI: share.Node{Inbound: in, Host: host}.ServerName(),
-			Listen: string(r.State), ListenDetail: r.Detail,
+			Listen: string(r.State), ListenDetail: r.Detail, Idle: !served[in.ID],
 		})
 	}
 	return out, nil

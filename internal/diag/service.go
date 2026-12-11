@@ -3,6 +3,7 @@ package diag
 import (
 	"cmp"
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
@@ -33,6 +34,8 @@ type Target struct {
 	// Listen 是端口健康检查的结果（health.State），还没有结果为 ""。
 	Listen       string
 	ListenDetail string
+	// Idle 表示核心此刻不初始化这个入站（Naive、Snell 没有生效的用户）：端口上没人是应当的。
+	Idle bool
 }
 
 // Input 是一次体检要看的全部数据。
@@ -187,6 +190,7 @@ func (r *run) inbound(ctx context.Context, t Target) Subject {
 	}
 	record, hasRecord := r.cert(in.TLS)
 
+	behindCloudflare := false
 	if t.Host == "" {
 		add(Finding{Check: "dns", Status: StatusFail, Code: "dns_no_address", Link: link("settings-general")})
 	} else {
@@ -195,7 +199,7 @@ func (r *run) inbound(ctx context.Context, t Target) Subject {
 		if t.SNI != "" && t.SNI != t.Host && in.TLS.Mode != inbound.TLSReality {
 			add(r.dns(ctx, t.SNI, editLink(in.ID, "security")))
 		}
-		if dns.Code == "dns_cloudflare" {
+		if behindCloudflare = dns.Code == "dns_cloudflare"; behindCloudflare {
 			add(cdnFindings(in)...)
 			if hasRecord && record.Challenge == cert.ChallengeHTTP01 {
 				add(Finding{Check: "cdn", Status: StatusWarn, Code: "cdn_http01", Link: link("certs")})
@@ -217,14 +221,23 @@ func (r *run) inbound(ctx context.Context, t Target) Subject {
 				add(Finding{Check: "cert", Status: StatusFail, Code: "cert_not_cover",
 					Params: map[string]string{"sni": t.SNI, "domain": record.Domain}, Link: editLink(in.ID, "security")})
 			}
-			if in.Network() == "tcp" {
-				add(r.handshake(ctx, in, t.SNI))
+			if in.Network() == "tcp" && !t.Idle {
+				// 橙云后面的源站可以用 Cloudflare Origin CA 证书，只有 Cloudflare 认它：签发者不认识不能算故障，
+				// 真连不上由下面的连通测试发现。名字与有效期的问题照报（它们先于签发链被检查）。
+				err := r.handshake(ctx, in, t.SNI)
+				var unknown x509.UnknownAuthorityError
+				if !behindCloudflare || !errors.As(err, &unknown) {
+					add(handshakeFinding(err))
+				}
 			}
 		}
 	}
 
 	add(listenFinding(t))
-	if t.Host != "" {
+	switch {
+	case t.Idle:
+		add(Finding{Check: "connect", Status: StatusSkip, Code: "connect_no_user", Link: link("users")})
+	case t.Host != "":
 		add(r.connect(ctx, t))
 	}
 	return s
@@ -312,12 +325,16 @@ func (r *run) dns(ctx context.Context, host string, fix *Link) Finding {
 }
 
 // handshake 连本机的入站端口，看实际出示的证书。
-func (r *run) handshake(ctx context.Context, in inbound.Inbound, sni string) Finding {
+func (r *run) handshake(ctx context.Context, in inbound.Inbound, sni string) error {
 	host := in.Listener.Address
 	if a, err := netip.ParseAddr(host); host == "" || err == nil && a.IsUnspecified() {
 		host = "127.0.0.1"
 	}
-	if err := r.cfg.Net.Handshake(ctx, net.JoinHostPort(host, strconv.Itoa(in.Port)), sni); err != nil {
+	return r.cfg.Net.Handshake(ctx, net.JoinHostPort(host, strconv.Itoa(in.Port)), sni)
+}
+
+func handshakeFinding(err error) Finding {
+	if err != nil {
 		return Finding{Check: "cert", Status: StatusFail, Code: "handshake_failed", Params: errParams(err.Error()), Link: link("logs")}
 	}
 	return Finding{Check: "cert", Status: StatusOK, Code: "handshake_ok"}

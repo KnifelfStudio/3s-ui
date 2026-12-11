@@ -55,6 +55,7 @@ func TestDiagSource(t *testing.T) {
 		{Name: "on", Protocol: inbound.VMess, Port: 20001, Enabled: true},
 		{Name: "own", Protocol: inbound.Trojan, Port: 20002, Enabled: true, NodeAddress: "own.example.com", TLS: inbound.TLS{Mode: inbound.TLSCert}},
 		{Name: "off", Protocol: inbound.VMess, Port: 20003},
+		{Name: "naive", Protocol: inbound.Naive, Port: 20004, Enabled: true},
 	} {
 		in.CreatedAt = time.Now()
 		if _, err := ins.Create(ctx, in); err != nil {
@@ -66,11 +67,15 @@ func TestDiagSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Inbounds) != 2 || got.Inbounds[0].In.Name != "on" || got.Inbounds[1].In.Name != "own" {
+	if len(got.Inbounds) != 3 || got.Inbounds[0].In.Name != "on" || got.Inbounds[1].In.Name != "own" {
 		t.Fatalf("inbounds = %+v", got.Inbounds)
 	}
 	if got.Inbounds[0].Host != "" || got.Inbounds[1].Host != "own.example.com" || got.Inbounds[1].SNI != "own.example.com" {
 		t.Errorf("hosts = %q, %q (sni %q)", got.Inbounds[0].Host, got.Inbounds[1].Host, got.Inbounds[1].SNI)
+	}
+	// 没有用户的 Naive 核心不会监听，其余照常。
+	if got.Inbounds[0].Idle || !got.Inbounds[2].Idle {
+		t.Errorf("idle = %v, %v", got.Inbounds[0].Idle, got.Inbounds[2].Idle)
 	}
 	if got.Panel.Port != 28080 || got.Panel.HTTPS != "off" || got.Panel.Domain != "" {
 		t.Errorf("panel = %+v", got.Panel)

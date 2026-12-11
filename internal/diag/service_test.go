@@ -2,6 +2,8 @@ package diag
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"net/netip"
 	"slices"
@@ -257,5 +259,29 @@ func TestRunLoadError(t *testing.T) {
 	}
 	if _, err := svc.Run(context.Background(), ""); !errors.Is(err, boom) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// 橙云后面的源站用 Cloudflare Origin CA 证书（SSL 模式"完全（严格）"认它）：系统根证书不认，但这不是故障。
+func TestOriginCertificateBehindCloudflare(t *testing.T) {
+	s := baseline()
+	s.net.hsErr = &tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}
+	find(t, s.run(t).Subjects[1], "handshake_failed") // 直连时客户端同样不认它
+	s.net.hosts["n.example.com"] = addrs("104.16.1.1")
+	if got := codes(s.run(t).Subjects[1].Findings); slices.Contains(got, "handshake_failed") || slices.Contains(got, "handshake_ok") {
+		t.Errorf("behind cloudflare: %v", got)
+	}
+	s.net.hsErr = errors.New("connection refused")
+	find(t, s.run(t).Subjects[1], "handshake_failed")
+}
+
+// 没有用户时核心不初始化的入站（Naive）：端口上没人是应当的，只该说缺用户。
+func TestIdleInbound(t *testing.T) {
+	s := baseline()
+	s.in.Inbounds[0].In.Protocol, s.in.Inbounds[0].Listen, s.in.Inbounds[0].Idle = inbound.Naive, "", true
+	s.probe = func(context.Context, inbound.Inbound, string) error { return ErrUnsupported }
+	got := codes(s.run(t).Subjects[1].Findings)
+	if !slices.Contains(got, "connect_no_user") || slices.Contains(got, "connect_unsupported") || s.net.hsCalls.Load() != 0 {
+		t.Errorf("idle inbound: %v, %d handshakes", got, s.net.hsCalls.Load())
 	}
 }
