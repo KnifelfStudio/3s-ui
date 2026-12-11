@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import AccountCard from '../components/AccountCard.vue'
 import ApiTokensCard from '../components/ApiTokensCard.vue'
+import AgentCard from '../components/AgentCard.vue'
 import GeneralPanel from '../components/GeneralPanel.vue'
 import NotifyCard from '../components/NotifyCard.vue'
 import PageHeader from '../components/PageHeader.vue'
@@ -57,7 +58,11 @@ const tgbotCard = ref<InstanceType<typeof TgBotCard> | null>(null)
       </div>
 
       <TabsContent value="general" force-mount :class="PANE">
-        <GeneralPanel v-if="visited.has('general')" />
+        <!-- AI 卡片单独保存，不能放进 GeneralPanel 的表单里 -->
+        <div v-if="visited.has('general')" class="flex flex-col gap-4">
+          <GeneralPanel />
+          <AgentCard />
+        </div>
       </TabsContent>
 
       <TabsContent value="security" force-mount :class="PANE">
