@@ -1230,6 +1230,28 @@ paths:
         '403': { $ref: '#/components/responses/SessionRequired' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
+  /api/v1/diagnostics:
+    post:
+      operationId: runDiagnostics
+      tags: [流量与状态]
+      summary: 运行体检
+      description: |
+        检查面板与各启用入站的解析、证书、Cloudflare 套壳、端口监听与实际连通，最长约 45 秒。只认登录会话：
+        它让服务器对外发请求（含向 Cloudflare 查本机公网地址），并用用户的凭据经节点拨号。
+        结果是原因码加参数，不含给人看的文字，也不含任何凭据。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '200':
+          description: 体检结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Diagnostics' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
   /api/v1/share-links:
     post:
       operationId: exportShareLinks
@@ -3662,6 +3684,41 @@ components:
               network: { type: string, enum: [tcp, udp] }
               state: { type: string, enum: [ok, not_listening, occupied_by_other, unknown], description: 'unknown 是没能判断（不算失败也不算恢复）' }
               detail: { type: string }
+
+    Diagnostics:
+      type: object
+      required: [ran_at, subjects]
+      properties:
+        ran_at: { type: string, format: date-time }
+        subjects:
+          type: array
+          description: 面板在前，之后是启用的入站（按 id）
+          items:
+            type: object
+            required: [kind, id, name, findings]
+            properties:
+              kind: { type: string, enum: [panel, inbound] }
+              id: { type: integer, format: int64, description: '入站 id；面板是 0' }
+              name: { type: string }
+              findings:
+                type: array
+                items:
+                  type: object
+                  required: [check, status, code, params, link]
+                  properties:
+                    check: { type: string, enum: [dns, cert, cdn, listen, connect, https] }
+                    status: { type: string, enum: [ok, warn, fail, skip] }
+                    code: { type: string, description: '原因码，如 `dns_other`、`cdn_port`' }
+                    params: { type: object, additionalProperties: { type: string }, description: '原因码文案里的参数' }
+                    link:
+                      type: object
+                      nullable: true
+                      description: 面板里改这个问题的位置
+                      required: [target]
+                      properties:
+                        target: { type: string }
+                        id: { type: integer, format: int64, description: '仅 `edit-inbound`' }
+                        tab: { type: string, description: '仅 `edit-inbound`：编辑弹窗的分页' }
 
     Settings:
       type: object
