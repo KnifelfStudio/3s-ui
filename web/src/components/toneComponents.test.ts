@@ -52,23 +52,16 @@ describe('Notice', () => {
   })
 
   // 不少 closable 提示条在 <form> 里：关闭按钮若是默认的 submit，点 × 会连表单一起提交。
-  it('close button inside a form emits close without submitting the form', () => {
-    const onClose = vi.fn()
-    const onSubmit = vi.fn((e: Event) => e.preventDefault())
-    const el = mount({ render: () => h('form', { onSubmit }, [h(Notice, { closable: true, onClose })]) })
-    el.querySelector('button')!.click()
-    expect(onClose).toHaveBeenCalledOnce()
-    expect(onSubmit).not.toHaveBeenCalled()
-  })
-
-  it('closable adds a labelled close button that emits close; otherwise there is none', () => {
+  it('closable adds a labelled close button that emits close without submitting a form; otherwise there is none', () => {
     expect(mount(Notice).querySelector('button')).toBeNull()
 
     const onClose = vi.fn()
-    const el = mount(Notice, { closable: true, onClose })
+    const onSubmit = vi.fn((e: Event) => e.preventDefault())
+    const el = mount({ render: () => h('form', { onSubmit }, [h(Notice, { closable: true, onClose })]) })
     const button = el.querySelector('button')!
     expect(button.getAttribute('aria-label')).toBe('关闭')
     button.click()
     expect(onClose).toHaveBeenCalledOnce()
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 })

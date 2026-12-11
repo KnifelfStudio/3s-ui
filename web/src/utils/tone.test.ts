@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chartColor, dangerGhostClass, toneDotClass, toneSurfaceClass, toneTextClass } from './tone'
+import { chartColor, toneDotClass,toneSurfaceClass, toneTextClass } from './tone'
 
 // 语义色名 → 类名里必须出现的色板词：success/warning 用 Tailwind 默认色板，error 与 info 用官方令牌，其余是 muted。
 const TONE_PALETTE: [string | undefined, string][] = [
@@ -48,11 +48,5 @@ describe('chartColor', () => {
     ['constructor', 'var(--muted-foreground)'],
   ])('%s -> %s', (role, want) => {
     expect(chartColor(role)).toBe(want)
-  })
-})
-
-describe('dangerGhostClass', () => {
-  it('is a destructive class string', () => {
-    expect(dangerGhostClass).toContain('destructive')
   })
 })

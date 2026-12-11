@@ -55,7 +55,7 @@ sing-box 服务端管理面板，从零构建。单用户（单管理员），�
 需要 Go（版本见 `go.mod`）和 Node。前端产物内嵌进二进制（`web/embed.go`），`web/dist` 里只提交 `.gitkeep`，所以没构建前端时 `go vet`/`go test` 也能直接跑。
 
 - `make build`：构建前端再编译，产出 `bin/3s-ui`
-- `make test`：gofmt 检查、`go vet`、`go test`、前端类型检查、前端单元测试（vitest + happy-dom，`web/src` 下的 `*.test.ts`；只给有逻辑的 composable 与工具函数写，不测组件的样子）
+- `make test`：gofmt 检查、`go vet`、`go test`、前端类型检查、前端单元测试（vitest + happy-dom，`web/src` 下的 `*.test.ts`；只测行为：有逻辑的 composable 与工具函数，以及组件的交互（提交、报错后保留输入、提交中锁按钮、无障碍名称等），不测样子）
 - `make dev`：后端（默认 `0.0.0.0:9527`）与 Vite 开发服务器同时运行。Vite 需要面板路径才能转发 `/api`：先跑一次 `make dev-server`，从首次启动日志抄下路径，之后 `PANEL_PATH=<路径> make dev`（后端不在默认端口时再带 `PANEL_LISTEN`）
 - 配置：`-listen` / `PANEL_LISTEN`（缺省监听所有地址，端口取设置里的面板端口；显式指定则锁定端口）、`-data` / `PANEL_DATA_DIR`、`-proxy-protocol` / `PANEL_PROXY_PROTOCOL`（命令行优先于环境变量）；只用于本机联调的 `PANEL_TELEGRAM_API`与 `PANEL_WARP_API`，都只接受回环地址
 - `make core`：自编译带统计接口的 sing-box（需网络）；`make docker`、`make release` 的细节看 `Makefile`、`Dockerfile`、`scripts/install.sh` 里的注释
