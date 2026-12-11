@@ -45,6 +45,7 @@ type harness struct {
 	conns *fakeConns
 	hlth  *fakeHealth
 	diag  *fakeDiag
+	agent *fakeAgent
 	share *fakeShare
 	subs  *fakeSubscriptions
 	sys   *fakeSystem
@@ -128,6 +129,7 @@ func newHarness(t *testing.T) *harness {
 	fconns := &fakeConns{}
 	fhealth := &fakeHealth{}
 	fdiag := &fakeDiag{}
+	fagent := &fakeAgent{}
 	fpupd := &fakePanelUpdate{}
 	// 真实的人机验证服务与数据库，只有 Cloudflare 那一端是假的（见 turnstile_test.go）。
 	turnMissing := new([]string) // 开启前还缺的条件；缺省为空，即都满足
@@ -251,6 +253,7 @@ func newHarness(t *testing.T) *harness {
 		Connections:    fconns,
 		Health:         fhealth,
 		Diag:           fdiag,
+		Agent:          fagent,
 		Settings:       settingsSvc,
 		Share:          fs,
 		Subscriptions:  fsub,
@@ -270,7 +273,7 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &harness{h: h, creds: *creds, clock: clock, core: fc, vers: fv, ins: fi, users: fu, traf: ft, conns: fconns, hlth: fhealth, diag: fdiag, share: fs, subs: fsub, sys: fsys, certs: fcert, bak: fbak, logs: flogs, db: db, panelHTTPS: panelHTTPS, restarts: &restarts, telegram: tg, outApplyErr: outApplyErr, warp: fwarp, pupd: fpupd, turnMissing: turnMissing, routes: srv.routes}
+	return &harness{h: h, creds: *creds, clock: clock, core: fc, vers: fv, ins: fi, users: fu, traf: ft, conns: fconns, hlth: fhealth, diag: fdiag, agent: fagent, share: fs, subs: fsub, sys: fsys, certs: fcert, bak: fbak, logs: flogs, db: db, panelHTTPS: panelHTTPS, restarts: &restarts, telegram: tg, outApplyErr: outApplyErr, warp: fwarp, pupd: fpupd, turnMissing: turnMissing, routes: srv.routes}
 }
 
 type reqOpt func(*http.Request)
@@ -709,6 +712,7 @@ func TestNewValidatesConfig(t *testing.T) {
 		Connections:    &fakeConns{},
 		Health:         &fakeHealth{},
 		Diag:           &fakeDiag{},
+		Agent:          &fakeAgent{},
 		Settings:       &settings.Service{},
 		Share:          &fakeShare{},
 		Subscriptions:  &fakeSubscriptions{},

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/knifelf/3s-ui/internal/agent"
 	"github.com/knifelf/3s-ui/internal/auth"
 	"github.com/knifelf/3s-ui/internal/backup"
 	"github.com/knifelf/3s-ui/internal/cert"
@@ -76,6 +77,7 @@ func (s *server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		bs *subscription.InputError
 		ri *rules.InputError
 		pn *selfupdate.UnsupportedError
+		ai *agent.InputError
 	)
 	if status, code, message, ok := turnstileError(err); ok {
 		writeErrorBody(w, status, code, message)
@@ -104,6 +106,10 @@ func (s *server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeErrorBody(w, http.StatusTooManyRequests, "rate_limited", "too many login attempts")
 	case errors.As(err, &in):
 		writeErrorBody(w, http.StatusBadRequest, "invalid_input", in.Msg)
+	case errors.As(err, &ai):
+		writeErrorBody(w, http.StatusBadRequest, "invalid_input", ai.Msg)
+	case errors.Is(err, agent.ErrNotConfigured):
+		writeErrorBody(w, http.StatusConflict, "agent_not_configured", agent.ErrNotConfigured.Error())
 	case errors.As(err, &ii):
 		writeErrorBody(w, http.StatusBadRequest, "invalid_input", ii.Msg)
 	case errors.As(err, &ic):

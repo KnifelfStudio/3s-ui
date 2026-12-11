@@ -1252,6 +1252,109 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/SessionRequired' }
 
+  /api/v1/agent/settings:
+    get:
+      operationId: getAgentSettings
+      tags: [流量与状态]
+      summary: 诊断助手的 AI 设置
+      description: API Key 只写不读，响应里只说有没有保存。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      responses:
+        '200':
+          description: 当前设置
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+    put:
+      operationId: updateAgentSettings
+      tags: [流量与状态]
+      summary: 保存 AI 设置
+      description: |
+        接口要兼容 OpenAI 的 Chat Completions（带工具调用），`base_url` 通常以 `/v1` 结尾。
+        `api_key` 留空表示沿用已保存的；换了 `base_url` 时不能沿用（400），免得旧 Key 发给别的主机。本地模型可以不带 Key。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [base_url, model]
+              properties:
+                base_url: { type: string, example: 'https://api.openai.com/v1' }
+                model: { type: string }
+                api_key: { type: string, writeOnly: true }
+      responses:
+        '200':
+          description: 保存后的设置
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentSettings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+    delete:
+      operationId: deleteAgentSettings
+      tags: [流量与状态]
+      summary: 清除 AI 设置（连同 API Key）
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '204': { description: 已清除 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+
+  /api/v1/agent/chat:
+    post:
+      operationId: agentChat
+      tags: [流量与状态]
+      summary: 向诊断助手提问
+      description: |
+        请求带本次对话的文字消息（只有用户与助手的话，最后一条是用户的问题），服务端不保存对话。请求体上限 64 KiB。
+
+        响应是事件流（`text/event-stream`），每个事件一行 `data: <JSON>`，`type` 是：
+        `start`（开始）、`step`（开始查一项：`id`、`tool`、`args`）、`result`（查到了：`id`、`tool`、`text` 是实际发给模型的数据，`failed` 表示工具出错）、
+        `answer`（`text` 是回答）、`error`（`code` 为 `model_error` 或 `internal`，`text` 是说明）。以 `: ` 开头的行是心跳。
+
+        模型经只读工具查面板现状，**会把配置与打码后的日志发给设置里的接口**；它不能修改任何配置。一次提问至多 8 轮工具调用，最长 5 分钟。
+      security:
+        - sessionCookie: []
+      x-session-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messages]
+              properties:
+                messages:
+                  type: array
+                  items:
+                    type: object
+                    required: [role, content]
+                    properties:
+                      role: { type: string, enum: [user, assistant] }
+                      content: { type: string }
+      responses:
+        '200':
+          description: 事件流
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/SessionRequired' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /api/v1/share-links:
     post:
       operationId: exportShareLinks
@@ -3152,6 +3255,7 @@ components:
       description: 稳定的错误码，给程序判断。新增的码只会加不会改名
       enum:
         - acme_not_configured
+        - agent_not_configured
         - backup_too_new
         - bad_passphrase
         - bad_request
@@ -3684,6 +3788,15 @@ components:
               network: { type: string, enum: [tcp, udp] }
               state: { type: string, enum: [ok, not_listening, occupied_by_other, unknown], description: 'unknown 是没能判断（不算失败也不算恢复）' }
               detail: { type: string }
+
+    AgentSettings:
+      type: object
+      required: [base_url, model, key_set, enabled]
+      properties:
+        base_url: { type: string }
+        model: { type: string }
+        key_set: { type: boolean, description: 是否保存了 API Key }
+        enabled: { type: boolean, description: 地址与模型都配了，可以对话 }
 
     Diagnostics:
       type: object

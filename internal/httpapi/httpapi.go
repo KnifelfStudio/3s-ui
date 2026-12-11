@@ -53,6 +53,7 @@ type Config struct {
 	Connections  ConnService   // 在线连接（6.2）
 	Health       HealthService // 入站端口健康检查（6.3）
 	Diag         DiagService   // 体检
+	Agent        AgentService  // 诊断助手的 AI 设置与对话
 	Settings     SettingsService
 	Share        ShareService
 	// Subscriptions 是订阅：客户端拉取的端点、管理员看到的订阅地址与重置。
@@ -116,9 +117,9 @@ func build(cfg Config) (*server, http.Handler, error) {
 	if !settings.ValidPanelPath(cfg.PanelPath) {
 		return nil, nil, fmt.Errorf("panel path %q is invalid: want 1-64 characters of [A-Za-z0-9_-], not \"sub\"", cfg.PanelPath)
 	}
-	if cfg.Auth == nil || cfg.Core == nil || cfg.CoreVersions == nil || cfg.Inbounds == nil || cfg.Outbounds == nil || cfg.RouteRules == nil || cfg.SubRules == nil || cfg.DNS == nil || cfg.Users == nil || cfg.Traffic == nil || cfg.Connections == nil || cfg.Health == nil || cfg.Diag == nil || cfg.Settings == nil ||
+	if cfg.Auth == nil || cfg.Core == nil || cfg.CoreVersions == nil || cfg.Inbounds == nil || cfg.Outbounds == nil || cfg.RouteRules == nil || cfg.SubRules == nil || cfg.DNS == nil || cfg.Users == nil || cfg.Traffic == nil || cfg.Connections == nil || cfg.Health == nil || cfg.Diag == nil || cfg.Agent == nil || cfg.Settings == nil ||
 		cfg.Share == nil || cfg.Subscriptions == nil || cfg.Certs == nil || cfg.System == nil || cfg.PanelHTTPS == nil || cfg.Restart == nil || cfg.Backup == nil || cfg.BackupSchedule == nil || cfg.Notify == nil || cfg.TgBot == nil || cfg.Logs == nil || cfg.PanelUpdate == nil || cfg.Turnstile == nil || cfg.Static == nil || cfg.Log == nil {
-		return nil, nil, errors.New("httpapi: Static, Auth, Core, CoreVersions, Inbounds, Outbounds, RouteRules, SubRules, DNS, Users, Traffic, Connections, Health, Diag, Settings, Share, Subscriptions, Certs, System, PanelHTTPS, Restart, Backup, BackupSchedule, Notify, TgBot, Logs, PanelUpdate, Turnstile and Log are required")
+		return nil, nil, errors.New("httpapi: Static, Auth, Core, CoreVersions, Inbounds, Outbounds, RouteRules, SubRules, DNS, Users, Traffic, Connections, Health, Diag, Agent, Settings, Share, Subscriptions, Certs, System, PanelHTTPS, Restart, Backup, BackupSchedule, Notify, TgBot, Logs, PanelUpdate, Turnstile and Log are required")
 	}
 	s := &server{cfg: cfg, base: "/" + cfg.PanelPath + "/", humanLimit: newHumanLimiter()}
 
@@ -254,6 +255,11 @@ func (s *server) panel() http.Handler {
 	api.Handle("GET /api/v1/health", s.requireAuth(s.handleHealth))
 	api.Handle("POST /api/v1/health/check", s.requireSession(s.handleHealthCheck))
 	api.Handle("POST /api/v1/diagnostics", s.requireSession(s.handleDiagnostics))
+	// 诊断助手：全部只认会话。设置决定面板的配置与日志发给谁，Key 只写不读。
+	api.Handle("GET /api/v1/agent/settings", s.requireSession(s.handleGetAgentSettings))
+	api.Handle("PUT /api/v1/agent/settings", s.requireSession(s.handlePutAgentSettings))
+	api.Handle("DELETE /api/v1/agent/settings", s.requireSession(s.handleDeleteAgentSettings))
+	api.Handle("POST /api/v1/agent/chat", s.requireSession(s.handleAgentChat))
 	// 面板版本：当前与最新的版本、部署方式，令牌也可以读。更新会让面板下载并运行新的二进制，只认会话；
 	// 改发行仓库不下载也不运行，同样只认会话。
 	api.Handle("GET /api/v1/panel/version", s.requireAuth(s.handlePanelVersion))

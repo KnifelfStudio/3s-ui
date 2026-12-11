@@ -18,6 +18,7 @@ import (
 	"github.com/knifelf/3s-ui/internal/config"
 	"github.com/knifelf/3s-ui/internal/conns"
 	"github.com/knifelf/3s-ui/internal/core"
+	"github.com/knifelf/3s-ui/internal/diag"
 	"github.com/knifelf/3s-ui/internal/httpapi"
 	"github.com/knifelf/3s-ui/internal/logbuf"
 	"github.com/knifelf/3s-ui/internal/portfwd"
@@ -236,9 +237,16 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 	if err != nil {
 		return err
 	}
+	agentSvc, err := newAgent(db, box, agentPanel{
+		db: db, core: coreMgr, diag: diagSvc, outbounds: outboundSvc, routeRules: routeRuleSvc, dns: dnsSvc, certs: certSvc,
+		settings: settingsSvc, system: sampler, panelLogs: panelLogs, coreLogs: coreLogs, localAddrs: diag.HostNet{}.LocalAddrs,
+	})
+	if err != nil {
+		return err
+	}
 	handler, err := httpapi.New(httpapi.Config{
 		Static: web.FS(), PanelPath: panelPath, Auth: authSvc, Core: coreMgr, CoreVersions: coreVersions, Inbounds: inboundSvc, Outbounds: outboundSvc, RouteRules: routeRuleSvc, SubRules: subRuleSvc, DNS: dnsSvc, Users: userSvc,
-		Traffic: trafficSvc, Connections: conns.NewService(core.NewConnSource(coreMgr, connUsers)), Health: healthSvc, Diag: untilStopped{stop: ctx, diag: diagSvc}, Settings: settingsSvc, Share: shareSvc, Subscriptions: subSvc, Certs: certSvc, System: sampler,
+		Traffic: trafficSvc, Connections: conns.NewService(core.NewConnSource(coreMgr, connUsers)), Health: healthSvc, Diag: untilStopped{stop: ctx, diag: diagSvc}, Agent: agentUntilStopped{AgentService: agentSvc, stop: ctx}, Settings: settingsSvc, Share: shareSvc, Subscriptions: subSvc, Certs: certSvc, System: sampler,
 		PanelHTTPS: panelHTTPS, Restart: restart, Backup: backupSvc, BackupSchedule: scheduler, Notify: notifier, TgBot: bot, PanelUpdate: panelUpdate, Turnstile: turnstileSvc,
 		Logs: newLogService(db, coreMgr, level, panelLogs, coreLogs), Log: log,
 	})
