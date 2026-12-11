@@ -1,0 +1,44 @@
+package agent
+
+import (
+	"net/netip"
+	"slices"
+	"testing"
+)
+
+func TestRedact(t *testing.T) {
+	p := Private{
+		Users: map[int64]string{3: "alice", 4: "in", 5: "小明"},
+		Hosts: []string{"panel.example.com", "*.node.example.net"},
+		Local: []netip.Addr{netip.MustParseAddr("203.0.113.7")},
+	}
+	for _, tt := range []struct{ in, want string }{
+		{"inbound/vless[in-3]: [alice] inbound connection to www.google.com:443", "inbound/vless[in-3]: [user#3] inbound connection to host#1:443"},
+		{"inbound/vless[in-3]: [gone] inbound connection from 198.51.100.9:50000", "inbound/vless[in-3]: [user#?] inbound connection from ip#1:50000"},
+		{"dial tcp 203.0.113.7:443: refused", "dial tcp 203.0.113.7:443: refused"},
+		{"lookup panel.example.com on 127.0.0.1:53: no such host", "lookup panel.example.com on 127.0.0.1:53: no such host"},
+		{"a.node.example.net, a.b.node.example.net", "a.node.example.net, host#1"},
+		{"[2001:db8::9]:443 at 12:34:56", "[ip#1]:443 at 12:34:56"},
+		{"user=小明说 name=in", "user=user#5说 name=user#4"},
+		{"inbound in-4 listening, config.json written", "inbound in-4 listening, config.json written"},
+		{"username=root login failed", "username=[redacted] login failed"},
+		{"got vless://u@h.test:443?x=1#n", "got [link]"},
+		{"GET https://panel.example.com:9527/sub/AbCd1234efGH5678", "GET [subscription]"},
+		{"unknown uuid 2dd61d93-75d8-4da4-ac0e-6aece7eac365", "unknown uuid [uuid]"},
+		{"key 4K9vQm2xTz7LpA8sWc3RbN6y bad", "key [secret] bad"},
+		{"peer yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk= x", "peer [secret] x"},
+	} {
+		if got := newRedactor(p).redact(tt.in); got != tt.want {
+			t.Errorf("redact(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
+func TestRedactStablePlaceholders(t *testing.T) {
+	r := newRedactor(Private{})
+	got := []string{r.redact("1.2.3.4 a.test"), r.redact("5.6.7.8 1.2.3.4 a.test")}
+	want := []string{"ip#1 host#1", "ip#2 ip#1 host#1"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
