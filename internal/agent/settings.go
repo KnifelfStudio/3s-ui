@@ -24,6 +24,7 @@ type Status struct {
 	BaseURL, Model string
 	KeySet         bool
 	Enabled        bool // 地址与模型都有
+	Memory         bool // 记忆开着
 }
 
 func (s *Service) get(ctx context.Context, key string) (string, error) {
@@ -37,18 +38,19 @@ func (s *Service) get(ctx context.Context, key string) (string, error) {
 // Status 读出当前设置。
 func (s *Service) Status(ctx context.Context) (Status, error) {
 	var st Status
-	var sealed string
+	var sealed, memory string
 	var err error
 	for _, f := range []struct {
 		key string
 		dst *string
-	}{{keyBaseURL, &st.BaseURL}, {keyModel, &st.Model}, {keyAPIKey, &sealed}} {
+	}{{keyBaseURL, &st.BaseURL}, {keyModel, &st.Model}, {keyAPIKey, &sealed}, {keyMemoryEnabled, &memory}} {
 		if *f.dst, err = s.get(ctx, f.key); err != nil {
 			return Status{}, err
 		}
 	}
 	st.KeySet = sealed != ""
 	st.Enabled = st.BaseURL != "" && st.Model != ""
+	st.Memory = memory == "1"
 	return st, nil
 }
 

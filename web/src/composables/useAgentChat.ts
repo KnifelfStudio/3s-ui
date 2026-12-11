@@ -1,9 +1,10 @@
-import { ref, shallowRef } from 'vue'
-import { openChat } from '../api/agent'
+import { reactive, ref, shallowRef } from 'vue'
+import { toast } from 'vue-sonner'
+import { forgetMemory, openChat } from '../api/agent'
 import { ApiError } from '../api/client'
 import { errorText } from '../api/errors'
 import { t } from '../i18n'
-import { applyEvent, eventError, historyFor, type AgentEvent, type Turn } from '../utils/agent'
+import { applyEvent, eventError, historyFor, type AgentEvent, type Step, type Turn } from '../utils/agent'
 import { createSSEParser } from '../utils/logs'
 import { useAgentSettings } from './useAgentSettings'
 
@@ -55,4 +56,17 @@ function send(text: string): boolean {
 
 const stop = () => controller?.abort()
 
-export const useAgentChat = () => ({ turns, sending, send, stop })
+// 撤销过的"已记住"。步骤查完就不再换对象，按它记，面板收起再打开还在。
+const forgotten = reactive(new WeakSet<Step>())
+
+/** 撤销记下的那一条（步骤的 data 就是它的原文）。 */
+async function forget(step: Step) {
+  try {
+    await forgetMemory(step.data ?? '')
+    forgotten.add(step)
+  } catch (e) {
+    toast.error(errorText(e))
+  }
+}
+
+export const useAgentChat = () => ({ turns, sending, send, stop, forgotten, forget })

@@ -13,11 +13,16 @@ import (
 	"github.com/knifelf/3s-ui/internal/auth"
 )
 
-// AgentService 是诊断助手的 AI 设置与对话，由 *agent.Service 实现。
+// AgentService 是诊断助手的 AI 设置、记忆与对话，由 *agent.Service 实现。
 type AgentService interface {
 	Status(ctx context.Context) (agent.Status, error)
 	Save(ctx context.Context, baseURL, model, apiKey string) error
 	Clear(ctx context.Context) error
+	SetMemoryEnabled(ctx context.Context, on bool) error
+	Memory(ctx context.Context) (agent.Memory, error)
+	SaveMemory(ctx context.Context, text string) (agent.Memory, error)
+	Forget(ctx context.Context, entry string) error
+	RestoreMemory(ctx context.Context) (agent.Memory, error)
 	Chat(ctx context.Context, requestHost string, history []agent.Message, emit func(agent.Event) error) error
 }
 
@@ -30,6 +35,13 @@ type agentSettingsResponse struct {
 	// KeySet 只说有没有保存 API Key；它只写不读。
 	KeySet  bool `json:"key_set"`
 	Enabled bool `json:"enabled"`
+	Memory  bool `json:"memory"`
+}
+
+type agentMemoryResponse struct {
+	Text       string    `json:"text"`
+	CanRestore bool      `json:"can_restore"`
+	TidiedAt   time.Time `json:"tidied_at,omitzero"`
 }
 
 type agentErrorEvent struct {
@@ -52,14 +64,23 @@ func (s *server) handlePutAgentSettings(w http.ResponseWriter, r *http.Request, 
 		BaseURL string `json:"base_url"`
 		Model   string `json:"model"`
 		APIKey  string `json:"api_key"` // 为空表示沿用已保存的
+		Memory  *bool  `json:"memory"`  // 不带表示不动；只带它时不动接口设置
 	}
 	if err := decodeJSON(w, r, &req); err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	if err := s.cfg.Agent.Save(r.Context(), req.BaseURL, req.Model, req.APIKey); err != nil {
-		s.writeError(w, r, err)
-		return
+	if req.Memory == nil || req.BaseURL != "" || req.Model != "" || req.APIKey != "" {
+		if err := s.cfg.Agent.Save(r.Context(), req.BaseURL, req.Model, req.APIKey); err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+	}
+	if req.Memory != nil {
+		if err := s.cfg.Agent.SetMemoryEnabled(r.Context(), *req.Memory); err != nil {
+			s.writeError(w, r, err)
+			return
+		}
 	}
 	s.handleGetAgentSettings(w, r, p)
 }
@@ -70,6 +91,51 @@ func (s *server) handleDeleteAgentSettings(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) writeMemory(w http.ResponseWriter, r *http.Request, m agent.Memory, err error) {
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, agentMemoryResponse(m))
+}
+
+func (s *server) handleGetAgentMemory(w http.ResponseWriter, r *http.Request, _ auth.Principal) {
+	m, err := s.cfg.Agent.Memory(r.Context())
+	s.writeMemory(w, r, m, err)
+}
+
+func (s *server) handlePutAgentMemory(w http.ResponseWriter, r *http.Request, _ auth.Principal) {
+	var req struct {
+		Text string `json:"text"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	m, err := s.cfg.Agent.SaveMemory(r.Context(), req.Text)
+	s.writeMemory(w, r, m, err)
+}
+
+func (s *server) handleDeleteAgentMemoryEntry(w http.ResponseWriter, r *http.Request, _ auth.Principal) {
+	var req struct {
+		Text string `json:"text"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	if err := s.cfg.Agent.Forget(r.Context(), req.Text); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) handleRestoreAgentMemory(w http.ResponseWriter, r *http.Request, _ auth.Principal) {
+	m, err := s.cfg.Agent.RestoreMemory(r.Context())
+	s.writeMemory(w, r, m, err)
 }
 
 // handleAgentChat 回答一个问题，过程以事件流返回。只认会话：它把面板的配置与日志发给第三方，并花管理员的钱。

@@ -61,13 +61,24 @@ func newRedactor(p Private) *redactor {
 	return r
 }
 
+// looksRandom 区分长随机串和长单词：字母与数字都有。
+func looksRandom(m string) bool {
+	return strings.ContainsAny(m, "0123456789") && strings.ContainsFunc(m, isASCIILetter)
+}
+
+// hasSecret 报告文字里有没有凭据样式的东西（记忆拒收它们）。
+func hasSecret(s string) bool {
+	return shareLinkRe.MatchString(s) || subscriptionRe.MatchString(s) || uuidRe.MatchString(s) || wireguardRe.MatchString(s) ||
+		slices.ContainsFunc(longRe.FindAllString(s, -1), looksRandom)
+}
+
 func (r *redactor) redact(s string) string {
 	s = shareLinkRe.ReplaceAllString(s, "[link]")
 	s = subscriptionRe.ReplaceAllString(s, "[subscription]")
 	s = uuidRe.ReplaceAllString(s, "[uuid]")
 	s = wireguardRe.ReplaceAllString(s, "[secret]")
 	s = longRe.ReplaceAllStringFunc(s, func(m string) string {
-		if strings.ContainsAny(m, "0123456789") && strings.ContainsFunc(m, isASCIILetter) {
+		if looksRandom(m) {
 			return "[secret]"
 		}
 		return m

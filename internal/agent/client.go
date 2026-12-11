@@ -37,9 +37,12 @@ type reply struct {
 	Calls   []toolCall `json:"tool_calls"`
 }
 
-// complete 请求一次补全。final 为 true 时要求只回答、不再调工具。
-func (s *Service) complete(ctx context.Context, baseURL, apiKey, model string, messages []any, final bool) (reply, error) {
-	request := map[string]any{"model": model, "messages": messages, "tools": toolDefs()}
+// complete 请求一次补全。tools 为空表示这次不给工具；final 为 true 时要求只回答、不再调工具。
+func (s *Service) complete(ctx context.Context, baseURL, apiKey, model string, messages, tools []any, final bool) (reply, error) {
+	request := map[string]any{"model": model, "messages": messages}
+	if len(tools) > 0 {
+		request["tools"] = tools
+	}
 	if final {
 		request["tool_choice"] = "none"
 	}

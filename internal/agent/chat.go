@@ -51,17 +51,26 @@ func (s *Service) Chat(ctx context.Context, requestHost string, history []Messag
 	if err != nil {
 		return err
 	}
+	prompt := systemPrompt(s.cfg.Now(), s.cfg.Guide, s.cfg.DiagCopy)
+	tools := newToolset(s.cfg.Panel, requestHost)
+	if st.Memory {
+		memory, err := s.get(ctx, keyMemory)
+		if err != nil {
+			return err
+		}
+		prompt += memoryPrompt(memory)
+		tools.remember = s.remember
+	}
 	if err := emit(Event{Type: "start"}); err != nil {
 		return err
 	}
-	messages := []any{Message{Role: "system", Content: systemPrompt(s.cfg.Now(), s.cfg.Guide, s.cfg.DiagCopy)}}
+	messages := []any{Message{Role: "system", Content: prompt}}
 	for _, m := range history {
 		messages = append(messages, m)
 	}
-	tools := newToolset(s.cfg.Panel, requestHost)
 	for round := 0; ; round++ {
 		final := round == maxRounds
-		r, err := s.complete(ctx, st.BaseURL, apiKey, st.Model, messages, final)
+		r, err := s.complete(ctx, st.BaseURL, apiKey, st.Model, messages, tools.defs(), final)
 		if err != nil {
 			return err
 		}

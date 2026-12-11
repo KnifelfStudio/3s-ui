@@ -23,6 +23,9 @@ type fakeAgent struct {
 	host    string
 	events  []agent.Event
 	err     error
+
+	memory    agent.Memory
+	forgotten []string
 }
 
 func (f *fakeAgent) Status(context.Context) (agent.Status, error) { return f.status, nil }
@@ -34,6 +37,26 @@ func (f *fakeAgent) Save(_ context.Context, baseURL, model, apiKey string) error
 func (f *fakeAgent) Clear(context.Context) error {
 	f.cleared, f.status = true, agent.Status{}
 	return nil
+}
+func (f *fakeAgent) SetMemoryEnabled(_ context.Context, on bool) error {
+	f.status.Memory = on
+	return nil
+}
+func (f *fakeAgent) Memory(context.Context) (agent.Memory, error) { return f.memory, nil }
+func (f *fakeAgent) SaveMemory(_ context.Context, text string) (agent.Memory, error) {
+	f.memory.Text = text
+	return f.memory, nil
+}
+func (f *fakeAgent) Forget(_ context.Context, entry string) error {
+	if entry != f.memory.Text {
+		return agent.ErrNoEntry
+	}
+	f.forgotten = append(f.forgotten, entry)
+	return nil
+}
+func (f *fakeAgent) RestoreMemory(context.Context) (agent.Memory, error) {
+	f.memory = agent.Memory{Text: "before", TidiedAt: time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)}
+	return f.memory, nil
 }
 func (f *fakeAgent) Chat(_ context.Context, requestHost string, history []agent.Message, emit func(agent.Event) error) error {
 	f.host, f.history = requestHost, history
@@ -50,7 +73,8 @@ func TestAgentSettings(t *testing.T) {
 	cookie := hn.mustLogin(t)
 	_, token := hn.createToken(t, cookie, "monitor")
 
-	for _, c := range [][3]string{{"GET", "/agent/settings", ""}, {"PUT", "/agent/settings", "{}"}, {"DELETE", "/agent/settings", "{}"}, {"POST", "/agent/chat", "{}"}} {
+	for _, c := range [][3]string{{"GET", "/agent/settings", ""}, {"PUT", "/agent/settings", "{}"}, {"DELETE", "/agent/settings", "{}"}, {"POST", "/agent/chat", "{}"},
+		{"GET", "/agent/memory", ""}, {"PUT", "/agent/memory", "{}"}, {"DELETE", "/agent/memory/entries", "{}"}, {"POST", "/agent/memory/restore", "{}"}} {
 		if rec := hn.do(c[0], apiPath+c[1], c[2]); rec.Code != http.StatusUnauthorized {
 			t.Errorf("%s %s without credentials = %d, want 401", c[0], c[1], rec.Code)
 		}
@@ -60,7 +84,7 @@ func TestAgentSettings(t *testing.T) {
 	}
 
 	rec := hn.do("PUT", apiPath+"/agent/settings", `{"base_url":"https://api.example.com/v1","model":"m","api_key":"sk-test"}`, withCookie(cookie))
-	want := `{"base_url":"https://api.example.com/v1","model":"m","key_set":true,"enabled":true}`
+	want := `{"base_url":"https://api.example.com/v1","model":"m","key_set":true,"enabled":true,"memory":false}`
 	if got := strings.TrimSpace(rec.Body.String()); rec.Code != 200 || got != want {
 		t.Errorf("PUT = %d %s, want %s", rec.Code, got, want)
 	}
@@ -70,8 +94,38 @@ func TestAgentSettings(t *testing.T) {
 	if rec := hn.do("GET", apiPath+"/agent/settings", "", withCookie(cookie)); strings.TrimSpace(rec.Body.String()) != want {
 		t.Errorf("GET = %s", rec.Body)
 	}
+	// 只带开关：不动接口设置。
+	hn.agent.saved = nil
+	rec = hn.do("PUT", apiPath+"/agent/settings", `{"memory":true}`, withCookie(cookie))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"memory":true`) || hn.agent.saved != nil {
+		t.Errorf("PUT memory = %d %s, saved %v", rec.Code, rec.Body, hn.agent.saved)
+	}
 	if rec := hn.do("DELETE", apiPath+"/agent/settings", "{}", withCookie(cookie)); rec.Code != http.StatusNoContent || !hn.agent.cleared {
 		t.Errorf("DELETE = %d, cleared %v", rec.Code, hn.agent.cleared)
+	}
+}
+
+func TestAgentMemory(t *testing.T) {
+	hn := newHarness(t)
+	cookie := hn.mustLogin(t)
+	for _, c := range []struct {
+		method, path, body string
+		code               int
+		want               string
+	}{
+		{"PUT", "/agent/memory", `{"text":"a"}`, 200, `{"text":"a","can_restore":false}`},
+		{"GET", "/agent/memory", "", 200, `{"text":"a","can_restore":false}`},
+		{"DELETE", "/agent/memory/entries", `{"text":"a"}`, 204, ``},
+		{"DELETE", "/agent/memory/entries", `{"text":"gone"}`, 404, ``},
+		{"POST", "/agent/memory/restore", `{}`, 200, `{"text":"before","can_restore":false,"tidied_at":"2026-12-11T08:00:00Z"}`},
+	} {
+		rec := hn.do(c.method, apiPath+c.path, c.body, withCookie(cookie))
+		if got := strings.TrimSpace(rec.Body.String()); rec.Code != c.code || c.want != "" && got != c.want {
+			t.Errorf("%s %s = %d %s, want %d %s", c.method, c.path, rec.Code, got, c.code, c.want)
+		}
+	}
+	if len(hn.agent.forgotten) != 1 {
+		t.Errorf("forgotten = %v", hn.agent.forgotten)
 	}
 }
 

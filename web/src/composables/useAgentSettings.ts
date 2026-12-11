@@ -25,4 +25,8 @@ async function clear() {
   await load()
 }
 
-export const useAgentSettings = () => ({ status, error, load, save, clear })
+async function setMemory(on: boolean) {
+  status.value = await api.setAgentMemory(on)
+}
+
+export const useAgentSettings = () => ({ status, error, load, save, clear, setMemory })

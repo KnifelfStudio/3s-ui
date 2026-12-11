@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"slices"
 
@@ -23,8 +24,8 @@ import (
 )
 
 // newAgent 组装诊断助手：设置存在 settings 表，系统提示词带使用指南与体检原因码的文案。
-func newAgent(db *store.DB, box *secret.Box, panel agentPanel) (*agent.Service, error) {
-	svc, err := agent.New(agent.Config{Store: store.NewSettings(db), Secrets: box, Panel: panel, Guide: docs.Guide, DiagCopy: web.DiagCopy})
+func newAgent(db *store.DB, box *secret.Box, panel agentPanel, log *slog.Logger) (*agent.Service, error) {
+	svc, err := agent.New(agent.Config{Store: store.NewSettings(db), Secrets: box, Panel: panel, Log: log, Guide: docs.Guide, DiagCopy: web.DiagCopy})
 	if err != nil {
 		return nil, fmt.Errorf("agent: %w", err)
 	}

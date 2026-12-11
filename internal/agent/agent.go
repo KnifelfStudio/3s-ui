@@ -1,13 +1,15 @@
 // Package agent 是诊断助手的 AI 对话：AI 设置、OpenAI 兼容的客户端、只读工具与调用循环。
 // 发给模型的一切都从这里出去：工具结果按允许清单逐字段构造，日志与错误原文先打码。
-// 数据经 Panel 接口取得（由 app 装配）；这个包不修改面板的任何配置。
+// 数据经 Panel 接口取得（由 app 装配）；这个包不修改面板的任何配置，模型唯一能写的是记忆（memory.go）。
 package agent
 
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/netip"
+	"sync"
 	"time"
 )
 
@@ -37,12 +39,17 @@ type Config struct {
 	Panel   Panel        // 工具查的数据
 	HTTP    *http.Client // 调模型接口用，缺省超时 120 秒
 	Now     func() time.Time
+	Log     *slog.Logger // 缺省丢弃
 	// Guide 是使用指南，DiagCopy 是体检原因码的文案表（前端那份），都原样放进系统提示词。
 	Guide, DiagCopy string
 }
 
-// Service 保存 AI 设置并回答对话。它不留对话状态。
-type Service struct{ cfg Config }
+// Service 保存 AI 设置与记忆，回答对话。它不留对话状态。
+type Service struct {
+	cfg   Config
+	mu    sync.Mutex // 记忆的读改写
+	tried time.Time  // 上次尝试整理记忆的时间
+}
 
 func New(cfg Config) (*Service, error) {
 	if cfg.Store == nil || cfg.Secrets == nil || cfg.Panel == nil {
@@ -53,6 +60,9 @@ func New(cfg Config) (*Service, error) {
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
+	}
+	if cfg.Log == nil {
+		cfg.Log = slog.New(slog.DiscardHandler)
 	}
 	return &Service{cfg: cfg}, nil
 }

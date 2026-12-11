@@ -53,7 +53,7 @@ type Config struct {
 	Connections  ConnService   // 在线连接（6.2）
 	Health       HealthService // 入站端口健康检查（6.3）
 	Diag         DiagService   // 体检
-	Agent        AgentService  // 诊断助手的 AI 设置与对话
+	Agent        AgentService  // 诊断助手的 AI 设置、记忆与对话
 	Settings     SettingsService
 	Share        ShareService
 	// Subscriptions 是订阅：客户端拉取的端点、管理员看到的订阅地址与重置。
@@ -260,6 +260,10 @@ func (s *server) panel() http.Handler {
 	api.Handle("PUT /api/v1/agent/settings", s.requireSession(s.handlePutAgentSettings))
 	api.Handle("DELETE /api/v1/agent/settings", s.requireSession(s.handleDeleteAgentSettings))
 	api.Handle("POST /api/v1/agent/chat", s.requireSession(s.handleAgentChat))
+	api.Handle("GET /api/v1/agent/memory", s.requireSession(s.handleGetAgentMemory))
+	api.Handle("PUT /api/v1/agent/memory", s.requireSession(s.handlePutAgentMemory))
+	api.Handle("DELETE /api/v1/agent/memory/entries", s.requireSession(s.handleDeleteAgentMemoryEntry))
+	api.Handle("POST /api/v1/agent/memory/restore", s.requireSession(s.handleRestoreAgentMemory))
 	// 面板版本：当前与最新的版本、部署方式，令牌也可以读。更新会让面板下载并运行新的二进制，只认会话；
 	// 改发行仓库不下载也不运行，同样只认会话。
 	api.Handle("GET /api/v1/panel/version", s.requireAuth(s.handlePanelVersion))

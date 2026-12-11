@@ -10,7 +10,7 @@ import Notice from './Notice.vue'
 import SectionCard from './SectionCard.vue'
 
 // 设置里一段整体保存的文本（订阅的自定义规则与各格式的模板）。内容只由后端校验（错误里带原因与行号），前端不再解析一遍；
-// 保存只影响之后拉取的订阅、不碰核心，所以不用确认。
+// 保存只影响之后拉取的订阅、不碰核心，所以不用确认。诊断助手的记忆也用它：top 插槽在文本框之前，actions 在按钮那一行。
 const props = defineProps<{
   title: string
   /** 卡片顶部的说明，一项一段。 */
@@ -47,6 +47,7 @@ async function submit() {
       <div class="flex flex-col gap-2 text-sm text-muted-foreground">
         <p v-for="(p, i) in intro" :key="i">{{ p }}</p>
       </div>
+      <slot name="top" />
       <Notice v-if="error" tone="error">{{ error }}</Notice>
       <Notice v-if="notice && !dirty" tone="success" closable @close="notice = ''">{{ notice }}</Notice>
       <div v-if="saved === null && !error" class="flex flex-col gap-3">
@@ -68,6 +69,7 @@ async function submit() {
             {{ t('common.save') }}
           </Button>
           <Button type="button" variant="outline" :disabled="!draft || saving" @click="draft = ''">{{ t('subscriptionCustom.clear') }}</Button>
+          <slot name="actions" />
         </div>
       </template>
     </div>

@@ -186,6 +186,7 @@ type toolset struct {
 	panel       Panel
 	requestHost string
 	r           *redactor
+	remember    func(ctx context.Context, entry string) (string, error) // nil：记忆关着
 }
 
 func newToolset(panel Panel, requestHost string) *toolset {
@@ -220,9 +221,9 @@ func tool(name, description string, parameters map[string]any) map[string]any {
 	return map[string]any{"type": "function", "function": map[string]any{"name": name, "description": description, "parameters": parameters}}
 }
 
-// toolDefs 是告诉模型的工具清单。
-func toolDefs() []any {
-	return []any{
+// defs 是告诉模型的工具清单。
+func (t *toolset) defs() []any {
+	defs := []any{
 		tool("diagnose", "运行体检：检查面板与各启用入站的解析、证书、Cloudflare 套壳、端口监听与实际连通。可能要几十秒。",
 			object(map[string]any{"subject": map[string]any{"type": "string", "description": `只看一个对象："panel" 或入站 id；不填看全部`}})),
 		tool("status", "sing-box 核心的状态与版本、服务器资源、证书列表。", object(map[string]any{})),
@@ -234,6 +235,12 @@ func toolDefs() []any {
 			"lines":  map[string]any{"type": "integer", "description": "行数，缺省 100，至多 200"},
 		}, "source")),
 	}
+	if t.remember != nil {
+		defs = append(defs, tool("remember", "记下一条以后的对话用得上的事（会长期保存）。", object(map[string]any{
+			"text": map[string]any{"type": "string", "description": "一件事，不超过 200 字"},
+		}, "text")))
+	}
+	return defs
 }
 
 // run 执行一个工具，返回发给模型的文字。
@@ -243,6 +250,7 @@ func (t *toolset) run(ctx context.Context, name, args string) (string, error) {
 		Source  string          `json:"source"`
 		Level   string          `json:"level"`
 		Lines   int             `json:"lines"`
+		Text    string          `json:"text"`
 	}
 	if strings.TrimSpace(args) != "" {
 		if err := json.Unmarshal([]byte(args), &a); err != nil {
@@ -260,6 +268,10 @@ func (t *toolset) run(ctx context.Context, name, args string) (string, error) {
 		return t.routing(ctx)
 	case "logs":
 		return t.logs(ctx, a.Source, a.Level, a.Lines)
+	case "remember":
+		if t.remember != nil {
+			return t.remember(ctx, a.Text) // 返回记下的原文，页面照它显示"已记住"和撤销
+		}
 	}
 	return "", fmt.Errorf("unknown tool %q", name)
 }

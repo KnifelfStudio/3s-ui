@@ -240,7 +240,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 	agentSvc, err := newAgent(db, box, agentPanel{
 		db: db, core: coreMgr, diag: diagSvc, outbounds: outboundSvc, routeRules: routeRuleSvc, dns: dnsSvc, certs: certSvc,
 		settings: settingsSvc, system: sampler, panelLogs: panelLogs, coreLogs: coreLogs, localAddrs: diag.HostNet{}.LocalAddrs,
-	})
+	}, log)
 	if err != nil {
 		return err
 	}
@@ -333,6 +333,11 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 	healthDone := make(chan struct{})
 	go func() { defer close(healthDone); healthSvc.Run(healthCtx) }()
 	defer func() { stopHealth(); <-healthDone }()
+	// 诊断助手每天整理一次记忆：只读写数据库的设置表，关闭时中断进行中的请求。
+	tidyCtx, stopTidy := context.WithCancel(ctx)
+	tidyDone := make(chan struct{})
+	go func() { defer close(tidyDone); agentSvc.Run(tidyCtx) }()
+	defer func() { stopTidy(); <-tidyDone }()
 	// Telegram Bot 在核心拉起之后开始收命令（/status 看到的是启动后的核心）；它的启停用户会 Apply 配置，
 	// 所以同样先于核心停止（这一条最后注册，最先执行）。它的任何失败只记日志与状态，不影响面板。
 	botCtx, stopBot := context.WithCancel(ctx)

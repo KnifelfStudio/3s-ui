@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import AccountCard from '../components/AccountCard.vue'
 import ApiTokensCard from '../components/ApiTokensCard.vue'
 import AgentCard from '../components/AgentCard.vue'
+import AgentMemoryCard from '../components/AgentMemoryCard.vue'
 import GeneralPanel from '../components/GeneralPanel.vue'
 import NotifyCard from '../components/NotifyCard.vue'
 import PageHeader from '../components/PageHeader.vue'
@@ -62,6 +63,7 @@ const tgbotCard = ref<InstanceType<typeof TgBotCard> | null>(null)
         <div v-if="visited.has('general')" class="flex flex-col gap-4">
           <GeneralPanel />
           <AgentCard />
+          <AgentMemoryCard />
         </div>
       </TabsContent>
 
