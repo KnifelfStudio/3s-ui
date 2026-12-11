@@ -4,6 +4,7 @@ export default {
   diag: {
     title: 'Assistant',
     run: 'Run checks',
+    closeDialogFirst: 'Close the open dialog first',
     go: 'Go',
     intro: 'Checks DNS, certificates, Cloudflare proxying, listening ports and real connectivity for the panel and every enabled inbound.',
     description: 'Health check results and chat',

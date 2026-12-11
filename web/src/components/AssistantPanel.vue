@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import { ArrowUp, Square, Stethoscope } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { useAgentChat } from '../composables/useAgentChat'
 import { useAgentSettings } from '../composables/useAgentSettings'
 import { useDiagnostics } from '../composables/useDiagnostics'
+import { usePanelNavigate } from '../composables/usePanelNavigate'
 import { currentLocale, t } from '../i18n'
-import { panelRoute } from '../utils/panelLinks'
 import AgentAnswer from './AgentAnswer.vue'
 import AgentSteps from './AgentSteps.vue'
 import DiagnosticsPanel from './DiagnosticsPanel.vue'
@@ -18,7 +17,7 @@ import Notice from './Notice.vue'
 /** 点了跳转链接：手机上外层据此收起抽屉。 */
 const emit = defineEmits<{ navigate: [] }>()
 
-const router = useRouter()
+const go = usePanelNavigate(() => emit('navigate'))
 const { report, running, run } = useDiagnostics()
 const { status, load } = useAgentSettings()
 const { turns, sending, send, stop } = useAgentChat()
@@ -27,16 +26,18 @@ void load()
 const ranAt = computed(() => (report.value ? new Date(report.value.ran_at).toLocaleTimeString(currentLocale()) : ''))
 
 const scroller = useTemplateRef<HTMLElement>('scroller')
-const scrollTo = (top: 'start' | 'end') =>
-  nextTick(() => {
-    const el = scroller.value
-    if (el) el.scrollTop = top === 'end' ? el.scrollHeight : 0
-  })
-// 新的步骤和回答滚到底；新的体检结果在最上面。
-watch(turns, () => scrollTo('end'))
-watch(report, () => scrollTo('start'))
+// 还在查时跟着步骤走到底；回答出来就停在它开头，长回答从头读（短的本来就滚到底了）。
+function follow() {
+  const el = scroller.value
+  if (!el) return
+  const answer = turns.value.at(-1)?.content ? el.lastElementChild : null
+  el.scrollTop = answer ? el.scrollTop + answer.getBoundingClientRect().top - el.getBoundingClientRect().top : el.scrollHeight
+}
+watch(turns, () => nextTick(follow))
+// 新的体检结果在最上面。
+watch(report, () => nextTick(() => scroller.value && (scroller.value.scrollTop = 0)))
 onMounted(() => {
-  if (turns.value.length) void scrollTo('end')
+  if (turns.value.length) void nextTick(follow)
 })
 
 const draft = ref('')
@@ -50,10 +51,6 @@ function onEnter(e: KeyboardEvent) {
   submit()
 }
 
-function configure() {
-  emit('navigate')
-  void router.push(panelRoute({ target: 'settings-general' })!)
-}
 </script>
 
 <template>
@@ -96,7 +93,7 @@ function configure() {
       </form>
       <p v-else class="text-muted-foreground text-sm">
         {{ t('agent.notConfigured') }}
-        <Button type="button" variant="link" class="h-auto p-0" @click="configure">{{ t('agent.configure') }}</Button>
+        <Button type="button" variant="link" class="h-auto p-0" @click="go({ target: 'settings-general' })">{{ t('agent.configure') }}</Button>
       </p>
     </div>
   </div>

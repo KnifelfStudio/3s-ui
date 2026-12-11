@@ -1,22 +1,22 @@
 <script setup lang="ts">
 import { CircleCheck, CircleMinus, CircleX, TriangleAlert } from '@lucide/vue'
 import { computed, type Component } from 'vue'
-import { useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import type { DiagFinding, DiagStatus, DiagSubject } from '../api/diagnostics'
 import type { Protocol } from '../api/inbounds'
 import { useDiagnostics } from '../composables/useDiagnostics'
+import { usePanelNavigate } from '../composables/usePanelNavigate'
 import { i18n, t, tOr } from '../i18n'
 import { sortSubjects, worstStatus } from '../utils/diagnostics'
 import { PROTOCOL_LABELS } from '../utils/inbounds'
-import { panelRoute, type PanelLink } from '../utils/panelLinks'
+import { panelRoute } from '../utils/panelLinks'
 import { toneTextClass } from '../utils/tone'
 import Notice from './Notice.vue'
 
 /** 点了跳转链接：手机上外层据此收起抽屉。 */
 const emit = defineEmits<{ navigate: [] }>()
 
-const router = useRouter()
+const go = usePanelNavigate(() => emit('navigate'))
 const { report, error } = useDiagnostics()
 
 const ICONS: Record<DiagStatus, Component> = { ok: CircleCheck, warn: TriangleAlert, fail: CircleX, skip: CircleMinus }
@@ -34,13 +34,6 @@ function params(f: DiagFinding) {
 }
 const title = (f: DiagFinding) => tOr(`diag.codes.${f.code}.title`, f.code, params(f))
 const fix = (f: DiagFinding) => (i18n.global.te(`diag.codes.${f.code}.fix`) ? t(`diag.codes.${f.code}.fix`, params(f)) : '')
-
-function go(link: PanelLink) {
-  const to = panelRoute(link)
-  if (!to) return
-  emit('navigate')
-  void router.push(to)
-}
 </script>
 
 <template>

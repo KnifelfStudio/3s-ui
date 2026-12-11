@@ -58,3 +58,22 @@ func TestRedactUserNameInsideDomain(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactNamesAndDomainsWithoutARule(t *testing.T) {
+	p := Private{Users: map[int64]string{3: "alice"}, Hosts: []string{"panel.example.com"}}
+	for _, tt := range []struct{ in, want string }{
+		// 已删除的用户只在错误原文里露名字（slog 的引号是转义过的）。
+		{`a user named "bob" already exists`, `a user named "user#?" already exists`},
+		{`request failed err="link for user \"bob\" on inbound \"ws\": boom"`, `request failed err="link for user \"user#?\" on inbound \"ws\": boom"`},
+		{`link for user "alice" on inbound "ws"`, `link for user "user#3" on inbound "ws"`},
+		{"ignored a private message chat_id=-1001234567", "ignored a private message chat_id=[redacted]"},
+		{"inbound connection to bücher.de:443", "inbound connection to host#1:443"},
+		{"inbound connection to 例子.中国:443", "inbound connection to host#1:443"},
+		// 管理员自己的域名前后紧挨着中文也认得出。
+		{"无法解析panel.example.com失败", "无法解析panel.example.com失败"},
+	} {
+		if got := newRedactor(p).redact(tt.in); got != tt.want {
+			t.Errorf("redact(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}

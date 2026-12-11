@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -18,14 +19,17 @@ var (
 	uuidRe         = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
 	wireguardRe    = regexp.MustCompile(`[A-Za-z0-9+/]{43}=`)
 	longRe         = regexp.MustCompile(`[A-Za-z0-9+_=-]{24,}`)
-	// 面板日志里的 username 是管理员的登录名，panel_path 是面板的隐藏入口（首次启动时记一次）。
-	attrRe = regexp.MustCompile(`\b(username|panel_path)=(?:"[^"]*"|\S+)`)
+	// 面板日志里的 username 是管理员的登录名，panel_path 是面板的隐藏入口（首次启动时记一次），chat_id 是 Telegram 账号。
+	attrRe = regexp.MustCompile(`\b(username|panel_path|chat_id)=(?:"[^"]*"|\S+)`)
+	// 错误原文里的 user "名字"（slog 里引号带反斜杠）：已删掉的用户不在名单上，只能按这个写法认。
+	quotedUserRe = regexp.MustCompile(`(\buser (?:named )?\\?")([^"\\]+)`)
 	// 核心认出用户时写 "inbound/vless[in-3]: [名字] …"：这个位置上的一定是用户名，已删掉的用户也认得出。
 	coreUserRe = regexp.MustCompile(`(inbound/[^\[\]: ]+\[[^\]]*\]: )\[([^\]]*)\]`)
 	// 候选再交给 netip 确认：时间 12:34:56 之类也长这样。
-	ipv6Re   = regexp.MustCompile(`[\w.%]*:[\w.%]*:[\w.:%]*`)
-	ipv4Re   = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
-	domainRe = regexp.MustCompile(`(?i)\b(?:[a-z0-9_](?:[a-z0-9_-]*[a-z0-9_])?\.)+(?:xn--[a-z0-9-]+|[a-z]{2,})\b`)
+	ipv6Re = regexp.MustCompile(`[\w.%]*:[\w.%]*:[\w.:%]*`)
+	ipv4Re = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
+	// 标签按 Unicode 认：日志里可能是没转成 punycode 的中文或带变音符号的域名。
+	domainRe = regexp.MustCompile(`(?i)(?:[\p{L}\p{M}\p{N}_](?:[\p{L}\p{M}\p{N}_-]*[\p{L}\p{M}\p{N}_])?\.)+(?:xn--[a-z0-9-]+|\p{L}[\p{L}\p{M}]+)`)
 )
 
 // 以这些结尾的是文件名，不是域名。
@@ -77,6 +81,13 @@ func (r *redactor) redact(s string) string {
 		return g[1] + "[user#?]"
 	})
 	s = r.users(s)
+	s = quotedUserRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := quotedUserRe.FindStringSubmatch(m)
+		if strings.HasPrefix(g[2], "user#") {
+			return m // 在名单上的，上一步已经换好
+		}
+		return g[1] + "user#?"
+	})
 	s = ipv6Re.ReplaceAllStringFunc(s, r.ipv6)
 	s = ipv4Re.ReplaceAllStringFunc(s, func(m string) string {
 		if a, err := netip.ParseAddr(m); err == nil {
@@ -120,7 +131,7 @@ func dotted(edge rune, rest string, next func(string) (rune, int)) bool {
 		return false
 	}
 	c, _ := next(rest)
-	return isWord(c)
+	return isWord(c) || unicode.IsLetter(c)
 }
 
 func isASCIILetter(c rune) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
@@ -162,13 +173,16 @@ func (r *redactor) addr(a netip.Addr, text string) string {
 
 func (r *redactor) domain(m string) string {
 	name := strings.ToLower(m)
-	if slices.Contains(fileExt, name[strings.LastIndexByte(name, '.')+1:]) {
+	// 中文不用空格分词，"解析panel.example.com失败"会整个匹配进来：认自己的域名与文件名时去掉两头的非 ASCII。
+	// 管理员填的域名都是 ASCII（见 hostname.Valid）。
+	own := strings.TrimFunc(name, func(c rune) bool { return c >= utf8.RuneSelf })
+	if slices.Contains(fileExt, own[strings.LastIndexByte(own, '.')+1:]) {
 		return m
 	}
-	_, parent, _ := strings.Cut(name, ".")
+	_, parent, _ := strings.Cut(own, ".")
 	for _, h := range r.p.Hosts {
 		h = strings.ToLower(strings.TrimSuffix(h, "."))
-		if h == name || h == "*."+parent {
+		if h == own || h == "*."+parent {
 			return m
 		}
 	}

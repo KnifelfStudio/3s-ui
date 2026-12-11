@@ -136,3 +136,8 @@ body:has([data-diag-dock]) [data-slot='dialog-content'] {
   left: calc(50% - 12rem - var(--scrollbar-width, 0px) / 2);
   width: calc(100% - 26rem - var(--scrollbar-width, 0px));
 }
+/* 弹窗开着时 reka 关掉了 body 的指针事件，停靠的面板要能照着滚动、展开步骤。点面板不会关掉表单弹窗
+   （FormDialog、PanelDialog 都拦了点外面关闭）；跳转另由 usePanelNavigate 拦住。 */
+[data-diag-dock] {
+  pointer-events: auto;
+}

@@ -1,23 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
+import { usePanelNavigate } from '../composables/usePanelNavigate'
 import { parseAnswer } from '../utils/answer'
-import { panelRoute, type PanelLink } from '../utils/panelLinks'
 
 const props = defineProps<{ text: string }>()
 /** 点了跳转链接：手机上外层据此收起抽屉。 */
 const emit = defineEmits<{ navigate: [] }>()
 
-const router = useRouter()
+const go = usePanelNavigate(() => emit('navigate'))
 const blocks = computed(() => parseAnswer(props.text))
-
-function go(link: PanelLink) {
-  const to = panelRoute(link)
-  if (!to) return
-  emit('navigate')
-  void router.push(to)
-}
 </script>
 
 <template>
