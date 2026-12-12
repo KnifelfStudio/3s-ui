@@ -2,7 +2,7 @@ import { request } from './client'
 
 export type Protocol = 'vless' | 'vmess' | 'trojan' | 'hysteria2' | 'tuic' | 'anytls' | 'naive' | 'snell'
 export type TlsMode = 'none' | 'tls' | 'reality'
-export type TransportType = 'tcp' | 'ws' | 'grpc'
+export type TransportType = 'tcp' | 'ws' | 'httpupgrade' | 'grpc'
 
 export interface Reality {
   /** 被借用握手的真实站点，同时是客户端的 SNI。 */

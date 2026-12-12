@@ -22,7 +22,7 @@ export default {
       cdn_ok: { title: '协议与端口可以经过 Cloudflare' },
       cdn_protocol: { title: '{protocol} 无法经过 Cloudflare', fix: '改用 VLESS/VMess/Trojan 加 WebSocket，或关闭该记录的橙云' },
       cdn_reality: { title: 'Reality 无法经过 Cloudflare', fix: '关闭橙云，或改用 TLS 加 WebSocket' },
-      cdn_transport: { title: '裸 TCP 无法经过 Cloudflare', fix: '把传输改为 WebSocket' },
+      cdn_transport: { title: '裸 TCP 无法经过 Cloudflare', fix: '把传输改为 WebSocket 或 HTTPUpgrade' },
       cdn_grpc: { title: 'Cloudflare 只代理 443 上的 gRPC，而入站不能用 443', fix: '把传输改为 WebSocket；已配回源端口改写可忽略' },
       cdn_port: { title: 'Cloudflare 不代理端口 {port}', fix: '改用 {allowed}' },
       cdn_ssl_mode: { title: '面板读不到 Cloudflare 的设置', fix: '确认 SSL/TLS 模式是"完全（严格）"' },

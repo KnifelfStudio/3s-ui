@@ -60,6 +60,18 @@ func TestBuildURI(t *testing.T) {
 			map[string]string{"encryption": "none", "security": "tls", "sni": "node.example.com", "type": "ws", "path": "/ray", "host": "cdn.example.com"},
 		},
 		{
+			"vless tls over httpupgrade",
+			node(inbound.Inbound{Name: "hu", Protocol: inbound.VLESS, TLS: cert(), Transport: inbound.Transport{Type: inbound.TransportHTTPUpgrade, Path: "/up", Host: "cdn.example.com"}}, "node.example.com"),
+			"vless", testUUID, "node.example.com:24443",
+			map[string]string{"encryption": "none", "security": "tls", "sni": "node.example.com", "type": "httpupgrade", "path": "/up", "host": "cdn.example.com"},
+		},
+		{
+			"vless tls over httpupgrade without a host writes none",
+			node(inbound.Inbound{Name: "hu", Protocol: inbound.VLESS, TLS: cert(), Transport: inbound.Transport{Type: inbound.TransportHTTPUpgrade, Path: "/up"}}, "node.example.com"),
+			"vless", testUUID, "node.example.com:24443",
+			map[string]string{"encryption": "none", "security": "tls", "sni": "node.example.com", "type": "httpupgrade", "path": "/up"},
+		},
+		{
 			"vless without tls over grpc, IP host has no sni",
 			node(inbound.Inbound{Name: "g", Protocol: inbound.VLESS, TLS: inbound.TLS{Mode: inbound.TLSNone}, Transport: inbound.Transport{Type: inbound.TransportGRPC, ServiceName: "svc"}}, "203.0.113.9"),
 			"vless", testUUID, "203.0.113.9:24443",
@@ -224,6 +236,11 @@ func TestBuildVMess(t *testing.T) {
 			"ws with tls",
 			inbound.Inbound{Name: "vmess", Protocol: inbound.VMess, TLS: cert(), Transport: inbound.Transport{Type: inbound.TransportWS, Path: "/ws", Host: "h.example.com"}},
 			map[string]string{"net": "ws", "type": "none", "tls": "tls", "path": "/ws", "host": "h.example.com", "sni": "node.example.com"},
+		},
+		{
+			"httpupgrade with tls",
+			inbound.Inbound{Name: "vmess", Protocol: inbound.VMess, TLS: cert(), Transport: inbound.Transport{Type: inbound.TransportHTTPUpgrade, Path: "/up", Host: "h.example.com"}},
+			map[string]string{"net": "httpupgrade", "type": "none", "tls": "tls", "path": "/up", "host": "h.example.com", "sni": "node.example.com"},
 		},
 		{
 			"grpc keeps the service name in path",

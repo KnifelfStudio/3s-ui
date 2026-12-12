@@ -3598,7 +3598,7 @@ components:
           description: 允许的 TLS 方式，第一个是默认
         transports:
           type: array
-          items: { type: string, enum: [tcp, ws, grpc] }
+          items: { type: string, enum: [tcp, ws, httpupgrade, grpc] }
           description: 允许的传输；空表示没有传输层，第一个是默认
         user_routing: { type: boolean, description: '能被路由规则的「用户」条件匹配' }
         network:
@@ -3665,9 +3665,9 @@ components:
           type: object
           description: TLS 之上的传输；基于 QUIC 的协议没有这一层
           properties:
-            type: { type: string, enum: [tcp, ws, grpc] }
-            path: { type: string, description: 'ws 的路径' }
-            host: { type: string, description: 'ws 的 Host 头，可空' }
+            type: { type: string, enum: [tcp, ws, httpupgrade, grpc] }
+            path: { type: string, description: 'ws 与 httpupgrade 的路径' }
+            host: { type: string, description: 'ws 与 httpupgrade 的 Host，可空' }
             service_name: { type: string, description: 'grpc 的服务名' }
         options:
           type: object

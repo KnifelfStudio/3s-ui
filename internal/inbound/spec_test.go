@@ -138,6 +138,39 @@ func TestNormalize(t *testing.T) {
 			wantErr: "path",
 		},
 		{
+			name:    "reality does not run over httpupgrade",
+			in:      Inbound{Name: "v", Protocol: VLESS, Port: 1234, Transport: Transport{Type: TransportHTTPUpgrade}},
+			wantErr: "reality",
+		},
+		{
+			name: "vless TLS over httpupgrade gets a random path",
+			in:   withCert(Inbound{Name: "v", Protocol: VLESS, Port: 1234, Transport: Transport{Type: TransportHTTPUpgrade}}),
+			check: func(t *testing.T, got Inbound) {
+				if !strings.HasPrefix(got.Transport.Path, "/") || len(got.Transport.Path) < 5 {
+					t.Errorf("path = %q", got.Transport.Path)
+				}
+			},
+		},
+		{
+			name:    "httpupgrade path must start with a slash",
+			in:      withCert(Inbound{Name: "v", Protocol: VLESS, Port: 1234, Transport: Transport{Type: TransportHTTPUpgrade, Path: "x"}}),
+			wantErr: "path",
+		},
+		{
+			name: "switching from httpupgrade to grpc drops path and host",
+			in:   withCert(Inbound{Name: "v", Protocol: VLESS, Port: 1234, Transport: Transport{Type: TransportGRPC, Path: "/p", Host: "h.example.com"}}),
+			check: func(t *testing.T, got Inbound) {
+				if got.Transport.Path != "" || got.Transport.Host != "" {
+					t.Errorf("transport = %+v, want no path or host", got.Transport)
+				}
+			},
+		},
+		{
+			name:    "quic protocols have no httpupgrade either",
+			in:      withCert(Inbound{Name: "h", Protocol: Hysteria2, Port: 1234, Transport: Transport{Type: TransportHTTPUpgrade}}),
+			wantErr: "transport",
+		},
+		{
 			name:    "quic protocols have no transport layer",
 			in:      withCert(Inbound{Name: "h", Protocol: Hysteria2, Port: 1234, Transport: Transport{Type: TransportWS}}),
 			wantErr: "transport",

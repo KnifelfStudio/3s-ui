@@ -100,6 +100,8 @@ type clashReal struct {
 type clashWS struct {
 	Path    string            `yaml:"path"`
 	Headers map[string]string `yaml:"headers,omitempty"`
+	// HTTPUpgrade：Clash 没有单独的 httpupgrade 网络类型，是 ws 加这个开关（mihomo 的写法）。
+	HTTPUpgrade bool `yaml:"v2ray-http-upgrade,omitempty"`
 }
 
 type clashGRPC struct {
@@ -269,6 +271,12 @@ func clashTransport(t inbound.Transport, px *clashProxy) {
 	case inbound.TransportWS:
 		px.Network = "ws"
 		px.WSOpts = &clashWS{Path: t.Path}
+		if t.Host != "" {
+			px.WSOpts.Headers = map[string]string{"Host": t.Host}
+		}
+	case inbound.TransportHTTPUpgrade:
+		px.Network = "ws"
+		px.WSOpts = &clashWS{Path: t.Path, HTTPUpgrade: true}
 		if t.Host != "" {
 			px.WSOpts.Headers = map[string]string{"Host": t.Host}
 		}

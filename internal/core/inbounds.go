@@ -222,6 +222,13 @@ func renderTransport(t inbound.Transport) map[string]any {
 			m["headers"] = map[string]any{"Host": t.Host}
 		}
 		return m
+	case inbound.TransportHTTPUpgrade:
+		// 与 ws 不同，sing-box 的 httpupgrade 把 Host 当独立字段，不放进 headers。
+		m := map[string]any{"type": "httpupgrade", "path": t.Path}
+		if t.Host != "" {
+			m["host"] = t.Host
+		}
+		return m
 	case inbound.TransportGRPC:
 		return map[string]any{"type": "grpc", "service_name": t.ServiceName}
 	}

@@ -32,6 +32,8 @@ import {
   tlsLabel,
   toInput,
   TRANSPORT_LABELS,
+  realityBlocks,
+  usesPathHost,
   type CertSource,
   type Draft,
   type SnellObfs,
@@ -110,10 +112,9 @@ watch(
 const info = computed(() => props.protocols.find((p) => p.protocol === draft.value.protocol))
 const protocolItems = computed(() => props.protocols.map((p) => ({ label: PROTOCOL_LABELS[p.protocol], value: p.protocol })))
 const tlsItems = computed(() => (info.value?.tls_modes ?? []).map((m) => ({ label: tlsLabel(m), value: m })))
-// Reality 伪装的是一次普通的 TLS 握手，不能承载在 WebSocket 上（服务端同样会拒绝）。
 const transportItems = computed(() =>
   (info.value?.transports ?? [])
-    .filter((tr) => !(draft.value.tlsMode === 'reality' && tr === 'ws'))
+    .filter((tr) => !(draft.value.tlsMode === 'reality' && realityBlocks(tr)))
     .map((tr) => ({ label: TRANSPORT_LABELS[tr], value: tr })),
 )
 
@@ -145,7 +146,7 @@ function onProtocolChange(protocol: Draft['protocol']) {
 watch(
   () => draft.value.tlsMode,
   (mode) => {
-    if (mode === 'reality' && draft.value.transport === 'ws') draft.value.transport = 'tcp' as TransportType
+    if (mode === 'reality' && realityBlocks(draft.value.transport)) draft.value.transport = 'tcp' as TransportType
   },
 )
 
@@ -358,7 +359,7 @@ const regeneratingPsk = computed(() => editing.value && draft.value.protocol ===
                 </SelectContent>
               </Select>
             </FormField>
-            <template v-if="draft.transport === 'ws'">
+            <template v-if="usesPathHost(draft.transport)">
               <FormField v-slot="{ id, describedby }" :label="t('inbounds.wsPath')" :description="t('inbounds.wsPathHint')">
                 <Input :id="id" v-model="draft.wsPath" :placeholder="editing ? '' : t('inbounds.autoGenerate')" autocomplete="off" :disabled="busy" :aria-describedby="describedby" />
               </FormField>

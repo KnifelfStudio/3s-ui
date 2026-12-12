@@ -133,7 +133,7 @@
 |---|---|
 | 基础 | 协议、名称（只用于在面板里辨认）、端口（留空自动分配随机高端口；80、443 不能用） |
 | 协议参数 | 各协议特有的参数，见下表 |
-| 传输 | VLESS、VMess、Trojan 可选 TCP、WebSocket（路径、Host）、gRPC（服务名） |
+| 传输 | VLESS、VMess、Trojan 可选 TCP、WebSocket（路径、Host）、HTTPUpgrade（路径、Host；握手后是裸流，没有 WebSocket 的帧，同样能经 CDN）、gRPC（服务名）。WebSocket 与 HTTPUpgrade 都不能配 Reality |
 | 安全 | 安全层：Reality、TLS 证书或无 TLS（视协议而定）以及 TLS 细节 |
 | 高级 | 本入站的节点地址、监听地址、TCP Fast Open、MPTCP |
 

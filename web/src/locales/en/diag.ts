@@ -23,7 +23,7 @@ export default {
       cdn_ok: { title: 'Protocol and port work through Cloudflare' },
       cdn_protocol: { title: '{protocol} cannot pass through Cloudflare', fix: 'Use VLESS/VMess/Trojan over WebSocket, or turn off the orange cloud for this record' },
       cdn_reality: { title: 'Reality cannot pass through Cloudflare', fix: 'Turn off the orange cloud, or use TLS with WebSocket' },
-      cdn_transport: { title: 'Plain TCP cannot pass through Cloudflare', fix: 'Change the transport to WebSocket' },
+      cdn_transport: { title: 'Plain TCP cannot pass through Cloudflare', fix: 'Change the transport to WebSocket or HTTPUpgrade' },
       cdn_grpc: { title: 'Cloudflare only proxies gRPC on port 443, which inbounds cannot use', fix: 'Change the transport to WebSocket; ignore this if you rewrite the origin port' },
       cdn_port: { title: 'Cloudflare does not proxy port {port}', fix: 'Use {allowed}' },
       cdn_ssl_mode: { title: 'The panel cannot read your Cloudflare settings', fix: 'Make sure the SSL/TLS mode is "Full (strict)"' },

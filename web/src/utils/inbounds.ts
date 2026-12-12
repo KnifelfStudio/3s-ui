@@ -27,7 +27,13 @@ export const PROTOCOL_LABELS: Record<Protocol, string> = {
 }
 
 export const tlsLabel = (m: TlsMode) => t(`inbounds.tlsModes.${m}`)
-export const TRANSPORT_LABELS: Record<TransportType, string> = { tcp: 'TCP', ws: 'WebSocket', grpc: 'gRPC' }
+export const TRANSPORT_LABELS: Record<TransportType, string> = { tcp: 'TCP', ws: 'WebSocket', httpupgrade: 'HTTPUpgrade', grpc: 'gRPC' }
+
+// WebSocket 与 HTTPUpgrade 共用路径与 Host 两个字段（服务端也是同一套校验）。
+export const usesPathHost = (tr: TransportType | ''): boolean => tr === 'ws' || tr === 'httpupgrade'
+
+// Reality 伪装的是一次普通的 TLS 握手，这两种传输承载不了（服务端同样会拒绝）。
+export const realityBlocks = (tr: TransportType | ''): boolean => usesPathHost(tr)
 
 export const CONGESTION_CONTROLS = ['bbr', 'cubic', 'new_reno']
 
@@ -318,7 +324,7 @@ export function toInput(d: Draft, info: ProtocolInfo): InboundInput {
 
   if (info.transports.length > 0 && d.transport) {
     input.transport.type = d.transport
-    if (d.transport === 'ws') {
+    if (usesPathHost(d.transport)) {
       input.transport.path = orUndefined(d.wsPath)
       input.transport.host = orUndefined(d.wsHost)
     } else if (d.transport === 'grpc') {

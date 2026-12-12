@@ -12,6 +12,7 @@ func TestCDNFindings(t *testing.T) {
 	ws := inbound.Transport{Type: inbound.TransportWS}
 	tcp := inbound.Transport{Type: inbound.TransportTCP}
 	grpc := inbound.Transport{Type: inbound.TransportGRPC}
+	hu := inbound.Transport{Type: inbound.TransportHTTPUpgrade}
 	crt := inbound.TLS{Mode: inbound.TLSCert}
 	none := inbound.TLS{Mode: inbound.TLSNone}
 	reality := inbound.TLS{Mode: inbound.TLSReality}
@@ -24,6 +25,8 @@ func TestCDNFindings(t *testing.T) {
 		want  []string
 	}{
 		{"ws tls on 8443", inbound.VLESS, 8443, crt, ws, []string{"cdn_ok", "cdn_ssl_mode"}},
+		{"httpupgrade tls on 8443", inbound.VLESS, 8443, crt, hu, []string{"cdn_ok", "cdn_ssl_mode"}},
+		{"httpupgrade random port", inbound.VLESS, 31842, crt, hu, []string{"cdn_port"}},
 		{"random port", inbound.VLESS, 31842, crt, ws, []string{"cdn_port"}},
 		{"plain ws on 8080", inbound.VMess, 8080, none, ws, []string{"cdn_ok"}},
 		{"plain ws on https port", inbound.VMess, 8443, none, ws, []string{"cdn_port"}},

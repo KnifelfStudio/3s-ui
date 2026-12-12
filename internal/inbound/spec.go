@@ -40,9 +40,9 @@ type spec struct {
 
 var specs = map[Protocol]spec{
 	// Reality 不需要证书，所以是 VLESS 的默认：只填名称就能得到一个可用的入站。
-	VLESS:  {tlsModes: []TLSMode{TLSReality, TLSCert, TLSNone}, transports: []TransportType{TransportTCP, TransportWS, TransportGRPC}, tlsTuning: tuneAll, userRouting: true},
-	VMess:  {tlsModes: []TLSMode{TLSNone, TLSCert}, transports: []TransportType{TransportTCP, TransportWS, TransportGRPC}, tlsTuning: tuneAll, userRouting: true},
-	Trojan: {tlsModes: []TLSMode{TLSCert, TLSNone}, transports: []TransportType{TransportTCP, TransportWS, TransportGRPC}, tlsTuning: tuneAll, userRouting: true},
+	VLESS:  {tlsModes: []TLSMode{TLSReality, TLSCert, TLSNone}, transports: []TransportType{TransportTCP, TransportWS, TransportGRPC, TransportHTTPUpgrade}, tlsTuning: tuneAll, userRouting: true},
+	VMess:  {tlsModes: []TLSMode{TLSNone, TLSCert}, transports: []TransportType{TransportTCP, TransportWS, TransportGRPC, TransportHTTPUpgrade}, tlsTuning: tuneAll, userRouting: true},
+	Trojan: {tlsModes: []TLSMode{TLSCert, TLSNone}, transports: []TransportType{TransportTCP, TransportWS, TransportGRPC, TransportHTTPUpgrade}, tlsTuning: tuneAll, userRouting: true},
 	// 下面四种协议在 sing-box 里要么强制 TLS（Hysteria2、TUIC、Naive 基于 QUIC），要么不带 TLS 没有意义（AnyTLS）。
 	Hysteria2: {tlsModes: []TLSMode{TLSCert}, options: hysteria2Options, tlsTuning: TLSTuning{SNI: true}, userRouting: true},
 	TUIC:      {tlsModes: []TLSMode{TLSCert}, options: tuicOptions, tlsTuning: TLSTuning{SNI: true, ALPN: true}, userRouting: true},
@@ -302,13 +302,13 @@ func normalizeTransport(in *Inbound, sp spec) error {
 	if !slices.Contains(sp.transports, t.Type) {
 		return invalid(fmt.Sprintf("transport %q is not available for this protocol", t.Type))
 	}
-	// Reality 伪装的是一次普通的 TLS 握手，只能承载在 tcp 或 gRPC（HTTP/2）上，WebSocket 不行。
-	if in.TLS.Mode == TLSReality && t.Type == TransportWS {
-		return invalid("reality cannot be used with websocket, choose tcp or grpc")
+	// Reality 伪装的是一次普通的 TLS 握手，只能承载在 tcp 或 gRPC（HTTP/2）上，WebSocket 与 HTTPUpgrade 不行。
+	if in.TLS.Mode == TLSReality && (t.Type == TransportWS || t.Type == TransportHTTPUpgrade) {
+		return invalid("reality cannot be used with websocket or httpupgrade, choose tcp or grpc")
 	}
 
 	switch t.Type {
-	case TransportWS:
+	case TransportWS, TransportHTTPUpgrade:
 		t.ServiceName = ""
 		if t.Path == "" {
 			p, err := randomHex(4)

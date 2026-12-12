@@ -45,6 +45,8 @@ const (
 	TransportTCP  TransportType = "tcp" // 直接承载，没有额外的传输层
 	TransportWS   TransportType = "ws"
 	TransportGRPC TransportType = "grpc"
+	// HTTPUpgrade 握手是一次 HTTP Upgrade，之后就是裸流，没有 WebSocket 的帧；同样能经 CDN，路径与 Host 与 ws 共用字段。
+	TransportHTTPUpgrade TransportType = "httpupgrade"
 )
 
 // Inbound 是一个入站。tls / transport / options 三块各自落库为一列 JSON，所以字段都带 json 标签；

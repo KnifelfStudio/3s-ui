@@ -65,6 +65,13 @@ func TestClashProxies(t *testing.T) {
 			  network: ws, ws-opts: {path: /ws, headers: {Host: cdn.example.com}}}`,
 		},
 		{
+			"vless tls over httpupgrade is ws with the upgrade flag",
+			testNode(inbound.Inbound{Name: "hu", Protocol: inbound.VLESS, TLS: testCert, Transport: inbound.Transport{Type: inbound.TransportHTTPUpgrade, Path: "/up", Host: "cdn.example.com"}}, "node.example.com"),
+			`{name: hu, type: vless, server: node.example.com, port: 24001, udp: true, uuid: uuid-7,
+			  tls: true, servername: node.example.com,
+			  network: ws, ws-opts: {path: /up, headers: {Host: cdn.example.com}, v2ray-http-upgrade: true}}`,
+		},
+		{
 			"vless without tls",
 			testNode(inbound.Inbound{Name: "p", Protocol: inbound.VLESS, TLS: inbound.TLS{Mode: inbound.TLSNone}, Transport: tcp}, "node.example.com"),
 			`{name: p, type: vless, server: node.example.com, port: 24001, udp: true, uuid: uuid-7}`,

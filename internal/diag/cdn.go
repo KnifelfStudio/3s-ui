@@ -68,7 +68,7 @@ func cdnFindings(in inbound.Inbound) []Finding {
 		return fail("cdn_reality", editLink(in.ID, "security"), nil)
 	case in.Transport.Type == inbound.TransportGRPC:
 		return fail("cdn_grpc", editLink(in.ID, "transport"), nil)
-	case in.Transport.Type != inbound.TransportWS:
+	case in.Transport.Type != inbound.TransportWS && in.Transport.Type != inbound.TransportHTTPUpgrade:
 		return fail("cdn_transport", editLink(in.ID, "transport"), nil)
 	}
 	allowed := cfHTTPPorts

@@ -13,8 +13,10 @@ import {
   needsUsers,
   nodeHost,
   parseHeaders,
+  realityBlocks,
   summarize,
   toInput,
+  usesPathHost,
   type Draft,
 } from './inbounds'
 
@@ -276,5 +278,33 @@ describe('应答头文本', () => {
     const h = { 'Content-Type': 'text/html', 'X-A': 'b' }
     expect(parseHeaders(formatHeaders(h))).toEqual(h)
     expect(formatHeaders(undefined)).toBe('')
+  })
+})
+
+// WebSocket 与 HTTPUpgrade 共用路径与 Host 两个字段；两者都不能承载在 Reality 上（服务端同样拒绝）。
+describe('ws 与 httpupgrade 的传输参数', () => {
+  const draft = (over: Partial<Draft>): Draft => ({ ...emptyDraft(trojan), name: 't', certId: 3, wsPath: ' /up ', wsHost: 'cdn.example.com', grpcService: 'svc', ...over })
+  it.each([
+    ['ws', { type: 'ws', path: '/up', host: 'cdn.example.com' }],
+    ['httpupgrade', { type: 'httpupgrade', path: '/up', host: 'cdn.example.com' }],
+    ['grpc', { type: 'grpc', service_name: 'svc' }],
+  ] as const)('%s 只发自己的参数', (transport, want) => {
+    const info = { ...trojan, transports: ['tcp', 'ws', 'httpupgrade', 'grpc'] } as ProtocolInfo
+    const tr = toInput(draft({ transport, tlsMode: 'tls' }), info).transport
+    expect(JSON.parse(JSON.stringify(tr))).toEqual(want)
+  })
+
+  it('编辑已有的 httpupgrade 入站时把路径与 Host 还原进草稿', () => {
+    const inb: Inbound = { ...inbound({ mode: 'tls', cert_id: 3 }), transport: { type: 'httpupgrade', path: '/up', host: 'cdn.example.com' } }
+    expect(fromInbound(inb)).toMatchObject({ transport: 'httpupgrade', wsPath: '/up', wsHost: 'cdn.example.com' })
+  })
+
+  it.each([
+    ['ws', true, true],
+    ['httpupgrade', true, true],
+    ['grpc', false, false],
+    ['tcp', false, false],
+  ] as const)('%s：用路径与 Host %s，被 Reality 挡住 %s', (tr, pathHost, blocked) => {
+    expect([usesPathHost(tr), realityBlocks(tr)]).toEqual([pathHost, blocked])
   })
 })

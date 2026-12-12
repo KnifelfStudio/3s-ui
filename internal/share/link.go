@@ -117,6 +117,10 @@ func transportQuery(q url.Values, t inbound.Transport) {
 		q.Set("type", "ws")
 		q.Set("path", t.Path)
 		setIf(q, "host", t.Host)
+	case inbound.TransportHTTPUpgrade:
+		q.Set("type", "httpupgrade")
+		q.Set("path", t.Path)
+		setIf(q, "host", t.Host)
 	case inbound.TransportGRPC:
 		q.Set("type", "grpc")
 		q.Set("serviceName", t.ServiceName)
@@ -157,6 +161,8 @@ func vmessLink(n Node) string {
 	switch in.Transport.Type {
 	case inbound.TransportWS:
 		v.Net, v.Host, v.Path = "ws", in.Transport.Host, in.Transport.Path
+	case inbound.TransportHTTPUpgrade:
+		v.Net, v.Host, v.Path = "httpupgrade", in.Transport.Host, in.Transport.Path
 	case inbound.TransportGRPC:
 		v.Net, v.Type, v.Path = "grpc", "gun", in.Transport.ServiceName // grpc 的服务名放在 path 里
 	}

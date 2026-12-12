@@ -269,6 +269,12 @@ func singBoxTransport(t inbound.Transport) map[string]any {
 			m["headers"] = map[string]any{"Host": t.Host}
 		}
 		return m
+	case inbound.TransportHTTPUpgrade:
+		m := map[string]any{"type": "httpupgrade", "path": t.Path}
+		if t.Host != "" {
+			m["host"] = t.Host
+		}
+		return m
 	case inbound.TransportGRPC:
 		return map[string]any{"type": "grpc", "service_name": t.ServiceName}
 	}

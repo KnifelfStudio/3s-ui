@@ -87,6 +87,8 @@ func protocolSamples(t *testing.T) map[string]inbound.Inbound {
 		"vless reality tcp":                 {Name: "a", Protocol: inbound.VLESS},
 		"vless reality grpc":                {Name: "a", Protocol: inbound.VLESS, Transport: inbound.Transport{Type: inbound.TransportGRPC}},
 		"vless tls ws":                      {Name: "a", Protocol: inbound.VLESS, TLS: certTLS(dir, t), Transport: inbound.Transport{Type: inbound.TransportWS, Host: "cdn.example.com"}},
+		"vless tls httpupgrade":             {Name: "a", Protocol: inbound.VLESS, TLS: certTLS(dir, t), Transport: inbound.Transport{Type: inbound.TransportHTTPUpgrade, Host: "cdn.example.com"}},
+		"trojan tls httpupgrade":            {Name: "a", Protocol: inbound.Trojan, TLS: certTLS(dir, t), Transport: inbound.Transport{Type: inbound.TransportHTTPUpgrade}},
 		"vless tls grpc":                    {Name: "a", Protocol: inbound.VLESS, TLS: certTLS(dir, t), Transport: inbound.Transport{Type: inbound.TransportGRPC}},
 		"vless plain":                       {Name: "a", Protocol: inbound.VLESS, TLS: inbound.TLS{Mode: inbound.TLSNone}},
 		"vmess plain":                       {Name: "a", Protocol: inbound.VMess},
@@ -240,6 +242,16 @@ func TestRenderInbound(t *testing.T) {
 			"vless tls ws with host",
 			inbound.Inbound{Protocol: inbound.VLESS, Port: 1002, TLS: cert, Transport: inbound.Transport{Type: inbound.TransportWS, Path: "/p", Host: "h.example.com"}},
 			with(base("vless", 1002), "tls", certJSON, "transport", map[string]any{"type": "ws", "path": "/p", "headers": map[string]any{"Host": "h.example.com"}}),
+		},
+		{
+			"vless tls httpupgrade puts the host in its own field",
+			inbound.Inbound{Protocol: inbound.VLESS, Port: 1002, TLS: cert, Transport: inbound.Transport{Type: inbound.TransportHTTPUpgrade, Path: "/p", Host: "h.example.com"}},
+			with(base("vless", 1002), "tls", certJSON, "transport", map[string]any{"type": "httpupgrade", "path": "/p", "host": "h.example.com"}),
+		},
+		{
+			"vless tls httpupgrade without host omits it",
+			inbound.Inbound{Protocol: inbound.VLESS, Port: 1002, TLS: cert, Transport: inbound.Transport{Type: inbound.TransportHTTPUpgrade, Path: "/p"}},
+			with(base("vless", 1002), "tls", certJSON, "transport", map[string]any{"type": "httpupgrade", "path": "/p"}),
 		},
 		{
 			"vmess plain tcp has neither tls nor transport",

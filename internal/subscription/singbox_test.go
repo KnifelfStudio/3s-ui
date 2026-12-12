@@ -91,6 +91,18 @@ func TestSingBoxOutbounds(t *testing.T) {
 			  "transport":{"type":"ws","path":"/ray","headers":{"Host":"cdn.example.com"}}}`,
 		},
 		{
+			"vless tls over httpupgrade keeps the host in its own field",
+			testNode(inbound.Inbound{Name: "hu", Protocol: inbound.VLESS, TLS: testCert, Transport: inbound.Transport{Type: inbound.TransportHTTPUpgrade, Path: "/up", Host: "cdn.example.com"}}, "node.example.com"),
+			`{"type":"vless","tag":"hu","server":"node.example.com","server_port":24001,"uuid":"uuid-7",
+			  "tls":{"enabled":true,"server_name":"node.example.com"},
+			  "transport":{"type":"httpupgrade","path":"/up","host":"cdn.example.com"}}`,
+		},
+		{
+			"vmess over plain httpupgrade without a host",
+			testNode(inbound.Inbound{Name: "vh", Protocol: inbound.VMess, TLS: inbound.TLS{Mode: inbound.TLSNone}, Transport: inbound.Transport{Type: inbound.TransportHTTPUpgrade, Path: "/up"}}, "node.example.com"),
+			`{"type":"vmess","tag":"vh","server":"node.example.com","server_port":24001,"uuid":"uuid-7","transport":{"type":"httpupgrade","path":"/up"}}`,
+		},
+		{
 			"vless without tls has neither tls nor flow",
 			testNode(inbound.Inbound{Name: "plain", Protocol: inbound.VLESS, TLS: inbound.TLS{Mode: inbound.TLSNone}, Transport: tcp}, "203.0.113.9"),
 			`{"type":"vless","tag":"plain","server":"203.0.113.9","server_port":24001,"uuid":"uuid-7"}`,
