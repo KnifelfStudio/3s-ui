@@ -98,7 +98,7 @@ export function formatHeaders(headers: Record<string, string> | undefined): stri
 export const needsUsers = (p: Protocol) => p === 'naive' || p === 'snell'
 
 /** 有协议专属参数的协议：对话框里才有「协议参数」一页。 */
-export const hasProtocolOptions = (p: Protocol) => p === 'hysteria2' || p === 'tuic' || p === 'snell'
+export const hasProtocolOptions = (p: Protocol) => p === 'trojan' || p === 'hysteria2' || p === 'tuic' || p === 'snell'
 
 /** TLS 证书的来源：面板证书（推荐，续签后自动生效）或手动填写路径（面板之外签发的证书）。 */
 export type CertSource = 'panel' | 'manual'
@@ -152,6 +152,8 @@ export interface Draft {
   zeroRtt: boolean
   multiplex: boolean
   multiplexPadding: boolean
+  fallbackServer: string
+  fallbackPort: number | null
   /** 秒，null 用核心缺省。 */
   authTimeout: number | null
   /** 监听地址，空表示 ::（双栈）。 */
@@ -208,6 +210,8 @@ export function emptyDraft(info: ProtocolInfo): Draft {
     zeroRtt: false,
     multiplex: false,
     multiplexPadding: false,
+    fallbackServer: '',
+    fallbackPort: null,
     authTimeout: null,
     listenAddress: '',
     nodeAddress: '',
@@ -263,6 +267,8 @@ export function fromInbound(inb: Inbound): Draft {
     zeroRtt: inb.options.zero_rtt ?? false,
     multiplex: inb.options.multiplex ?? false,
     multiplexPadding: inb.options.multiplex_padding ?? false,
+    fallbackServer: inb.options.fallback?.server ?? '',
+    fallbackPort: inb.options.fallback?.port || null,
     authTimeout: inb.options.auth_timeout || null,
     listenAddress: inb.listener?.address ?? '',
     nodeAddress: inb.node_address ?? '',
@@ -343,7 +349,11 @@ export function toInput(d: Draft, info: ProtocolInfo): InboundInput {
     input.options.multiplex_padding = (d.multiplex && d.multiplexPadding) || undefined // 脱离多路复用没有意义
   }
 
-  if (d.protocol === 'hysteria2') {
+  if (d.protocol === 'trojan') {
+    // 回落只在纯 TCP 上有效，服务端同样会清掉其他传输上的；服务器留空表示不回落。
+    const server = d.fallbackServer.trim()
+    if (d.transport === 'tcp' && server) input.options.fallback = { server, port: d.fallbackPort ?? 0 }
+  } else if (d.protocol === 'hysteria2') {
     input.options.obfs_password = orUndefined(d.obfsPassword)
     input.options.port_range = orUndefined(d.portRange)
     input.options.up_mbps = d.upMbps || undefined

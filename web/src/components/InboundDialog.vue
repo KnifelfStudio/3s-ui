@@ -291,6 +291,16 @@ const regeneratingPsk = computed(() => editing.value && draft.value.protocol ===
               <HysteriaMasqueradeFields v-model="draft" :busy="busy" />
             </template>
 
+            <template v-else-if="draft.protocol === 'trojan'">
+              <FormField v-if="draft.transport === 'tcp'" v-slot="{ id, describedby }" :label="t('inbounds.fallbackServer')" :description="t('inbounds.fallbackHint')">
+                <Input :id="id" v-model="draft.fallbackServer" placeholder="127.0.0.1" autocomplete="off" :disabled="busy" :aria-describedby="describedby" />
+              </FormField>
+              <FormField v-if="draft.transport === 'tcp'" v-slot="{ id }" :label="t('inbounds.fallbackPort')">
+                <NumberInput :id="id" v-model="draft.fallbackPort" :min="1" :max="65535" placeholder="8080" :disabled="busy" />
+              </FormField>
+              <Notice v-else tone="info">{{ t('inbounds.fallbackTcpOnly') }}</Notice>
+            </template>
+
             <template v-else-if="draft.protocol === 'tuic'">
               <FormField v-slot="{ id }" :label="t('inbounds.congestion')">
                 <OptionalSelect :id="id" v-model="draft.congestionControl" :items="congestionItems" :empty-label="t('inbounds.versionDefault', { v: 'bbr' })" :disabled="busy" />

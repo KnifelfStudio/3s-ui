@@ -24,7 +24,7 @@ type inboundKind struct {
 var inboundKinds = map[inbound.Protocol]inboundKind{
 	inbound.VLESS:     {user: vlessUser},
 	inbound.VMess:     {user: vmessUser},
-	inbound.Trojan:    {user: passwordUser},
+	inbound.Trojan:    {extras: trojanExtras, user: passwordUser},
 	inbound.Hysteria2: {extras: hysteria2Extras, user: passwordUser},
 	inbound.TUIC:      {extras: tuicExtras, user: tuicUser},
 	inbound.AnyTLS:    {user: passwordUser},
@@ -110,6 +110,13 @@ func renderMasquerade(m inbound.Masquerade) map[string]any {
 		}
 	}
 	return out
+}
+
+func trojanExtras(o inbound.Options) map[string]any {
+	if o.Fallback == nil {
+		return nil
+	}
+	return map[string]any{"fallback": map[string]any{"server": o.Fallback.Server, "server_port": o.Fallback.Port}}
 }
 
 func tuicExtras(o inbound.Options) map[string]any {

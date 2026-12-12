@@ -159,6 +159,7 @@ describe('Snell 的表单转换', () => {
 describe('按协议的页签与用户要求', () => {
   it.each([
     ['vless', false, false],
+    ['trojan', true, false],
     ['hysteria2', true, false],
     ['tuic', true, false],
     ['naive', false, true],
@@ -330,5 +331,28 @@ describe('多路复用的表单转换', () => {
   it('fromInbound 读回两个开关', () => {
     const inb: Inbound = { ...inbound({ mode: 'tls', cert_id: 3 }), options: { multiplex: true, multiplex_padding: true } }
     expect(fromInbound(inb)).toMatchObject({ multiplex: true, multiplexPadding: true })
+  })
+})
+
+// Trojan 回落：只在纯 TCP 传输下发（服务端也会清掉其他传输上的），服务器留空表示不回落。
+describe('Trojan 回落的表单转换', () => {
+  const draft = (over: Partial<Draft>): Draft => ({ ...emptyDraft(trojan), name: 't', certId: 3, ...over })
+  it.each([
+    ['tcp 且填了', { transport: 'tcp', fallbackServer: ' 127.0.0.1 ', fallbackPort: 8080 }, { fallback: { server: '127.0.0.1', port: 8080 } }],
+    ['服务器留空', { transport: 'tcp', fallbackServer: '', fallbackPort: 8080 }, {}],
+    ['ws 上不发', { transport: 'ws', fallbackServer: '127.0.0.1', fallbackPort: 8080 }, {}],
+  ] as const)('%s', (_name, over, want) => {
+    const info = { ...trojan, transports: ['tcp', 'ws'] } as ProtocolInfo
+    expect(JSON.parse(JSON.stringify(toInput(draft(over), info).options))).toEqual(want)
+  })
+
+  it('端口没填时仍发出（交给服务端报"回落需要端口"，不在前端猜缺省）', () => {
+    const o = toInput(draft({ transport: 'tcp', fallbackServer: '127.0.0.1', fallbackPort: null }), trojan).options
+    expect(JSON.parse(JSON.stringify(o))).toEqual({ fallback: { server: '127.0.0.1', port: 0 } })
+  })
+
+  it('fromInbound 读回服务器与端口', () => {
+    const inb: Inbound = { ...inbound({ mode: 'tls', cert_id: 3 }), options: { fallback: { server: '127.0.0.1', port: 8080 } } }
+    expect(fromInbound(inb)).toMatchObject({ fallbackServer: '127.0.0.1', fallbackPort: 8080 })
   })
 })

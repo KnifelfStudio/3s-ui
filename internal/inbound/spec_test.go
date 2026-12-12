@@ -198,6 +198,58 @@ func TestNormalize(t *testing.T) {
 			},
 		},
 		{
+			name: "trojan fallback is trimmed and kept on tcp",
+			in:   withCert(Inbound{Name: "t", Protocol: Trojan, Port: 1234, Options: Options{Fallback: &Fallback{Server: " 127.0.0.1 ", Port: 8080}}}),
+			check: func(t *testing.T, got Inbound) {
+				if f := got.Options.Fallback; f == nil || f.Server != "127.0.0.1" || f.Port != 8080 {
+					t.Errorf("fallback = %+v", f)
+				}
+			},
+		},
+		{
+			name: "an empty fallback means none",
+			in:   withCert(Inbound{Name: "t", Protocol: Trojan, Port: 1234, Options: Options{Fallback: &Fallback{}}}),
+			check: func(t *testing.T, got Inbound) {
+				if got.Options.Fallback != nil {
+					t.Errorf("fallback = %+v, want nil", got.Options.Fallback)
+				}
+			},
+		},
+		{
+			name:    "fallback needs a valid host",
+			in:      withCert(Inbound{Name: "t", Protocol: Trojan, Port: 1234, Options: Options{Fallback: &Fallback{Server: "http://x", Port: 8080}}}),
+			wantErr: "fallback",
+		},
+		{
+			name:    "fallback needs a port",
+			in:      withCert(Inbound{Name: "t", Protocol: Trojan, Port: 1234, Options: Options{Fallback: &Fallback{Server: "127.0.0.1"}}}),
+			wantErr: "fallback",
+		},
+		{
+			name:    "fallback port must be in range",
+			in:      withCert(Inbound{Name: "t", Protocol: Trojan, Port: 1234, Options: Options{Fallback: &Fallback{Server: "127.0.0.1", Port: 70000}}}),
+			wantErr: "fallback",
+		},
+		{
+			// sing-box 的 check 放行这个组合，但探测请求拿不到回应（实测），所以只在纯 TCP 下保留。
+			name: "fallback is dropped over websocket",
+			in:   withCert(Inbound{Name: "t", Protocol: Trojan, Port: 1234, Transport: Transport{Type: TransportWS}, Options: Options{Fallback: &Fallback{Server: "127.0.0.1", Port: 8080}}}),
+			check: func(t *testing.T, got Inbound) {
+				if got.Options.Fallback != nil {
+					t.Errorf("fallback = %+v, want nil", got.Options.Fallback)
+				}
+			},
+		},
+		{
+			name: "only trojan has a fallback",
+			in:   withCert(Inbound{Name: "v", Protocol: VMess, Port: 1234, Options: Options{Fallback: &Fallback{Server: "127.0.0.1", Port: 8080}}}),
+			check: func(t *testing.T, got Inbound) {
+				if got.Options.Fallback != nil {
+					t.Errorf("fallback = %+v, want nil", got.Options.Fallback)
+				}
+			},
+		},
+		{
 			name:    "quic protocols have no transport layer",
 			in:      withCert(Inbound{Name: "h", Protocol: Hysteria2, Port: 1234, Transport: Transport{Type: TransportWS}}),
 			wantErr: "transport",

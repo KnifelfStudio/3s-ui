@@ -167,6 +167,17 @@ type Options struct {
 	// 分享链接没有标准字段，v2ray 订阅里没有它。Padding 在服务端是"强制"：开了之后没带 padding 的客户端被拒，订阅因此照写。
 	Multiplex        bool `json:"multiplex,omitempty"`
 	MultiplexPadding bool `json:"multiplex_padding,omitempty"`
+
+	// Trojan 的回落：TLS 握手之后不是合法 Trojan 请求的连接（探测、浏览器）原样转给这个地址，让入站对外像一个普通的 HTTPS 站点。
+	// 只有纯 TCP 传输有效，规范化时其他传输清掉（见 Normalize）。服务端行为，客户端与订阅不涉及。
+	Fallback *Fallback `json:"fallback,omitempty"`
+}
+
+// Fallback 是回落的目标，通常是本机上的网站（127.0.0.1 加端口）。面板不运行网站，目标要管理员自己准备；
+// 不要指向面板自己的端口：那会让任何能连上入站的人看到面板的登录页。
+type Fallback struct {
+	Server string `json:"server"`
+	Port   int    `json:"port"`
 }
 
 // InputError 表示请求的内容不合法，Msg 可以直接给用户看。httpapi 映射成 400。

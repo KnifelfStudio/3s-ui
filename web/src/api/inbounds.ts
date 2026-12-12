@@ -75,6 +75,8 @@ export interface InboundOptions {
   /** VLESS、VMess、Trojan：多路复用；padding 在服务端是强制的，订阅会照写。 */
   multiplex?: boolean
   multiplex_padding?: boolean
+  /** Trojan：回落目标；只在纯 TCP 传输下有效。 */
+  fallback?: { server: string; port: number }
   /** TUIC：等客户端发认证命令的秒数，0 为核心缺省（3 秒）。 */
   auth_timeout?: number
   /** Snell：版本 5（有 HTTP 混淆）或 6（流量整形）。 */

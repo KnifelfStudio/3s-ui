@@ -97,6 +97,7 @@ func protocolSamples(t *testing.T) map[string]inbound.Inbound {
 		"vmess plain":                       {Name: "a", Protocol: inbound.VMess},
 		"vmess tls ws":                      {Name: "a", Protocol: inbound.VMess, TLS: certTLS(dir, t), Transport: inbound.Transport{Type: inbound.TransportWS}},
 		"trojan tls":                        {Name: "a", Protocol: inbound.Trojan, TLS: certTLS(dir, t)},
+		"trojan tls fallback":               {Name: "a", Protocol: inbound.Trojan, TLS: certTLS(dir, t), Options: inbound.Options{Fallback: &inbound.Fallback{Server: "127.0.0.1", Port: 8080}}},
 		"trojan tls grpc":                   {Name: "a", Protocol: inbound.Trojan, TLS: certTLS(dir, t), Transport: inbound.Transport{Type: inbound.TransportGRPC}},
 		"hysteria2":                         {Name: "a", Protocol: inbound.Hysteria2, TLS: certTLS(dir, t)},
 		"hysteria2 advanced":                {Name: "a", Protocol: inbound.Hysteria2, TLS: certTLS(dir, t), Options: inbound.Options{ObfsPassword: "pw", Masquerade: &inbound.Masquerade{Type: "proxy", URL: "https://example.com"}}},
@@ -265,6 +266,11 @@ func TestRenderInbound(t *testing.T) {
 			"trojan multiplex with padding",
 			inbound.Inbound{Protocol: inbound.Trojan, Port: 1007, TLS: cert, Transport: inbound.Transport{Type: inbound.TransportTCP}, Options: inbound.Options{Multiplex: true, MultiplexPadding: true}},
 			with(base("trojan", 1007), "tls", certJSON, "multiplex", map[string]any{"enabled": true, "padding": true}),
+		},
+		{
+			"trojan fallback",
+			inbound.Inbound{Protocol: inbound.Trojan, Port: 1008, TLS: cert, Transport: inbound.Transport{Type: inbound.TransportTCP}, Options: inbound.Options{Fallback: &inbound.Fallback{Server: "127.0.0.1", Port: 8080}}},
+			with(base("trojan", 1008), "tls", certJSON, "fallback", map[string]any{"server": "127.0.0.1", "server_port": 8080}),
 		},
 		{
 			"vmess plain tcp has neither tls nor transport",

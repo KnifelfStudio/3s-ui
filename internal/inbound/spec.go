@@ -44,7 +44,7 @@ var specs = map[Protocol]spec{
 	// Reality 不需要证书，所以是 VLESS 的默认：只填名称就能得到一个可用的入站。
 	VLESS:  {tlsModes: []TLSMode{TLSReality, TLSCert, TLSNone}, transports: []TransportType{TransportTCP, TransportWS, TransportGRPC, TransportHTTPUpgrade}, options: muxOptions, multiplex: true, tlsTuning: tuneAll, userRouting: true},
 	VMess:  {tlsModes: []TLSMode{TLSNone, TLSCert}, transports: []TransportType{TransportTCP, TransportWS, TransportGRPC, TransportHTTPUpgrade}, options: muxOptions, multiplex: true, tlsTuning: tuneAll, userRouting: true},
-	Trojan: {tlsModes: []TLSMode{TLSCert, TLSNone}, transports: []TransportType{TransportTCP, TransportWS, TransportGRPC, TransportHTTPUpgrade}, options: muxOptions, multiplex: true, tlsTuning: tuneAll, userRouting: true},
+	Trojan: {tlsModes: []TLSMode{TLSCert, TLSNone}, transports: []TransportType{TransportTCP, TransportWS, TransportGRPC, TransportHTTPUpgrade}, options: trojanOptions, multiplex: true, tlsTuning: tuneAll, userRouting: true},
 	// 下面四种协议在 sing-box 里要么强制 TLS（Hysteria2、TUIC、Naive 基于 QUIC），要么不带 TLS 没有意义（AnyTLS）。
 	Hysteria2: {tlsModes: []TLSMode{TLSCert}, options: hysteria2Options, tlsTuning: TLSTuning{SNI: true}, userRouting: true},
 	TUIC:      {tlsModes: []TLSMode{TLSCert}, options: tuicOptions, tlsTuning: TLSTuning{SNI: true, ALPN: true}, userRouting: true},
@@ -85,7 +85,14 @@ func Normalize(in *Inbound) error {
 	if err := normalizeTransport(in, sp); err != nil {
 		return err
 	}
-	return normalizeOptions(&in.Options, sp)
+	if err := normalizeOptions(&in.Options, sp); err != nil {
+		return err
+	}
+	// 回落只在纯 TCP 上有效：sing-box 的 check 放行 ws 等传输加回落，但探测请求拿不到回应（实测），留着只会误导。
+	if in.Transport.Type != TransportTCP {
+		in.Options.Fallback = nil
+	}
+	return nil
 }
 
 func validatePort(p int) error {
@@ -357,6 +364,32 @@ const maxMbps = 1_000_000
 // muxOptions 只留多路复用的两个开关；padding 脱离多路复用没有意义，一并清掉。
 func muxOptions(o *Options) error {
 	*o = Options{Multiplex: o.Multiplex, MultiplexPadding: o.Multiplex && o.MultiplexPadding}
+	return nil
+}
+
+func trojanOptions(o *Options) error {
+	*o = Options{Multiplex: o.Multiplex, MultiplexPadding: o.Multiplex && o.MultiplexPadding, Fallback: o.Fallback}
+	return normalizeFallback(&o.Fallback)
+}
+
+// normalizeFallback：服务器与端口都留空表示不回落；只填一个或填得不合法报错。
+func normalizeFallback(f **Fallback) error {
+	if *f == nil {
+		return nil
+	}
+	c := **f
+	c.Server = strings.TrimSpace(c.Server)
+	if c.Server == "" && c.Port == 0 {
+		*f = nil
+		return nil
+	}
+	if !hostname.Valid(c.Server) {
+		return invalid("fallback server must be a host name or an IP address, without scheme or port")
+	}
+	if c.Port < 1 || c.Port > 65535 {
+		return invalid("fallback port must be between 1 and 65535")
+	}
+	*f = &c
 	return nil
 }
 
