@@ -28,8 +28,8 @@ function mountApp(render: () => ReturnType<typeof h>) {
 }
 
 const PROTOCOLS: ProtocolInfo[] = [
-  { protocol: 'vless', tls_modes: ['reality', 'tls', 'none'], transports: ['tcp', 'ws', 'grpc'], user_routing: true, network: 'tcp', tls_tuning: { sni: true, alpn: true, versions: true } },
-  { protocol: 'snell', tls_modes: ['none'], transports: [], user_routing: false, network: 'tcp', tls_tuning: { sni: false, alpn: false, versions: false } },
+  { protocol: 'vless', tls_modes: ['reality', 'tls', 'none'], transports: ['tcp', 'ws', 'grpc'], user_routing: true, network: 'tcp', multiplex: true, tls_tuning: { sni: true, alpn: true, versions: true } },
+  { protocol: 'snell', tls_modes: ['none'], transports: [], user_routing: false, network: 'tcp', multiplex: false, tls_tuning: { sni: false, alpn: false, versions: false } },
 ]
 
 function mountDialog(submit: (input: InboundInput, id: number | null) => Promise<void>) {
@@ -88,6 +88,25 @@ describe('InboundDialog', () => {
     submitButton().click()
     await flush()
     expect(submit.mock.calls[0][0]).toMatchObject({ tls: { mode: 'tls', cert_id: 7, server_name: 'a.example.com' } })
+  })
+
+  it('offers multiplex on the advanced tab only for protocols that support it, padding only once it is on', async () => {
+    const submit = vi.fn().mockResolvedValue(undefined)
+    mountDialog(submit)
+    await flush()
+    await typeName('mux')
+    await openTab(t('common.advanced'))
+    expect(document.body.textContent).toContain(t('inbounds.multiplex'))
+    expect(document.body.textContent).not.toContain(t('inbounds.multiplexPadding'))
+
+    const toggle = [...document.body.querySelectorAll<HTMLElement>('[role="switch"]')].find((x) => x.closest('[data-slot="field"], div')?.textContent?.includes(t('inbounds.multiplex')) ?? false)!
+    toggle.click()
+    await flush()
+    expect(document.body.textContent).toContain(t('inbounds.multiplexPadding'))
+
+    submitButton().click()
+    await flush()
+    expect(submit.mock.calls[0][0]).toMatchObject({ options: { multiplex: true } })
   })
 
   it('does not mount inactive tab content, so the form state must live outside it', async () => {

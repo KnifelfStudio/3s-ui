@@ -72,6 +72,18 @@ func TestClashProxies(t *testing.T) {
 			  network: ws, ws-opts: {path: /up, headers: {Host: cdn.example.com}, v2ray-http-upgrade: true}}`,
 		},
 		{
+			"vmess tls with multiplex writes smux",
+			testNode(inbound.Inbound{Name: "vm", Protocol: inbound.VMess, TLS: testCert, Transport: tcp, Options: inbound.Options{Multiplex: true}}, "node.example.com"),
+			`{name: vm, type: vmess, server: node.example.com, port: 24001, udp: true, uuid: uuid-7, alterId: 0, cipher: auto,
+			  tls: true, servername: node.example.com, smux: {enabled: true, protocol: smux}}`,
+		},
+		{
+			"trojan with multiplex padding",
+			testNode(inbound.Inbound{Name: "tm", Protocol: inbound.Trojan, TLS: testCert, Transport: tcp, Options: inbound.Options{Multiplex: true, MultiplexPadding: true}}, "node.example.com"),
+			`{name: tm, type: trojan, server: node.example.com, port: 24001, udp: true, password: pw-7, sni: node.example.com,
+			  smux: {enabled: true, protocol: smux, padding: true}}`,
+		},
+		{
 			"vless without tls",
 			testNode(inbound.Inbound{Name: "p", Protocol: inbound.VLESS, TLS: inbound.TLS{Mode: inbound.TLSNone}, Transport: tcp}, "node.example.com"),
 			`{name: p, type: vless, server: node.example.com, port: 24001, udp: true, uuid: uuid-7}`,

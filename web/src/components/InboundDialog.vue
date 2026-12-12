@@ -478,6 +478,10 @@ const regeneratingPsk = computed(() => editing.value && draft.value.protocol ===
               <SwitchField v-model="draft.mptcp" :label="t('inbounds.mptcp')" :description="t('inbounds.mptcpHint')" :disabled="busy" />
             </template>
             <Notice v-else tone="info">{{ t('inbounds.noSockopt') }}</Notice>
+            <template v-if="info?.multiplex">
+              <SwitchField v-model="draft.multiplex" :label="t('inbounds.multiplex')" :description="t('inbounds.multiplexHint')" :disabled="busy" />
+              <SwitchField v-if="draft.multiplex" v-model="draft.multiplexPadding" :label="t('inbounds.multiplexPadding')" :description="t('inbounds.multiplexPaddingHint')" :disabled="busy" />
+            </template>
           </FieldGroup>
         </TabsContent>
       </Tabs>

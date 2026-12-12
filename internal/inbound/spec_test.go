@@ -171,6 +171,33 @@ func TestNormalize(t *testing.T) {
 			wantErr: "transport",
 		},
 		{
+			name: "vless multiplex keeps its padding",
+			in:   withCert(Inbound{Name: "v", Protocol: VLESS, Port: 1234, Options: Options{Multiplex: true, MultiplexPadding: true}}),
+			check: func(t *testing.T, got Inbound) {
+				if !got.Options.Multiplex || !got.Options.MultiplexPadding {
+					t.Errorf("options = %+v", got.Options)
+				}
+			},
+		},
+		{
+			name: "multiplex padding without multiplex is dropped",
+			in:   withCert(Inbound{Name: "t", Protocol: Trojan, Port: 1234, Options: Options{MultiplexPadding: true}}),
+			check: func(t *testing.T, got Inbound) {
+				if got.Options != (Options{}) {
+					t.Errorf("options = %+v, want empty", got.Options)
+				}
+			},
+		},
+		{
+			name: "protocols without multiplex drop it",
+			in:   withCert(Inbound{Name: "h", Protocol: Hysteria2, Port: 1234, Options: Options{Multiplex: true, MultiplexPadding: true, ObfsPassword: "pw"}}),
+			check: func(t *testing.T, got Inbound) {
+				if got.Options.Multiplex || got.Options.MultiplexPadding || got.Options.ObfsPassword != "pw" {
+					t.Errorf("options = %+v", got.Options)
+				}
+			},
+		},
+		{
 			name:    "quic protocols have no transport layer",
 			in:      withCert(Inbound{Name: "h", Protocol: Hysteria2, Port: 1234, Transport: Transport{Type: TransportWS}}),
 			wantErr: "transport",
@@ -681,6 +708,40 @@ func TestNormalizeTUICAuthTimeout(t *testing.T) {
 		}
 		if err == nil && in.Options.AuthTimeout != tt.secs {
 			t.Errorf("auth timeout %d became %d", tt.secs, in.Options.AuthTimeout)
+		}
+	}
+}
+
+// 只有 VLESS、VMess、Trojan 的入站能开多路复用；前端据此显示开关。
+func TestMultiplexSupport(t *testing.T) {
+	want := map[Protocol]bool{VLESS: true, VMess: true, Trojan: true}
+	for _, p := range Describe() {
+		if p.Multiplex != want[p.Protocol] {
+			t.Errorf("%s: multiplex = %v, want %v", p.Protocol, p.Multiplex, want[p.Protocol])
+		}
+	}
+}
+
+// 订阅给客户端写多路复用的规则放在模型里，与服务端配置共用：Vision 流控自带 TCP 的性能路径，客户端同时开 mux 没有意义
+// （sing-box 实测 TCP 走 Vision、mux 被绕过），所以带 Vision 的入站不给客户端写。
+func TestClientMultiplex(t *testing.T) {
+	reality := TLS{Mode: TLSReality}
+	cert := TLS{Mode: TLSCert}
+	ws := Transport{Type: TransportWS}
+	for _, tt := range []struct {
+		name        string
+		in          Inbound
+		padding, on bool
+	}{
+		{"vmess with multiplex", Inbound{Protocol: VMess, TLS: cert, Options: Options{Multiplex: true}}, false, true},
+		{"padding follows", Inbound{Protocol: Trojan, TLS: cert, Options: Options{Multiplex: true, MultiplexPadding: true}}, true, true},
+		{"off by default", Inbound{Protocol: VMess, TLS: cert}, false, false},
+		{"vless over ws has no vision, so it gets multiplex", Inbound{Protocol: VLESS, TLS: reality, Transport: ws, Options: Options{Multiplex: true}}, false, true},
+		{"vless reality tcp uses vision, so no client multiplex", Inbound{Protocol: VLESS, TLS: reality, Options: Options{Multiplex: true, MultiplexPadding: true}}, false, false},
+	} {
+		padding, on := tt.in.ClientMultiplex()
+		if padding != tt.padding || on != tt.on {
+			t.Errorf("%s: (%v, %v), want (%v, %v)", tt.name, padding, on, tt.padding, tt.on)
 		}
 	}
 }

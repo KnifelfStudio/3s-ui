@@ -162,6 +162,11 @@ type Options struct {
 	PSK          string `json:"psk,omitempty"`
 	ObfsMode     string `json:"obfs_mode,omitempty"` // 仅版本 5：none / http
 	Shaping      string `json:"shaping,omitempty"`   // 仅版本 6：default / unshaped / unsafe-raw
+
+	// VLESS、VMess、Trojan 的多路复用（sing-mux）。服务端开了只是"接受"，客户端要自己也开才会用，所以订阅里会替客户端写上（见 ClientMultiplex）；
+	// 分享链接没有标准字段，v2ray 订阅里没有它。Padding 在服务端是"强制"：开了之后没带 padding 的客户端被拒，订阅因此照写。
+	Multiplex        bool `json:"multiplex,omitempty"`
+	MultiplexPadding bool `json:"multiplex_padding,omitempty"`
 }
 
 // InputError 表示请求的内容不合法，Msg 可以直接给用户看。httpapi 映射成 400。
@@ -190,6 +195,8 @@ type ProtocolInfo struct {
 	Network string `json:"network"`
 	// TLSTuning 是证书模式下能调的 TLS 项，页面据此显示控件。
 	TLSTuning TLSTuning `json:"tls_tuning"`
+	// Multiplex 表示这种协议的入站可以开多路复用，页面据此显示开关。
+	Multiplex bool `json:"multiplex"`
 }
 
 // Describe 按界面展示的顺序返回所有协议的可选项。
@@ -204,6 +211,7 @@ func Describe() []ProtocolInfo {
 			UserRouting: sp.userRouting,
 			Network:     Inbound{Protocol: p}.Network(),
 			TLSTuning:   sp.tlsTuning,
+			Multiplex:   sp.multiplex,
 		})
 	}
 	return out
@@ -223,6 +231,16 @@ func (in Inbound) VisionFlow() string {
 		return ""
 	}
 	return "xtls-rprx-vision"
+}
+
+// ClientMultiplex 说明订阅要不要替客户端开多路复用（on），以及是否带 padding。同 VisionFlow，服务端配置之外的各处共用这一条规则。
+// 带 Vision 流控的入站不写：Vision 是 TCP 自己的快速路径，客户端同时开 mux 时 sing-box 实测仍走 Vision、mux 被绕过，写了只会误导；
+// 服务端照常接受，想用 mux 的客户端手动开即可。
+func (in Inbound) ClientMultiplex() (padding, on bool) {
+	if !in.Options.Multiplex || in.VisionFlow() != "" {
+		return false, false
+	}
+	return in.Options.MultiplexPadding, true
 }
 
 // ALPN 是服务端 TLS 要写明、客户端必须发同样值的 ALPN（nil 表示不写，用两端的缺省）。同 VisionFlow，服务端配置、订阅与分享链接共用。

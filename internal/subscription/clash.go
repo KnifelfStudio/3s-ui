@@ -84,6 +84,7 @@ type clashProxy struct {
 	Network           string     `yaml:"network,omitempty"`
 	WSOpts            *clashWS   `yaml:"ws-opts,omitempty"`
 	GRPCOpts          *clashGRPC `yaml:"grpc-opts,omitempty"`
+	Smux              *clashSmux `yaml:"smux,omitempty"`
 
 	Ports                string `yaml:"ports,omitempty"` // Hysteria2 端口跳跃的范围，与 port 并存
 	Obfs                 string `yaml:"obfs,omitempty"`
@@ -95,6 +96,12 @@ type clashProxy struct {
 type clashReal struct {
 	PublicKey string `yaml:"public-key"`
 	ShortID   string `yaml:"short-id,omitempty"`
+}
+
+type clashSmux struct {
+	Enabled  bool   `yaml:"enabled"`
+	Protocol string `yaml:"protocol"`
+	Padding  bool   `yaml:"padding,omitempty"`
 }
 
 type clashWS struct {
@@ -286,11 +293,19 @@ func clashTransport(t inbound.Transport, px *clashProxy) {
 	}
 }
 
+// clashMux 与服务端的多路复用对应（规则见 Inbound.ClientMultiplex）。
+func clashMux(n share.Node, px *clashProxy) {
+	if padding, on := n.Inbound.ClientMultiplex(); on {
+		px.Smux = &clashSmux{Enabled: true, Protocol: "smux", Padding: padding}
+	}
+}
+
 func clashVLESS(n share.Node, px *clashProxy) {
 	px.UUID = n.Account.UUID
 	px.Flow = n.Inbound.VisionFlow() // 与服务端配置共用同一条规则
 	clashTLS(n, px)
 	clashTransport(n.Inbound.Transport, px)
+	clashMux(n, px)
 }
 
 // VMess 的加密与 alterId 用默认的 auto 与 0，与服务端一致。
@@ -299,6 +314,7 @@ func clashVMess(n share.Node, px *clashProxy) {
 	px.UUID, px.AlterID, px.Cipher = n.Account.UUID, &zero, "auto"
 	clashTLS(n, px)
 	clashTransport(n.Inbound.Transport, px)
+	clashMux(n, px)
 }
 
 // Trojan 与 AnyTLS 的身份只有密码。AnyTLS 没有传输层，Trojan 有；clashTransport 对 tcp 什么也不写。
@@ -306,6 +322,7 @@ func clashPassword(n share.Node, px *clashProxy) {
 	px.Password = n.Account.Password
 	clashTLS(n, px)
 	clashTransport(n.Inbound.Transport, px)
+	clashMux(n, px)
 }
 
 // Hysteria2 不写 up/down：留空用 BBR，服务端也没有配带宽。ALPN 明写 h3，与服务端的缺省一致。

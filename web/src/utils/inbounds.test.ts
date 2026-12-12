@@ -27,6 +27,7 @@ const trojan: ProtocolInfo = {
   user_routing: true,
   network: 'tcp',
   tls_tuning: { sni: true, alpn: true, versions: true },
+  multiplex: true,
 }
 
 const inbound = (tls: Inbound['tls']): Inbound => ({
@@ -132,7 +133,7 @@ describe('deleteInboundErrorText', () => {
 
 // Snell：版本 5 只发混淆、版本 6 只发整形（服务端也会清掉另一个）；PSK 留空不发，由服务端生成。
 describe('Snell 的表单转换', () => {
-  const snell: ProtocolInfo = { protocol: 'snell', tls_modes: ['none'], transports: [], user_routing: false, network: 'tcp', tls_tuning: { sni: false, alpn: false, versions: false } }
+  const snell: ProtocolInfo = { protocol: 'snell', tls_modes: ['none'], transports: [], user_routing: false, network: 'tcp', multiplex: false, tls_tuning: { sni: false, alpn: false, versions: false } }
   const draft = (over: Partial<Draft>): Draft => ({ ...emptyDraft(snell), name: 's', ...over })
   it.each([
     [{}, { snell_version: 5, obfs_mode: 'none' }],
@@ -224,7 +225,7 @@ describe('监听地址与 socket 选项', () => {
 })
 
 describe('Hysteria2 的带宽与伪装', () => {
-  const hy: ProtocolInfo = { protocol: 'hysteria2', tls_modes: ['tls'], transports: [], user_routing: true, network: 'udp', tls_tuning: { sni: true, alpn: false, versions: false } }
+  const hy: ProtocolInfo = { protocol: 'hysteria2', tls_modes: ['tls'], transports: [], user_routing: true, network: 'udp', multiplex: false, tls_tuning: { sni: true, alpn: false, versions: false } }
   const draft = (over: Partial<Draft>): Draft => ({ ...emptyDraft(hy), name: 'h', tlsMode: 'tls', certId: 1, ...over })
   const options = (over: Partial<Draft>) => JSON.parse(JSON.stringify(toInput(draft(over), hy).options))
 
@@ -251,7 +252,7 @@ describe('Hysteria2 的带宽与伪装', () => {
 })
 
 describe('TUIC 的认证超时', () => {
-  const tuic: ProtocolInfo = { protocol: 'tuic', tls_modes: ['tls'], transports: [], user_routing: true, network: 'udp', tls_tuning: { sni: true, alpn: true, versions: false } }
+  const tuic: ProtocolInfo = { protocol: 'tuic', tls_modes: ['tls'], transports: [], user_routing: true, network: 'udp', multiplex: false, tls_tuning: { sni: true, alpn: true, versions: false } }
   it.each([
     [null, undefined],
     [10, 10],
@@ -306,5 +307,28 @@ describe('ws 与 httpupgrade 的传输参数', () => {
     ['tcp', false, false],
   ] as const)('%s：用路径与 Host %s，被 Reality 挡住 %s', (tr, pathHost, blocked) => {
     expect([usesPathHost(tr), realityBlocks(tr)]).toEqual([pathHost, blocked])
+  })
+})
+
+// 多路复用：只有协议支持（info.multiplex）才发；padding 脱离多路复用没有意义，不发。
+describe('多路复用的表单转换', () => {
+  const draft = (over: Partial<Draft>): Draft => ({ ...emptyDraft(trojan), name: 't', certId: 3, ...over })
+  it.each([
+    [{}, {}],
+    [{ multiplex: true }, { multiplex: true }],
+    [{ multiplex: true, multiplexPadding: true }, { multiplex: true, multiplex_padding: true }],
+    [{ multiplex: false, multiplexPadding: true }, {}],
+  ] as const)('toInput %j', (over, want) => {
+    expect(JSON.parse(JSON.stringify(toInput(draft(over), trojan).options))).toEqual(want)
+  })
+
+  it('不支持多路复用的协议什么也不发', () => {
+    const quic: ProtocolInfo = { ...trojan, protocol: 'tuic', transports: [], network: 'udp', multiplex: false }
+    expect(toInput({ ...emptyDraft(quic), name: 't', certId: 3, multiplex: true, multiplexPadding: true }, quic).options).not.toHaveProperty('multiplex')
+  })
+
+  it('fromInbound 读回两个开关', () => {
+    const inb: Inbound = { ...inbound({ mode: 'tls', cert_id: 3 }), options: { multiplex: true, multiplex_padding: true } }
+    expect(fromInbound(inb)).toMatchObject({ multiplex: true, multiplexPadding: true })
   })
 })

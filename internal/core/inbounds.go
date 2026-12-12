@@ -175,6 +175,13 @@ func renderInbound(in inbound.Inbound, bindings []user.Binding) (obj map[string]
 	if tr := renderTransport(in.Transport); tr != nil {
 		obj["transport"] = tr
 	}
+	if in.Options.Multiplex { // 规范化只给 VLESS、VMess、Trojan 留着它
+		mux := map[string]any{"enabled": true}
+		if in.Options.MultiplexPadding {
+			mux["padding"] = true
+		}
+		obj["multiplex"] = mux
+	}
 	if kind.extras != nil {
 		for k, v := range kind.extras(in.Options) {
 			obj[k] = v

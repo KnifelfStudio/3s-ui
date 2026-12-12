@@ -3589,7 +3589,7 @@ components:
 
     InboundProtocol:
       type: object
-      required: [protocol, tls_modes, transports, user_routing, network, tls_tuning]
+      required: [protocol, tls_modes, transports, user_routing, network, tls_tuning, multiplex]
       properties:
         protocol: { $ref: '#/components/schemas/InboundProtocolName' }
         tls_modes:
@@ -3613,6 +3613,7 @@ components:
             sni: { type: boolean, description: '`tls.server_name`' }
             alpn: { type: boolean, description: '`tls.alpn`' }
             versions: { type: boolean, description: '`tls.min_version`、`tls.max_version`、`tls.cipher_suites`' }
+        multiplex: { type: boolean, description: '能开多路复用（`options.multiplex`）：VLESS、VMess、Trojan' }
     InboundProtocolName:
       type: string
       enum: [vless, vmess, trojan, hysteria2, tuic, anytls, naive, snell]
@@ -3697,6 +3698,8 @@ components:
             psk: { type: string, description: 'Snell：服务端密钥（所有用户共用，12–255 个字符，A-Z a-z 0-9 . _ ~ -）。省略或留空创建时自动生成；**令牌读到的是空串**，只有登录会话能读到原值' }
             obfs_mode: { type: string, enum: [none, http], description: 'Snell 版本 5：混淆，缺省 none' }
             shaping: { type: string, enum: [default, unshaped, unsafe-raw], description: 'Snell 版本 6：流量整形，缺省 default' }
+            multiplex: { type: boolean, description: 'VLESS、VMess、Trojan：多路复用（sing-mux）。服务端只是接受；Clash 与 sing-box 订阅会替客户端开启（带 Vision 流控的 VLESS 除外），v2ray 订阅没有它' }
+            multiplex_padding: { type: boolean, description: '多路复用的 padding：开了之后没带 padding 的客户端被拒，订阅照写。没开多路复用时被清掉' }
         created_at: { type: string, format: date-time, readOnly: true }
 
     UserInput:

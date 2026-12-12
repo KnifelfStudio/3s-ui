@@ -235,6 +235,13 @@ func singBoxOutbound(n share.Node, tag string) (map[string]any, error) {
 	if tr := singBoxTransport(n.Inbound.Transport); tr != nil {
 		m["transport"] = tr
 	}
+	if padding, on := n.Inbound.ClientMultiplex(); on {
+		mux := map[string]any{"enabled": true, "protocol": "smux"}
+		if padding {
+			mux["padding"] = true // 服务端开了 padding 就拒绝不带它的客户端，所以必须照写
+		}
+		m["multiplex"] = mux
+	}
 	return m, nil
 }
 

@@ -72,6 +72,9 @@ export interface InboundOptions {
   ignore_client_bandwidth?: boolean
   congestion_control?: string
   zero_rtt?: boolean
+  /** VLESS、VMess、Trojan：多路复用；padding 在服务端是强制的，订阅会照写。 */
+  multiplex?: boolean
+  multiplex_padding?: boolean
   /** TUIC：等客户端发认证命令的秒数，0 为核心缺省（3 秒）。 */
   auth_timeout?: number
   /** Snell：版本 5（有 HTTP 混淆）或 6（流量整形）。 */
@@ -113,6 +116,8 @@ export interface ProtocolInfo {
   network: 'tcp' | 'udp'
   /** 证书 TLS 下能调的项；调不了的不显示（服务端也会清掉）。 */
   tls_tuning: TlsTuning
+  /** 这种协议的入站能开多路复用（VLESS、VMess、Trojan）。 */
+  multiplex: boolean
 }
 
 export interface TlsTuning {

@@ -150,6 +150,8 @@ export interface Draft {
   masqueradeContent: string
   congestionControl: string
   zeroRtt: boolean
+  multiplex: boolean
+  multiplexPadding: boolean
   /** 秒，null 用核心缺省。 */
   authTimeout: number | null
   /** 监听地址，空表示 ::（双栈）。 */
@@ -204,6 +206,8 @@ export function emptyDraft(info: ProtocolInfo): Draft {
     masqueradeContent: '',
     congestionControl: '',
     zeroRtt: false,
+    multiplex: false,
+    multiplexPadding: false,
     authTimeout: null,
     listenAddress: '',
     nodeAddress: '',
@@ -257,6 +261,8 @@ export function fromInbound(inb: Inbound): Draft {
     masqueradeContent: m.content ?? '',
     congestionControl: inb.options.congestion_control ?? '',
     zeroRtt: inb.options.zero_rtt ?? false,
+    multiplex: inb.options.multiplex ?? false,
+    multiplexPadding: inb.options.multiplex_padding ?? false,
     authTimeout: inb.options.auth_timeout || null,
     listenAddress: inb.listener?.address ?? '',
     nodeAddress: inb.node_address ?? '',
@@ -330,6 +336,11 @@ export function toInput(d: Draft, info: ProtocolInfo): InboundInput {
     } else if (d.transport === 'grpc') {
       input.transport.service_name = orUndefined(d.grpcService)
     }
+  }
+
+  if (info.multiplex) {
+    input.options.multiplex = d.multiplex || undefined
+    input.options.multiplex_padding = (d.multiplex && d.multiplexPadding) || undefined // 脱离多路复用没有意义
   }
 
   if (d.protocol === 'hysteria2') {

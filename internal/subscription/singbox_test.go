@@ -103,6 +103,24 @@ func TestSingBoxOutbounds(t *testing.T) {
 			`{"type":"vmess","tag":"vh","server":"node.example.com","server_port":24001,"uuid":"uuid-7","transport":{"type":"httpupgrade","path":"/up"}}`,
 		},
 		{
+			"vmess tls with multiplex asks the client to use smux",
+			testNode(inbound.Inbound{Name: "vm", Protocol: inbound.VMess, TLS: testCert, Transport: tcp, Options: inbound.Options{Multiplex: true}}, "node.example.com"),
+			`{"type":"vmess","tag":"vm","server":"node.example.com","server_port":24001,"uuid":"uuid-7",
+			  "tls":{"enabled":true,"server_name":"node.example.com"},"multiplex":{"enabled":true,"protocol":"smux"}}`,
+		},
+		{
+			"trojan with multiplex padding repeats the padding (the server rejects clients without it)",
+			testNode(inbound.Inbound{Name: "tm", Protocol: inbound.Trojan, TLS: testCert, Transport: tcp, Options: inbound.Options{Multiplex: true, MultiplexPadding: true}}, "node.example.com"),
+			`{"type":"trojan","tag":"tm","server":"node.example.com","server_port":24001,"password":"pw-7",
+			  "tls":{"enabled":true,"server_name":"node.example.com"},"multiplex":{"enabled":true,"protocol":"smux","padding":true}}`,
+		},
+		{
+			"vless reality tcp keeps Vision and gets no multiplex",
+			testNode(inbound.Inbound{Name: "rv", Protocol: inbound.VLESS, TLS: testReality, Transport: tcp, Options: inbound.Options{Multiplex: true}}, "node.example.com"),
+			`{"type":"vless","tag":"rv","server":"node.example.com","server_port":24001,"uuid":"uuid-7","flow":"xtls-rprx-vision",
+			  "tls":{"enabled":true,"server_name":"www.microsoft.com","utls":{"enabled":true,"fingerprint":"chrome"},"reality":{"enabled":true,"public_key":"PUB-KEY","short_id":"abcd1234"}}}`,
+		},
+		{
 			"vless without tls has neither tls nor flow",
 			testNode(inbound.Inbound{Name: "plain", Protocol: inbound.VLESS, TLS: inbound.TLS{Mode: inbound.TLSNone}, Transport: tcp}, "203.0.113.9"),
 			`{"type":"vless","tag":"plain","server":"203.0.113.9","server_port":24001,"uuid":"uuid-7"}`,

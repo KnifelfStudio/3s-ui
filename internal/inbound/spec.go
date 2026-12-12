@@ -36,13 +36,15 @@ type spec struct {
 	// AnyTLS 的 UDP（UoT）复用外层连接的它，Naive 的 HTTP/2 与 HTTP/3 都设置；VLESS 的 Vision、Reality 不影响。
 	// 写成字段而不是假定"都支持"：将来的协议或核心版本不支持时，页面据此提示，而不是让规则悄悄不命中。
 	userRouting bool
+	// multiplex：入站能开 sing-mux 多路复用（VLESS、VMess、Trojan；QUIC 协议自带复用，AnyTLS 与 Naive 在 sing-box 里没有这一节）。
+	multiplex bool
 }
 
 var specs = map[Protocol]spec{
 	// Reality 不需要证书，所以是 VLESS 的默认：只填名称就能得到一个可用的入站。
-	VLESS:  {tlsModes: []TLSMode{TLSReality, TLSCert, TLSNone}, transports: []TransportType{TransportTCP, TransportWS, TransportGRPC, TransportHTTPUpgrade}, tlsTuning: tuneAll, userRouting: true},
-	VMess:  {tlsModes: []TLSMode{TLSNone, TLSCert}, transports: []TransportType{TransportTCP, TransportWS, TransportGRPC, TransportHTTPUpgrade}, tlsTuning: tuneAll, userRouting: true},
-	Trojan: {tlsModes: []TLSMode{TLSCert, TLSNone}, transports: []TransportType{TransportTCP, TransportWS, TransportGRPC, TransportHTTPUpgrade}, tlsTuning: tuneAll, userRouting: true},
+	VLESS:  {tlsModes: []TLSMode{TLSReality, TLSCert, TLSNone}, transports: []TransportType{TransportTCP, TransportWS, TransportGRPC, TransportHTTPUpgrade}, options: muxOptions, multiplex: true, tlsTuning: tuneAll, userRouting: true},
+	VMess:  {tlsModes: []TLSMode{TLSNone, TLSCert}, transports: []TransportType{TransportTCP, TransportWS, TransportGRPC, TransportHTTPUpgrade}, options: muxOptions, multiplex: true, tlsTuning: tuneAll, userRouting: true},
+	Trojan: {tlsModes: []TLSMode{TLSCert, TLSNone}, transports: []TransportType{TransportTCP, TransportWS, TransportGRPC, TransportHTTPUpgrade}, options: muxOptions, multiplex: true, tlsTuning: tuneAll, userRouting: true},
 	// 下面四种协议在 sing-box 里要么强制 TLS（Hysteria2、TUIC、Naive 基于 QUIC），要么不带 TLS 没有意义（AnyTLS）。
 	Hysteria2: {tlsModes: []TLSMode{TLSCert}, options: hysteria2Options, tlsTuning: TLSTuning{SNI: true}, userRouting: true},
 	TUIC:      {tlsModes: []TLSMode{TLSCert}, options: tuicOptions, tlsTuning: TLSTuning{SNI: true, ALPN: true}, userRouting: true},
@@ -351,6 +353,12 @@ func normalizeOptions(o *Options, sp spec) error {
 
 // maxMbps 只是防手滑（多写了几个零）的上限：10 Tbps 的服务器还不存在。
 const maxMbps = 1_000_000
+
+// muxOptions 只留多路复用的两个开关；padding 脱离多路复用没有意义，一并清掉。
+func muxOptions(o *Options) error {
+	*o = Options{Multiplex: o.Multiplex, MultiplexPadding: o.Multiplex && o.MultiplexPadding}
+	return nil
+}
 
 func hysteria2Options(o *Options) error {
 	*o = Options{
