@@ -48,7 +48,7 @@ var specs = map[Protocol]spec{
 	// 下面四种协议在 sing-box 里要么强制 TLS（Hysteria2、TUIC、Naive 基于 QUIC），要么不带 TLS 没有意义（AnyTLS）。
 	Hysteria2: {tlsModes: []TLSMode{TLSCert}, options: hysteria2Options, tlsTuning: TLSTuning{SNI: true}, userRouting: true},
 	TUIC:      {tlsModes: []TLSMode{TLSCert}, options: tuicOptions, tlsTuning: TLSTuning{SNI: true, ALPN: true}, userRouting: true},
-	AnyTLS:    {tlsModes: []TLSMode{TLSCert}, tlsTuning: tuneAll, userRouting: true},
+	AnyTLS:    {tlsModes: []TLSMode{TLSCert}, options: anytlsOptions, tlsTuning: tuneAll, userRouting: true},
 	Naive:     {tlsModes: []TLSMode{TLSCert}, tlsTuning: TLSTuning{SNI: true}, userRouting: true},
 	// Snell 自带加密，没有 TLS 也没有传输层。userRouting 没有核实（没读过 sing-box 的 Snell 入站源码），
 	// 保守写 false：规则的用户条件对它是否命中不确定时，页面提示比悄悄不命中好。
@@ -365,6 +365,12 @@ const maxMbps = 1_000_000
 func muxOptions(o *Options) error {
 	*o = Options{Multiplex: o.Multiplex, MultiplexPadding: o.Multiplex && o.MultiplexPadding}
 	return nil
+}
+
+func anytlsOptions(o *Options) error {
+	scheme, err := normalizePaddingScheme(o.PaddingScheme)
+	*o = Options{PaddingScheme: scheme}
+	return err
 }
 
 func trojanOptions(o *Options) error {

@@ -77,6 +77,8 @@ export interface InboundOptions {
   multiplex_padding?: boolean
   /** Trojan：回落目标；只在纯 TCP 传输下有效。 */
   fallback?: { server: string; port: number }
+  /** AnyTLS：padding scheme，一行一条，留空用内置方案。 */
+  padding_scheme?: string
   /** TUIC：等客户端发认证命令的秒数，0 为核心缺省（3 秒）。 */
   auth_timeout?: number
   /** Snell：版本 5（有 HTTP 混淆）或 6（流量整形）。 */

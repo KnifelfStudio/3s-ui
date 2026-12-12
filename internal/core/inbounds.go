@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/knifelf/3s-ui/internal/inbound"
 	"github.com/knifelf/3s-ui/internal/user"
@@ -27,7 +28,7 @@ var inboundKinds = map[inbound.Protocol]inboundKind{
 	inbound.Trojan:    {extras: trojanExtras, user: passwordUser},
 	inbound.Hysteria2: {extras: hysteria2Extras, user: passwordUser},
 	inbound.TUIC:      {extras: tuicExtras, user: tuicUser},
-	inbound.AnyTLS:    {user: passwordUser},
+	inbound.AnyTLS:    {extras: anytlsExtras, user: passwordUser},
 	inbound.Naive:     {user: naiveUser, needsUsers: true},
 	// Snell 也必须有用户：没有 users 时 sing-box 退回单用户模式，只凭 psk 就能连，被暂停的用户（配额用尽、到期）
 	// 拿着 psk 照样进得来，所以没有生效的用户时整个入站不输出，与 Naive 同一机制。
@@ -110,6 +111,13 @@ func renderMasquerade(m inbound.Masquerade) map[string]any {
 		}
 	}
 	return out
+}
+
+func anytlsExtras(o inbound.Options) map[string]any {
+	if o.PaddingScheme == "" {
+		return nil
+	}
+	return map[string]any{"padding_scheme": strings.Split(o.PaddingScheme, "\n")} // 规范化保证一行一条、没有空行
 }
 
 func trojanExtras(o inbound.Options) map[string]any {

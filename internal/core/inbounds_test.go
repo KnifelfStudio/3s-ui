@@ -117,6 +117,7 @@ func protocolSamples(t *testing.T) map[string]inbound.Inbound {
 		"hysteria2 listen v6":       {Name: "a", Protocol: inbound.Hysteria2, TLS: certTLS(dir, t), Listener: inbound.Listener{Address: "::1"}},
 		"tuic":                      {Name: "a", Protocol: inbound.TUIC, TLS: certTLS(dir, t)},
 		"tuic advanced":             {Name: "a", Protocol: inbound.TUIC, TLS: certTLS(dir, t), Options: inbound.Options{CongestionControl: "cubic", ZeroRTT: true}},
+		"anytls padding scheme":     {Name: "a", Protocol: inbound.AnyTLS, TLS: certTLS(dir, t), Options: inbound.Options{PaddingScheme: "stop=3\n0=30-30\n1=100-400\n2=400-500,c,500-1000"}},
 		"anytls":                    {Name: "a", Protocol: inbound.AnyTLS, TLS: certTLS(dir, t)},
 		"naive":                     {Name: "a", Protocol: inbound.Naive, TLS: certTLS(dir, t)},
 		"snell":                     {Name: "a", Protocol: inbound.Snell},
@@ -342,6 +343,11 @@ func TestRenderInbound(t *testing.T) {
 			// TUIC 的服务端没有缺省 ALPN，写明 h3（见 Inbound.ALPN）；Hysteria2 用缺省，不写。
 			with(base("tuic", 1007), "tls", map[string]any{"enabled": true, "certificate_path": "/c.pem", "key_path": "/k.pem", "alpn": []string{"h3"}},
 				"congestion_control", "bbr", "zero_rtt_handshake", true),
+		},
+		{
+			"anytls padding scheme is one list entry per line",
+			inbound.Inbound{Protocol: inbound.AnyTLS, Port: 1009, TLS: cert, Options: inbound.Options{PaddingScheme: "stop=2\n0=30-30\n1=100-400"}},
+			with(base("anytls", 1009), "tls", certJSON, "padding_scheme", []any{"stop=2", "0=30-30", "1=100-400"}),
 		},
 		{
 			"anytls",

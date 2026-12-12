@@ -3705,6 +3705,7 @@ components:
               properties:
                 server: { type: string, description: '主机名或 IP，不带协议与端口' }
                 port: { type: integer, minimum: 1, maximum: 65535 }
+            padding_scheme: { type: string, description: 'AnyTLS：padding scheme，一行一条（`stop=N`，其余是 `包序号=字节范围`，范围可用逗号接多段，`c` 是检查点）。留空用内置方案；整理后用换行连接，格式不对返回 400' }
             multiplex_padding: { type: boolean, description: '多路复用的 padding：开了之后没带 padding 的客户端被拒，订阅照写。没开多路复用时被清掉' }
         created_at: { type: string, format: date-time, readOnly: true }
 

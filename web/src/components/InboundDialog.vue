@@ -4,6 +4,7 @@ import { computed, ref, useId, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { FieldGroup } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -300,6 +301,10 @@ const regeneratingPsk = computed(() => editing.value && draft.value.protocol ===
               </FormField>
               <Notice v-else tone="info">{{ t('inbounds.fallbackTcpOnly') }}</Notice>
             </template>
+
+            <FormField v-else-if="draft.protocol === 'anytls'" v-slot="{ id, describedby }" :label="t('inbounds.paddingScheme')" :description="t('inbounds.paddingSchemeHint')">
+              <Textarea :id="id" v-model="draft.paddingScheme" class="max-h-56 min-h-28 font-mono" :placeholder="t('inbounds.paddingSchemeDefault')" spellcheck="false" autocomplete="off" :disabled="busy" :aria-describedby="describedby" />
+            </FormField>
 
             <template v-else-if="draft.protocol === 'tuic'">
               <FormField v-slot="{ id }" :label="t('inbounds.congestion')">

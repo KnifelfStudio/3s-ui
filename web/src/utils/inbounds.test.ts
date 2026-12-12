@@ -160,6 +160,7 @@ describe('按协议的页签与用户要求', () => {
   it.each([
     ['vless', false, false],
     ['trojan', true, false],
+    ['anytls', true, false],
     ['hysteria2', true, false],
     ['tuic', true, false],
     ['naive', false, true],
@@ -354,5 +355,24 @@ describe('Trojan 回落的表单转换', () => {
   it('fromInbound 读回服务器与端口', () => {
     const inb: Inbound = { ...inbound({ mode: 'tls', cert_id: 3 }), options: { fallback: { server: '127.0.0.1', port: 8080 } } }
     expect(fromInbound(inb)).toMatchObject({ fallbackServer: '127.0.0.1', fallbackPort: 8080 })
+  })
+})
+
+// AnyTLS 的 padding scheme：留空用内置方案，不发；格式与数值由服务端校验。
+describe('AnyTLS 的 padding scheme 表单转换', () => {
+  const anytls: ProtocolInfo = { ...trojan, protocol: 'anytls', transports: [], multiplex: false }
+  const scheme = 'stop=2\n0=30-30\n1=100-400'
+  it.each([
+    ['填了', scheme, { padding_scheme: scheme }],
+    ['首尾空白去掉', `\n${scheme}\n  `, { padding_scheme: scheme }],
+    ['留空不发', '  \n', {}],
+  ] as const)('toInput %s', (_name, paddingScheme, want) => {
+    const o = toInput({ ...emptyDraft(anytls), name: 'a', certId: 3, paddingScheme }, anytls).options
+    expect(JSON.parse(JSON.stringify(o))).toEqual(want)
+  })
+
+  it('fromInbound 读回', () => {
+    const inb: Inbound = { ...inbound({ mode: 'tls', cert_id: 3 }), protocol: 'anytls', options: { padding_scheme: scheme } }
+    expect(fromInbound(inb).paddingScheme).toBe(scheme)
   })
 })

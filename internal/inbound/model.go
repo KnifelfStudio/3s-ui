@@ -171,6 +171,10 @@ type Options struct {
 	// Trojan 的回落：TLS 握手之后不是合法 Trojan 请求的连接（探测、浏览器）原样转给这个地址，让入站对外像一个普通的 HTTPS 站点。
 	// 只有纯 TCP 传输有效，规范化时其他传输清掉（见 Normalize）。服务端行为，客户端与订阅不涉及。
 	Fallback *Fallback `json:"fallback,omitempty"`
+
+	// AnyTLS 的 padding scheme，一行一条（见 normalizePaddingScheme），留空用内置方案。
+	// 客户端不用配：AnyTLS 协议会把服务端的方案下发给客户端（实测缺省方案的客户端也会采用）。
+	PaddingScheme string `json:"padding_scheme,omitempty"`
 }
 
 // Fallback 是回落的目标，通常是本机上的网站（127.0.0.1 加端口）。面板不运行网站，目标要管理员自己准备；

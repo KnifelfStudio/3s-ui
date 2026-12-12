@@ -797,3 +797,47 @@ func TestClientMultiplex(t *testing.T) {
 		}
 	}
 }
+
+const goodScheme = "stop=3\n0=30-30\n1=100-400\n2=400-500,c,500-1000"
+
+func TestNormalizeAnyTLSPaddingScheme(t *testing.T) {
+	norm := func(scheme string, p Protocol) (Inbound, error) {
+		in := withCert(Inbound{Name: "a", Protocol: p, Port: 1234, Options: Options{PaddingScheme: scheme}})
+		err := Normalize(&in)
+		return in, err
+	}
+	for _, tt := range []struct{ name, in, want string }{
+		{"empty means the built-in scheme", "", ""},
+		{"a valid scheme is kept", goodScheme, goodScheme},
+		{"blank lines, spaces and CRLF are tidied", "  stop=3 \r\n\r\n0=30-30\r\n1=100-400\r\n2=400-500,c,500-1000\r\n", goodScheme},
+		{"only whitespace means the built-in scheme", " \n \n", ""},
+	} {
+		in, err := norm(tt.in, AnyTLS)
+		if err != nil || in.Options.PaddingScheme != tt.want {
+			t.Errorf("%s: scheme %q, err %v; want %q", tt.name, in.Options.PaddingScheme, err, tt.want)
+		}
+	}
+
+	for name, bad := range map[string]string{
+		"no stop":                "0=30-30",
+		"not key=value":          "stop=2\ngarbage",
+		"stop is zero":           "stop=0",
+		"stop is not a number":   "stop=x",
+		"stop twice":             "stop=2\nstop=3",
+		"key is not a number":    "stop=2\nfoo=30-30",
+		"duplicate key":          "stop=2\n0=30-30\n0=40-40",
+		"value is not a range":   "stop=2\n1=abc",
+		"range is reversed":      "stop=2\n1=500-100",
+		"range is out of bounds": "stop=2\n1=0-70000",
+		"empty value":            "stop=2\n1=",
+		"too many lines":         "stop=2\n" + strings.Repeat("0=1-2\n", 70),
+	} {
+		if _, err := norm(bad, AnyTLS); err == nil || !strings.Contains(err.Error(), "padding") {
+			t.Errorf("%s: err = %v, want a padding scheme error", name, err)
+		}
+	}
+
+	if in, err := norm(goodScheme, VLESS); err != nil || in.Options.PaddingScheme != "" {
+		t.Errorf("a protocol without padding schemes keeps %q (err %v)", in.Options.PaddingScheme, err)
+	}
+}
