@@ -555,3 +555,49 @@ func TestPanelCertificateMustBeIssued(t *testing.T) {
 		t.Errorf("deleting: %v", err)
 	}
 }
+
+// 改了面板端口、还没重启时，新端口不在启动时的 Reserved 里，但入站同样不能占它：否则重启后面板起不来。
+// PendingPorts 每次写入前现查，手动指定、改端口与自动分配都要避开它。
+func TestPendingPanelPortIsReserved(t *testing.T) {
+	pending := []int{}
+	f := newFixture(t, func(c *inbound.Config) {
+		c.PortRange = [2]int{10, 11}
+		c.PendingPorts = func(context.Context) ([]int, error) { return pending, nil }
+	})
+	ctx := context.Background()
+	other, err := f.svc.Create(ctx, inbound.Inbound{Name: "other", Protocol: inbound.VMess, Port: 23456})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending = []int{29090, 10} // 管理员刚把面板端口改成了它们（这里给两个，顺便测自动分配）
+
+	_, err = f.svc.Create(ctx, inbound.Inbound{Name: "a", Protocol: inbound.VMess, Port: 29090})
+	var ce *inbound.ConflictError
+	if !errors.As(err, &ce) || !strings.Contains(err.Error(), "panel") {
+		t.Fatalf("create on the pending panel port: err = %v, want a ConflictError mentioning the panel", err)
+	}
+	other.Port = 29090
+	if _, err := f.svc.Update(ctx, other.ID, other); !errors.As(err, &ce) {
+		t.Fatalf("move onto the pending panel port: err = %v, want a ConflictError", err)
+	}
+	got, err := f.svc.Create(ctx, inbound.Inbound{Name: "auto", Protocol: inbound.VMess})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Port != 11 {
+		t.Errorf("auto port = %d, want 11 (10 is the pending panel port)", got.Port)
+	}
+}
+
+func TestPendingPortsErrorStopsTheWrite(t *testing.T) {
+	boom := errors.New("settings unreadable")
+	f := newFixture(t, func(c *inbound.Config) {
+		c.PendingPorts = func(context.Context) ([]int, error) { return nil, boom }
+	})
+	if _, err := f.svc.Create(context.Background(), inbound.Inbound{Name: "a", Protocol: inbound.VMess, Port: 23456}); !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want it to wrap %v", err, boom)
+	}
+	if f.tx.applied != 0 {
+		t.Error("nothing may reach sing-box when the reserved ports are unknown")
+	}
+}

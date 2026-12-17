@@ -39,12 +39,13 @@ dev-web:
 # Go 包只列自己的目录：./... 会走进 web/node_modules，某个 npm 包带的 Go 文件出问题就会拖垮 vet 与测试。
 GO_PKGS := ./cmd/... ./internal/... ./web
 
+# Go 测试全部带 -race：限速器、会话、核心的守护与重启、Telegram 轮询都是并发代码，auth 还有专门的 race_test.go，
+# 只有加了 -race 它们才真正被检查（需要 cgo，即本机有 C 编译器）。
 test: web/node_modules
 	sh scripts/install_test.sh
 	@test -z "$$(gofmt -l $(GO_FILES))" || { echo "gofmt needed:"; gofmt -l $(GO_FILES); exit 1; }
 	go vet $(GO_PKGS)
-	go test $(GO_PKGS)
-	go test -race ./internal/logbuf/
+	go test -race $(GO_PKGS)
 	cd web && npm run typecheck && npm test
 
 # 编译面板要求的 sing-box（需要网络下载依赖，首次约几分钟），产物是 $(CORE_BIN)：
@@ -64,7 +65,9 @@ docker:
 # 非 Docker 安装包：dist/3s-ui-linux-<架构>.tar.gz 及其 .sha256，里面是面板、自编译核心和 systemd 单元，
 # 由 scripts/install.sh 安装（INSTALL_BASE_URL 指向放这些文件的地方，或用 --tarball 指定本地文件）。
 # 把两个 tar.gz 传到 GitHub 仓库对应标签的 Release 上，已安装的面板就能在页面上检查并一键更新（6.5，取 GitHub 给的 sha256）。
-# 核心要交叉编译，go install 在 GOBIN 有值时不允许这样做，所以清掉它，产物在 $GOPATH/bin/linux_<架构>/。
+# 核心要交叉编译，go install 在 GOBIN 有值时不允许这样做，所以清掉它。产物位置因构建机而异：交叉编译在
+# $GOPATH/bin/linux_<架构>/，目标就是本机平台（如在 linux/amd64 上打 amd64）时直接在 $GOPATH/bin/。所以给每个架构
+# 一个暂存目录里的 GOPATH（模块缓存仍用原来的，不重复下载），再从里面找出来：两种情况都对，也不会覆盖开发机 $GOPATH/bin 里的 sing-box。
 RELEASE_ARCHS ?= amd64 arm64
 
 release: frontend
@@ -73,10 +76,12 @@ release: frontend
 	set -e; for arch in $(RELEASE_ARCHS); do \
 		stage=dist/stage-$$arch; mkdir -p $$stage; \
 		GOOS=linux GOARCH=$$arch CGO_ENABLED=0 go build -trimpath -ldflags="$(PANEL_LDFLAGS)" -o $$stage/3s-ui ./cmd/3s-ui; \
-		GOBIN= GOOS=linux GOARCH=$$arch CGO_ENABLED=0 go install -trimpath -tags $(SING_BOX_TAGS) \
+		GOPATH=$(CURDIR)/$$stage/gopath GOMODCACHE="$$(go env GOMODCACHE)" GOBIN= GOOS=linux GOARCH=$$arch CGO_ENABLED=0 \
+			go install -trimpath -tags $(SING_BOX_TAGS) \
 			-ldflags "-s -w -buildid= -X github.com/sagernet/sing-box/constant.Version=$(SING_BOX_VERSION)" \
 			github.com/sagernet/sing-box/cmd/sing-box@v$(SING_BOX_VERSION); \
-		mv "$$(go env GOPATH)/bin/linux_$$arch/sing-box" $$stage/sing-box; \
+		find $$stage/gopath/bin -name sing-box -type f -exec mv {} $$stage/sing-box \; ; \
+		test -f $$stage/sing-box || { echo "sing-box for $$arch not found under $$stage/gopath/bin"; exit 1; }; \
 		cp scripts/3s-ui.service $$stage/; \
 		tar -czf dist/3s-ui-linux-$$arch.tar.gz -C $$stage 3s-ui sing-box 3s-ui.service; \
 		(cd dist && shasum -a 256 3s-ui-linux-$$arch.tar.gz > 3s-ui-linux-$$arch.tar.gz.sha256); \

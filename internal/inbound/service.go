@@ -37,6 +37,9 @@ type Config struct {
 	Store    Store    // 事务之外的只读查询
 	Tx       TxRunner // 所有写操作都在它提供的事务里
 	Reserved []int    // 面板自己占用的端口，入站不能用
+	// PendingPorts 返回面板重启后才会占用的端口（设置里已保存、还没生效的面板端口），每次写入前现查；nil 表示没有。
+	// Reserved 只是启动时的快照：只认它的话，改了面板端口、重启之前新建的入站能占住新端口，重启后面板就起不来。
+	PendingPorts func(ctx context.Context) ([]int, error)
 
 	// 以下两项只为测试而存在，零值取生产默认。
 	PortRange [2]int             // 自动分配端口的范围（含两端）
@@ -93,14 +96,18 @@ func (s *Service) Get(ctx context.Context, id int64) (Inbound, error) {
 // Create 创建一个入站并让它立即生效。in.Port 为 0 表示自动挑一个空闲的高端口；
 // ID、创建时间和启用状态由这里决定（新入站总是启用的），传入的值被忽略。
 func (s *Service) Create(ctx context.Context, in Inbound) (Inbound, error) {
+	reserved, err := s.reserved(ctx)
+	if err != nil {
+		return Inbound{}, err
+	}
 	var created Inbound
-	err := s.cfg.Tx.InTx(ctx, func(st Store, apply func(context.Context) error) error {
+	err = s.cfg.Tx.InTx(ctx, func(st Store, apply func(context.Context) error) error {
 		all, err := st.List(ctx)
 		if err != nil {
 			return fmt.Errorf("list inbounds: %w", err)
 		}
 		if in.Port == 0 {
-			if in.Port, err = s.pickPort(all); err != nil {
+			if in.Port, err = s.pickPort(all, reserved); err != nil {
 				return err
 			}
 		}
@@ -108,7 +115,7 @@ func (s *Service) Create(ctx context.Context, in Inbound) (Inbound, error) {
 		if err := s.validate(ctx, st, &in); err != nil {
 			return err
 		}
-		if err := s.checkConflicts(all, in); err != nil {
+		if err := checkConflicts(all, in, reserved); err != nil {
 			return err
 		}
 		if created, err = st.Create(ctx, in); err != nil {
@@ -127,8 +134,12 @@ func (s *Service) Create(ctx context.Context, in Inbound) (Inbound, error) {
 // in 应当是读到的对象改过之后原样交回；Reality 的私钥为空会被当作"重新生成"。
 // in.Port 为 0 表示保持原端口。
 func (s *Service) Update(ctx context.Context, id int64, in Inbound) (Inbound, error) {
+	reserved, err := s.reserved(ctx)
+	if err != nil {
+		return Inbound{}, err
+	}
 	var updated Inbound
-	err := s.cfg.Tx.InTx(ctx, func(st Store, apply func(context.Context) error) error {
+	err = s.cfg.Tx.InTx(ctx, func(st Store, apply func(context.Context) error) error {
 		old, err := st.Get(ctx, id)
 		if err != nil {
 			return err
@@ -144,7 +155,7 @@ func (s *Service) Update(ctx context.Context, id int64, in Inbound) (Inbound, er
 		if err != nil {
 			return fmt.Errorf("list inbounds: %w", err)
 		}
-		if err := s.checkConflicts(all, in); err != nil {
+		if err := checkConflicts(all, in, reserved); err != nil {
 			return err
 		}
 		if err := st.Update(ctx, in); err != nil {
@@ -257,9 +268,22 @@ func readableFile(path string) error {
 	return nil
 }
 
-// checkConflicts 检查 in 的名称和端口是否与其他入站或面板自己冲突。
+// reserved 是入站不能用的端口：启动时的 Reserved 加上重启后才生效的 PendingPorts。
+// 在写事务之外读：PendingPorts 走事务外的连接，不该在持有写锁（见 store.Open）时去读；面板端口改动很少，这点先后差可以接受。
+func (s *Service) reserved(ctx context.Context) ([]int, error) {
+	if s.cfg.PendingPorts == nil {
+		return s.cfg.Reserved, nil
+	}
+	pending, err := s.cfg.PendingPorts(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("pending panel ports: %w", err)
+	}
+	return append(slices.Clip(s.cfg.Reserved), pending...), nil
+}
+
+// checkConflicts 检查 in 的名称和端口是否与其他入站或面板自己（reserved）冲突。
 // 这里的检查在写事务内进行（事务一开始就拿写锁，见 store.Open），数据库里的唯一约束只是兜底。
-func (s *Service) checkConflicts(all []Inbound, in Inbound) error {
+func checkConflicts(all []Inbound, in Inbound, reserved []int) error {
 	for _, other := range all {
 		if other.ID == in.ID {
 			continue
@@ -271,7 +295,7 @@ func (s *Service) checkConflicts(all []Inbound, in Inbound) error {
 			return &ConflictError{Msg: fmt.Sprintf("port %d is already used by inbound %q", in.Port, other.Name)}
 		}
 	}
-	if slices.Contains(s.cfg.Reserved, in.Port) {
+	if slices.Contains(reserved, in.Port) {
 		return &ConflictError{Msg: fmt.Sprintf("port %d is used by the panel itself", in.Port)}
 	}
 	return checkHopRanges(all, in)
@@ -310,11 +334,11 @@ func containsPort(ranges [][2]int, p int) bool {
 }
 
 // pickPort 随机挑一个既不在已有入站里、也不是面板端口、且本机当前空闲的端口。
-func (s *Service) pickPort(all []Inbound) (int, error) {
+func (s *Service) pickPort(all []Inbound, reserved []int) (int, error) {
 	lo, hi := s.cfg.PortRange[0], s.cfg.PortRange[1]
 	for range autoPortTries {
 		p := lo + rand.IntN(hi-lo+1)
-		if slices.Contains(s.cfg.Reserved, p) || slices.ContainsFunc(all, func(in Inbound) bool { return in.Port == p }) {
+		if slices.Contains(reserved, p) || slices.ContainsFunc(all, func(in Inbound) bool { return in.Port == p }) {
 			continue
 		}
 		if s.cfg.PortFree(p) {

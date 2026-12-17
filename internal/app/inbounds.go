@@ -11,6 +11,7 @@ import (
 	"github.com/knifelf/3s-ui/internal/core"
 	"github.com/knifelf/3s-ui/internal/inbound"
 	"github.com/knifelf/3s-ui/internal/portfwd"
+	"github.com/knifelf/3s-ui/internal/settings"
 	"github.com/knifelf/3s-ui/internal/store"
 )
 
@@ -92,12 +93,17 @@ func applyTo(mgr applier, q store.Querier) func(context.Context) error {
 }
 
 // reserved 是面板自己占用的端口（面板监听端口、核心统计接口的本机端口），入站不能使用。
-func newInboundService(db *store.DB, mgr *core.Manager, fwd forwarder, reserved []int) (*inbound.Service, error) {
-	svc, err := inbound.NewService(inbound.Config{
+// portLocked 表示面板端口由 -listen / PANEL_LISTEN 指定：这时设置里保存的端口不会生效，不必为它留着。
+func newInboundService(db *store.DB, mgr *core.Manager, fwd forwarder, reserved []int, portLocked bool) (*inbound.Service, error) {
+	cfg := inbound.Config{
 		Store:    store.NewInbounds(db),
 		Tx:       inboundTx{db: db, core: mgr, fwd: fwd},
 		Reserved: reserved,
-	})
+	}
+	if !portLocked {
+		cfg.PendingPorts = func(ctx context.Context) ([]int, error) { return savedPanelPort(ctx, db) }
+	}
+	svc, err := inbound.NewService(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("inbound service: %w", err)
 	}
@@ -115,4 +121,14 @@ func listenPort(addr string) (int, error) {
 		return 0, fmt.Errorf("listen address %q: %w", addr, err)
 	}
 	return port, nil
+}
+
+// savedPanelPort 是设置里保存的面板端口。改面板端口要重启才生效，这期间它不在启动时的 reserved 里，
+// 却已经是面板下次要监听的端口，入站不能占它（否则重启后面板起不来）。
+func savedPanelPort(ctx context.Context, db *store.DB) ([]int, error) {
+	v, err := settings.Load(ctx, store.NewSettings(db))
+	if err != nil {
+		return nil, err
+	}
+	return []int{v.Port}, nil
 }

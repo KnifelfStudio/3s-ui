@@ -18,6 +18,7 @@ import (
 	"github.com/knifelf/3s-ui/internal/inbound"
 	"github.com/knifelf/3s-ui/internal/portfwd"
 	"github.com/knifelf/3s-ui/internal/rules"
+	"github.com/knifelf/3s-ui/internal/settings"
 	"github.com/knifelf/3s-ui/internal/store"
 )
 
@@ -52,7 +53,7 @@ func newInboundStack(t *testing.T, bin string) *inboundStack {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = mgr.Stop(context.Background()) })
-	svc, err := newInboundService(db, mgr, noForwards{}, []int{28080})
+	svc, err := newInboundService(db, mgr, noForwards{}, []int{28080}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,6 +95,36 @@ func TestInboundCannotUsePanelPort(t *testing.T) {
 	var ce *inbound.ConflictError
 	if !errors.As(err, &ce) {
 		t.Fatalf("err = %v, want a ConflictError for the panel port", err)
+	}
+}
+
+// 设置里保存了新的面板端口（重启后生效）之后，入站也不能占它，否则重启后面板起不来。
+func TestInboundCannotUseSavedPanelPort(t *testing.T) {
+	s := newInboundStack(t, "")
+	ctx := context.Background()
+	if err := store.NewSettings(s.db).Set(ctx, settings.KeyPort, "28081"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.svc.Create(ctx, inbound.Inbound{Name: "x", Protocol: inbound.VMess, Port: 28081})
+	var ce *inbound.ConflictError
+	if !errors.As(err, &ce) {
+		t.Fatalf("err = %v, want a ConflictError for the saved panel port", err)
+	}
+}
+
+// 面板端口由 -listen / PANEL_LISTEN 锁定时，设置里保存的端口不会生效，入站可以用它。
+func TestLockedPanelPortIgnoresSavedPort(t *testing.T) {
+	s := newInboundStack(t, "")
+	ctx := context.Background()
+	if err := store.NewSettings(s.db).Set(ctx, settings.KeyPort, "28081"); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := newInboundService(s.db, s.mgr, noForwards{}, []int{28080}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Create(ctx, inbound.Inbound{Name: "x", Protocol: inbound.VMess, Port: 28081}); err != nil {
+		t.Fatalf("Create on a port the locked panel will never use: %v", err)
 	}
 }
 
