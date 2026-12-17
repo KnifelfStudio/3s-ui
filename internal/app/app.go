@@ -157,7 +157,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 		log.Warn("adopt the existing sing-box into version management", "err", err)
 	}
 	portForwarder := portfwd.New()
-	inboundSvc, err := newInboundService(db, coreMgr, portForwarder, []int{panelPort, statsPort, certPort, clashPort})
+	inboundSvc, err := newInboundService(db, coreMgr, portForwarder, []int{panelPort, statsPort, certPort, clashPort}, portLocked)
 	if err != nil {
 		return err
 	}
