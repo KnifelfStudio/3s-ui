@@ -58,8 +58,9 @@ function clearFilter() {
   Object.assign(filter, emptyConnFilter())
 }
 
-// reka 的 Select 不收空值，"全部"（不按这一项筛）用一个哨兵值表示。
-const ALL = 'all'
+// reka 的 Select 不收空值，"全部"（不按这一项筛）用一个哨兵值表示。不能用 'all' 这类单词：出站 tag 由用户起名，
+// 'all' 是合法的 tag（route.tagRe 只收小写字母、数字、_ 与 -），选它会被当成"全部"。'*' 不会是 tag，也不会是协议。
+const ALL = '*'
 const onInbound = (v: unknown) => (filter.inboundId = typeof v === 'number' ? v : null)
 const onNetwork = (v: unknown) => (filter.network = typeof v === 'string' && v !== ALL ? v : null)
 const onOutbound = (v: unknown) => (filter.outbound = typeof v === 'string' && v !== ALL ? v : null)
