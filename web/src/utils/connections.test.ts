@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { setLocale } from '../i18n'
 import type { Connection, ConnectionsReport } from '../api/connections'
-import { ageSeconds, connDetails, countNetworks, emptyConnSeries, pushConnections, sourceText, summarizeByUser, summaryDetails, userLabel } from './connections'
+import {
+  ageSeconds,
+  connDetails,
+  connFilterOptions,
+  countNetworks,
+  emptyConnFilter,
+  emptyConnSeries,
+  filterConnections,
+  isFiltering,
+  parseConnQuery,
+  pushConnections,
+  sourceText,
+  summarizeByUser,
+  summaryDetails,
+  userLabel,
+  type ConnFilter,
+} from './connections'
 
 function conn(over: Partial<Connection>): Connection {
   return {
@@ -132,5 +148,80 @@ describe('pushConnections', () => {
   it.each(['unsupported', 'not_running'] as const)('核心不可用（%s）时不入曲线，不把"未知"画成 0', (reason) => {
     const before = { tcp: [3], udp: [4] }
     expect(pushConnections(before, report({ available: false, reason }))).toEqual(before)
+  })
+})
+
+describe('parseConnQuery', () => {
+  it.each([
+    ['', []],
+    ['   ', []],
+    ['Google', [{ field: null, value: 'google', negate: false }]],
+    ['user:alice dest:youtube', [{ field: 'user', value: 'alice', negate: false }, { field: 'dest', value: 'youtube', negate: false }]],
+    // 别名与大小写
+    ['IP:1.2.3 Out:warp net:UDP', [{ field: 'source', value: '1.2.3', negate: false }, { field: 'outbound', value: 'warp', negate: false }, { field: 'network', value: 'udp', negate: false }]],
+    ['-out:direct -ads', [{ field: 'outbound', value: 'direct', negate: true }, { field: null, value: 'ads', negate: true }]],
+    // 引号里可以有空格；缺右引号到末尾
+    ['user:"bob smith" "a b', [{ field: 'user', value: 'bob smith', negate: false }, { field: null, value: 'a b', negate: false }]],
+    // 认不出的字段名整段按文字找：IPv6 与带端口的主机名里本来就有冒号
+    ['fe:80::1 localhost:443', [{ field: null, value: 'fe:80::1', negate: false }, { field: null, value: 'localhost:443', negate: false }]],
+    ['-foo:bar', [{ field: null, value: 'foo:bar', negate: true }]],
+    // 还没写完的条件忽略
+    ['user: - dest:""', []],
+  ])('%j', (q, want) => {
+    expect(parseConnQuery(q)).toEqual(want)
+  })
+})
+
+describe('filterConnections', () => {
+  const names = { users: new Map([[1, 'alice'], [2, 'bob']]), inbounds: new Map([[1, 'vless-reality'], [2, 'hy2']]) }
+  const conns = [
+    conn({ id: 'a', user_id: 1, destination: 'www.google.com:443', outbound: 'direct' }),
+    conn({ id: 'b', user_id: 2, inbound_id: 2, network: 'udp', source_ip: '2001:db8::1', destination: 'youtube.com:443', outbound: 'warp' }),
+    conn({ id: 'c', user_id: 0, source_ip: '198.51.100.7', destination: '1.1.1.1:53', outbound: 'direct' }),
+    conn({ id: 'd', user_id: 9, inbound_id: 3, destination: 'api.google.com:443', outbound: 'warp' }),
+  ]
+  const ids = (f: Partial<ConnFilter>) => filterConnections(conns, { ...emptyConnFilter(), ...f }, names).map((c) => c.id)
+
+  it.each<[string, Partial<ConnFilter>, string[]]>([
+    ['不筛', {}, ['a', 'b', 'c', 'd']],
+    ['文字在全部字段里找、不分大小写', { query: 'GOOGLE' }, ['a', 'd']],
+    ['按用户名', { query: 'user:bob' }, ['b']],
+    ['认不出的用户按显示的「未识别」找', { query: 'user:未识别' }, ['c']],
+    ['名字找不到的按 #id 找', { query: 'u:#9' }, ['d']],
+    ['来源带端口、IPv6 带方括号', { query: 'ip:[2001:db8::1]:5000' }, ['b']],
+    ['入站按名称，找不到名字的按「入站 #id」', { query: 'in:#3' }, ['d']],
+    ['多个条件同时满足', { query: 'google out:warp' }, ['d']],
+    ['排除', { query: '-out:direct' }, ['b', 'd']],
+    ['没写完的条件不筛空表格', { query: 'dest:' }, ['a', 'b', 'c', 'd']],
+    ['下拉框：入站', { inboundId: 2 }, ['b']],
+    ['下拉框：协议不分大小写', { network: 'UDP' }, ['b']],
+    ['下拉框：出站', { outbound: 'direct' }, ['a', 'c']],
+    ['下拉框与搜索同时生效', { outbound: 'warp', query: 'youtube' }, ['b']],
+    ['都不符合', { query: 'netflix' }, []],
+  ])('%s', (_name, f, want) => {
+    expect(ids(f)).toEqual(want)
+  })
+})
+
+describe('isFiltering', () => {
+  it.each<[Partial<ConnFilter>, boolean]>([
+    [{}, false],
+    [{ query: '  ' }, false],
+    [{ query: 'user:' }, false],
+    [{ query: 'a' }, true],
+    [{ inboundId: 1 }, true],
+    [{ network: 'tcp' }, true],
+    [{ outbound: 'direct' }, true],
+  ])('%j → %s', (f, want) => {
+    expect(isFiltering({ ...emptyConnFilter(), ...f })).toBe(want)
+  })
+})
+
+describe('connFilterOptions', () => {
+  const names = new Map([[1, 'zeta'], [2, 'alpha']])
+  it('只列出现过的值并排序，已选但已没有连接的值也留着', () => {
+    const conns = [conn({ inbound_id: 1, network: 'TCP', outbound: 'warp' }), conn({ inbound_id: 2, network: 'udp', outbound: 'direct' }), conn({ inbound_id: 2 })]
+    expect(connFilterOptions(conns, emptyConnFilter(), names)).toEqual({ inboundIds: [2, 1], networks: ['tcp', 'udp'], outbounds: ['direct', 'warp'] })
+    expect(connFilterOptions([], { query: '', inboundId: 5, network: 'udp', outbound: 'out-10' }, names)).toEqual({ inboundIds: [5], networks: ['udp'], outbounds: ['out-10'] })
   })
 })
