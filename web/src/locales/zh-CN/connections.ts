@@ -25,5 +25,15 @@ export default {
     via: '经 {outbound}',
     count: '{n} 条连接',
     manyIps: '{ips} 等 {n} 个 IP',
+    filter: {
+      placeholder: '搜索用户、来源、目标、入站、出站',
+      hint: '空格分隔的多个条件同时满足；user:、ip:、dest:、in:、out:、net: 只在这一项里找，前面加 - 表示排除，如 dest:google -out:direct。',
+      allInbounds: '全部入站',
+      allNetworks: '全部协议',
+      allOutbounds: '全部出站',
+      clear: '清除筛选',
+      matched: '{n} / {total} 条',
+      noMatch: '没有符合条件的连接。',
+    },
   },
 }

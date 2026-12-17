@@ -26,5 +26,15 @@ export default {
     via: 'via {outbound}',
     count: '{n} connection | {n} connections',
     manyIps: '{ips} and {n} IPs in total',
+    filter: {
+      placeholder: 'Search user, source, destination, inbound, outbound',
+      hint: 'Space-separated terms must all match; user:, ip:, dest:, in:, out: and net: search only that field, and a leading - excludes, e.g. dest:google -out:direct.',
+      allInbounds: 'All inbounds',
+      allNetworks: 'All protocols',
+      allOutbounds: 'All outbounds',
+      clear: 'Clear filters',
+      matched: '{n} of {total}',
+      noMatch: 'No connections match.',
+    },
   },
 } satisfies typeof zh
