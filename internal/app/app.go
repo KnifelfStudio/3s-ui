@@ -357,12 +357,20 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 	// 先结束日志流（两个监听器上的都是），Shutdown 才不用等这些不会自己结束的长连接；之后的日志照常进缓冲区。
 	panelLogs.Close()
 	coreLogs.Close()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("shutdown: %w", err)
+	// Shutdown 超时（还有连接没断）不能吞掉 ErrRestart：自更新靠它判断"新进程是主动重启"，否则会被当成失败回滚，
+	// 手动运行的部署导入备份后也会直接退出。这时强制关掉剩余连接，重启照常进行，Shutdown 的错误并进返回值。
+	shutdownErr := srv.Shutdown(shutdownCtx)
+	if shutdownErr != nil {
+		log.Warn("graceful shutdown failed, closing remaining connections", "err", shutdownErr)
+		srv.Close()
+		shutdownErr = fmt.Errorf("shutdown: %w", shutdownErr)
 	}
 	if errors.Is(context.Cause(ctx), ErrRestart) {
 		log.Info("panel stopped to restart (restored backup, panel update or restart requested)")
-		return ErrRestart
+		return errors.Join(ErrRestart, shutdownErr)
+	}
+	if shutdownErr != nil {
+		return shutdownErr
 	}
 	log.Info("panel stopped")
 	return nil

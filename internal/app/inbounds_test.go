@@ -251,3 +251,39 @@ func TestForwardRulesOnlyForEnabledInboundsWithRanges(t *testing.T) {
 		t.Errorf("rules = %+v, want %+v", got, want)
 	}
 }
+
+// recordForwards 记下每次同步的规则，最后一次就是内核里此刻的状态。
+type recordForwards struct{ last []portfwd.Rule }
+
+func (r *recordForwards) Sync(_ context.Context, rules []portfwd.Rule) error {
+	r.last = rules
+	return nil
+}
+
+// 入站写入在转发同步之后失败（核心拒绝新配置）、库回滚时，内核里的转发要跟着改回已提交的状态。
+func TestInTxRestoresForwardsOnRollback(t *testing.T) {
+	ctx := context.Background()
+	s := newInboundStack(t, "")
+	fwd := &recordForwards{}
+	tx := inboundTx{db: s.db, core: s.mgr, fwd: fwd}
+	boom := errors.New("core rejected the config")
+	err := tx.InTx(ctx, func(st inbound.Store, apply func(context.Context) error) error {
+		if _, err := st.Create(ctx, inbound.Inbound{Name: "hy", Protocol: inbound.Hysteria2, Port: 30443, Enabled: true,
+			Options: inbound.Options{PortRange: "40000-40100"}}); err != nil {
+			return err
+		}
+		if err := apply(ctx); err != nil {
+			return err
+		}
+		if len(fwd.last) != 1 {
+			t.Fatalf("forwards inside the transaction = %+v, want the new range", fwd.last)
+		}
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("InTx = %v, want %v", err, boom)
+	}
+	if len(fwd.last) != 0 {
+		t.Errorf("forwards after rollback = %+v, want none (the database has no inbound)", fwd.last)
+	}
+}

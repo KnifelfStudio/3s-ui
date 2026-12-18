@@ -32,19 +32,28 @@ type forwarder interface {
 }
 
 func (t inboundTx) InTx(ctx context.Context, fn func(inbound.Store, func(context.Context) error) error) error {
-	return t.db.WithTx(ctx, func(q store.Querier) error {
+	synced := false
+	err := t.db.WithTx(ctx, func(q store.Querier) error {
 		st := store.NewInbounds(q)
 		applyCore := applyTo(t.core, q)
 		return fn(st, func(ctx context.Context) error {
 			// 先转发后核心：nft 是原子的，失败时内核没变，整个写入干净回滚；
-			// 反过来则核心已经换成新配置而数据库回滚，两边会分叉。转发成功而核心失败时多出的规则只指向没人监听的端口，
-			// 下一次同步或面板重启会按数据库纠正。
+			// 反过来则核心已经换成新配置而数据库回滚，两边会分叉。
+			synced = true
 			if err := syncForwards(ctx, t.fwd, st); err != nil {
 				return err
 			}
 			return applyCore(ctx)
 		})
 	})
+	if err != nil && synced {
+		// 转发已换成新状态而核心或提交失败、库回滚了：按已提交的库把转发改回去，否则依赖旧端口范围的客户端会一直连不上。
+		// 用脱离调用方的 context，请求被取消时也要把规则纠正回来。
+		if rerr := syncForwards(context.WithoutCancel(ctx), t.fwd, store.NewInbounds(t.db)); rerr != nil {
+			err = errors.Join(err, fmt.Errorf("restore port hopping rules: %w", rerr))
+		}
+	}
+	return err
 }
 
 // syncForwards 按 st 里启用的入站重建转发规则。
