@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { basePath } from '../base'
 import { useAuth } from '../composables/useAuth'
 import AppLayout from '../layouts/AppLayout.vue'
+import { tOr } from '../i18n'
 import { settingsTabRoute } from '../utils/settingsTabs'
 
 declare module 'vue-router' {
@@ -60,4 +61,11 @@ router.beforeEach(async (to) => {
     return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
   }
   if (to.name === 'login' && auth.isAuthenticated.value) return { name: 'home' }
+})
+
+// 标签页标题：多开几个面板标签时靠它分辨。路由名与菜单文案同名（路由规则页的菜单项叫「路由」）。
+router.afterEach((to) => {
+  const key = to.name === 'routeRules' ? 'routing' : String(to.name ?? '')
+  const page = tOr(`nav.${key}`, '')
+  document.title = page ? `${page} · 3s-ui` : '3s-ui'
 })
