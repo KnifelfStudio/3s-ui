@@ -134,8 +134,14 @@ func Launch(o LaunchOptions) (*Attempt, error) {
 // redirect exec 数据目录里的二进制；没有它时返回 nil，exec 成功则不返回。
 func redirect(dir string) error {
 	managed := filepath.Join(dir, binName)
-	if _, err := os.Stat(managed); errors.Is(err, fs.ErrNotExist) {
+	fi, err := os.Stat(managed)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
+	}
+	// 以 root 运行（比如管理员直接跑 reset-admin）时不执行服务用户写的二进制：服务用户被攻破后，它能往数据目录里放任何东西，
+	// 经这里就成了 root。root 自己更新出来的二进制属主是 root，照常转。
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok && os.Geteuid() == 0 && st.Uid != 0 {
+		return fmt.Errorf("%s belongs to uid %d, refusing to run it as root (run the panel as its service user)", managed, st.Uid)
 	}
 	return syscall.Exec(managed, os.Args, launchedEnv(os.Environ()))
 }
