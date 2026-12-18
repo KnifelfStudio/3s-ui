@@ -10,6 +10,7 @@ import ForceCredentialsDialog from '../components/ForceCredentialsDialog.vue'
 import LocaleMenu from '../components/LocaleMenu.vue'
 import PanelUpdateBanner from '../components/PanelUpdateBanner.vue'
 import ThemeToggle from '../components/ThemeToggle.vue'
+import { useAgentChat } from '../composables/useAgentChat'
 import { useAuth } from '../composables/useAuth'
 import { useCommandPalette } from '../composables/useCommandPalette'
 import { useDiagnostics } from '../composables/useDiagnostics'
@@ -25,6 +26,7 @@ const { open: sidebarOpen, setOpen: setSidebarOpen } = useSidebarOpen()
 const { toggle: togglePalette } = useCommandPalette()
 const { load: loadPanelVersion } = usePanelVersion()
 const { open: diagOpen } = useDiagnostics()
+const { reset: resetAgentChat } = useAgentChat()
 
 async function onLogout() {
   await logout()
@@ -42,7 +44,11 @@ onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   void loadPanelVersion()
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+// 外壳只在登录状态下挂着：卸载就是退出登录（或会话失效），AI 对话里有服务器的诊断信息，不留给下一个登录的人。
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  resetAgentChat()
+})
 </script>
 
 <template>

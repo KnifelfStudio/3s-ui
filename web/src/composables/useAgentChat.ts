@@ -19,14 +19,15 @@ function send(text: string): boolean {
   if (!content || sending.value) return false
   const asked: Turn[] = [...turns.value, { role: 'user', content, steps: [] }]
   let answer: Turn = { role: 'assistant', content: '', steps: [] }
+  const ctl = new AbortController()
+  controller = ctl
   const update = (next: Turn) => {
     answer = next
-    turns.value = [...asked, answer]
+    // 对话被清掉（reset）之后，在途请求的收尾不能再把内容写回来。
+    if (controller === ctl) turns.value = [...asked, answer]
   }
   update(answer)
   sending.value = true
-  const ctl = new AbortController()
-  controller = ctl
 
   void (async () => {
     try {
@@ -56,6 +57,14 @@ function send(text: string): boolean {
 
 const stop = () => controller?.abort()
 
+/** 清空对话并中止在途的回答：退出登录时调用，对话里有服务器的诊断信息，不该留给下一个登录的人。 */
+function reset() {
+  controller?.abort()
+  controller = undefined
+  turns.value = []
+  sending.value = false
+}
+
 // 撤销过的"已记住"。步骤查完就不再换对象，按它记，面板收起再打开还在。
 const forgotten = reactive(new WeakSet<Step>())
 
@@ -69,4 +78,4 @@ async function forget(step: Step) {
   }
 }
 
-export const useAgentChat = () => ({ turns, sending, send, stop, forgotten, forget })
+export const useAgentChat = () => ({ turns, sending, send, stop, reset, forgotten, forget })
