@@ -42,8 +42,9 @@ services:
     container_name: 3s-ui
     restart: unless-stopped
     network_mode: host
+    cap_add:
+      - NET_ADMIN   # Hysteria2 端口跳跃要用 nft；不用端口跳跃可以去掉
     environment:
-      PANEL_LISTEN: "0.0.0.0:9527"
       TZ: "Asia/Shanghai"
     volumes:
       - 3s-ui-data:/data
@@ -91,7 +92,7 @@ docker compose logs 3s-ui    # 首次启动：面板路径 /3s-ui/、用户名 a
 
 ### 恢复
 
-- **忘了密码或面板路径**：`docker compose exec 3s-ui 3s-ui reset-admin`，会把密码重置为 admin、使所有会话和 API Token 失效，并打印面板路径、用户名与新密码；两步验证开着则一并关闭。
+- **忘了密码或面板路径**：`docker compose exec 3s-ui 3s-ui reset-admin`，会把密码重置为 admin、使所有会话和 API Token 失效，并打印面板路径、用户名与新密码；两步验证、人机验证（Turnstile）开着则一并关闭。
 - **PROXY protocol 开错了，进不了面板**：在 compose 里设 `PANEL_PROXY_PROTOCOL: "false"` 后 `docker compose up -d`。
 - **备份与迁移**：面板「总览」操作栏的「备份与恢复」弹窗导出（可选口令加密）与导入；导入成功后面板自动重启换上数据，旧的数据另存在数据卷的 `backups/` 里。面板起不来、或要恢复到一台新服务器的空实例时用命令行（未在真实 Docker 上验证）：
 
@@ -141,7 +142,7 @@ sudo sh install.sh --tarball ./3s-ui-linux-amd64.tar.gz
 
 ## API 调用
 
-面板有一份手写的 OpenAPI 3.0 文档（`internal/httpapi/openapi.yaml`，随二进制发布），覆盖全部接口：登录后或带 API Token 访问 `GET /<面板路径>/api/v1/openapi.yaml` 取得，可导入 Redoc、Swagger UI、Postman 或用来生成客户端。令牌在面板的「安全」页创建（明文只显示一次），脚本这样调用：
+面板有一份手写的 OpenAPI 3.0 文档（`internal/httpapi/openapi.yaml`，随二进制发布），覆盖全部接口：登录后或带 API Token 访问 `GET /<面板路径>/api/v1/openapi.yaml` 取得，可导入 Redoc、Swagger UI、Postman 或用来生成客户端。令牌在面板的「设置 → 安全」创建（明文只显示一次），脚本这样调用：
 
 ```sh
 BASE=https://面板域名/<面板路径>

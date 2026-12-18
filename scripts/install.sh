@@ -78,6 +78,8 @@ fetch_package() {
 		cp "$tarball" "$work/pkg.tar.gz"
 	else
 		[ -n "$INSTALL_BASE_URL" ] || die "set INSTALL_BASE_URL (where 3s-ui-linux-<arch>.tar.gz is hosted) or pass --tarball FILE"
+		# 包与 .sha256 来自同一处：明文 http 下中间人能把两者一起换掉，校验就等于没有。
+		case "$INSTALL_BASE_URL" in https://*) ;; *) die "INSTALL_BASE_URL must be an https:// URL" ;; esac
 		name="3s-ui-linux-$(detect_arch).tar.gz"
 		log "downloading $INSTALL_BASE_URL/$name"
 		curl -fsSL --retry 3 -o "$work/$name" "$INSTALL_BASE_URL/$name"
