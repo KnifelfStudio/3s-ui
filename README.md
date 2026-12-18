@@ -7,7 +7,7 @@
 ## 功能
 
 - **AI 协助**：内置诊断助手，节点连不上时直接问它，见 [AI 协助](#ai-协助)
-- **协议**：VLESS（含 Reality）、VMess、Trojan、Hysteria2、TUIC、AnyTLS、Naive、Snell
+- **协议**：VLESS（含 Reality）、VMess、Trojan、Hysteria2（端口跳跃）、TUIC、AnyTLS、Naive、Snell；传输支持 TCP、WebSocket、HTTPUpgrade、gRPC，另有多路复用、Trojan 回落、AnyTLS 填充方案
 - **用户**：多用户、流量配额、每月重置日、到期时间，用尽或到期自动暂停、恢复后自动启用
 - **订阅**：Clash Meta、sing-box、v2ray 三种格式，按 User-Agent 自动识别，带剩余流量头与内置分流；分享链接与二维码
 - **流量与状态**：按用户的流量统计与趋势图、服务器状态、在线连接（可断开）、入站端口健康检查
@@ -68,6 +68,7 @@ docker compose logs 3s-ui    # 首次启动：面板路径 /3s-ui/、用户名 a
 - **`NET_ADMIN`**：Hysteria2 的端口跳跃要用 nft 在宿主机上转发端口，所以 compose 里加了 `cap_add: [NET_ADMIN]`（镜像内置 nft）。不用端口跳跃可以去掉。
 - **一个数据卷** `3s-ui-data`（挂在 `/data`）：数据库、证书、sing-box 二进制、备份都在里面，重建容器不丢数据。
 - **sing-box 核心**：镜像内置一个带 V2Ray API 的自编译版本（流量统计要靠它），数据卷里还没有核心时首次启动复制过去；之后升级和回滚只改数据卷，不会被重建镜像换回旧版本。
+- **Tor 出站**：镜像内置 `tor`，在「路由 → 出站」里新建 Tor 出站即可使用。
 - 面板与核心以容器里的 root 运行（证书 HTTP-01 验证要监听 80 端口），数据目录 0700；具名卷和绑定挂载（`./data:/data`）都能用，不用手动 `chown`。从旧版本（曾以 uid 10001 运行）升级时，旧数据照常可读。
 
 ### 环境变量
