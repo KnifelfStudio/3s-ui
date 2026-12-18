@@ -35,7 +35,7 @@ func newDiagSource(t *testing.T, s *inboundStack) diagSource {
 	if err != nil {
 		t.Fatal(err)
 	}
-	certs, magic, err := newCertService(s.db, s.cfg.DataDir, box, nil, nil, log)
+	certs, magic, err := newCertService(s.db, s.cfg.DataDir, box, nil, nil, nil, log)
 	if err != nil {
 		t.Fatal(err)
 	}

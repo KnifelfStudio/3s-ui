@@ -82,6 +82,8 @@ type Config struct {
 	// DNSProviders 是可用的 DNS 提供商；零值取注册表（DNSProviders()），测试可以换成假的。
 	DNSProviders []DNSProviderSpec
 	Now          func() time.Time // 零值取 time.Now
+	// CheckHTTPPort 在保存设置、HTTP-01 端口变了时调用，返回错误说明这个端口不能用（被面板或入站占着）；证书模块不认识这些，由装配的一方给。可选。
+	CheckHTTPPort func(ctx context.Context, port int) error
 }
 
 // Service 是证书的增删改查与托管：增删在这里，签发结果由 Run 消费 Backend 的事件后写回。
@@ -164,6 +166,17 @@ func (s *Service) Settings(ctx context.Context) (Settings, error) {
 func (s *Service) UpdateSettings(ctx context.Context, v Settings) (Settings, error) {
 	if err := v.Normalize(); err != nil {
 		return Settings{}, err
+	}
+	if s.cfg.CheckHTTPPort != nil {
+		cur, err := s.Settings(ctx)
+		if err != nil {
+			return Settings{}, err
+		}
+		if v.HTTPPort != cur.HTTPPort {
+			if err := s.cfg.CheckHTTPPort(ctx, v.HTTPPort); err != nil {
+				return Settings{}, invalid("%v", err)
+			}
+		}
 	}
 	if err := s.configure(ctx, v); err != nil {
 		return Settings{}, err

@@ -40,7 +40,7 @@ func TestCertWiring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc, magic, err := newCertService(db, cfg.DataDir, box, nil, nil, log)
+	svc, magic, err := newCertService(db, cfg.DataDir, box, nil, nil, nil, log)
 	if err != nil || svc == nil {
 		t.Fatalf("newCertService: %v", err)
 	}

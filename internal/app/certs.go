@@ -29,6 +29,28 @@ func certHTTPPort(ctx context.Context, db *store.DB) (int, error) {
 	return s.HTTPPort, nil
 }
 
+// checkCertHTTPPort 确认 HTTP-01 验证能改用 port：不是面板（含已保存、重启后才生效的端口）、核心接口或入站的端口。
+// 验证期间 certmagic 要临时监听它，被占用签发就会失败。
+func checkCertHTTPPort(ctx context.Context, db *store.DB, port int, reserved []int) error {
+	taken := slices.Clone(reserved)
+	saved, err := savedPanelPort(ctx, db)
+	if err != nil {
+		return err
+	}
+	taken = append(taken, saved...)
+	inbounds, err := store.NewInbounds(db).List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, in := range inbounds {
+		taken = append(taken, in.Port)
+	}
+	if slices.Contains(taken, port) {
+		return fmt.Errorf("port %d is already used by the panel or an inbound", port)
+	}
+	return nil
+}
+
 // secretKeyFile 是加密第三方凭据（DNS 提供商的 API Token、定时备份的口令与目标凭据）的主密钥文件名，在数据目录里，首次启动时生成。
 // 备份与迁移数据目录时必须连它一起带走，否则库里的凭据全部作废（要重新填）。
 const secretKeyFile = "secret.key"
@@ -45,13 +67,18 @@ func newSecretBox(dataDir string) (*secret.Box, error) {
 // newCertService 组装证书模块：证书落盘在数据目录的 certs/（只有面板进程能读，不经任何 HTTP 路由），上传的证书在它的 custom/ 下。
 // 返回的 Magic 在 Service.Run 退出时会被关闭；调用方也 defer 一次 Close（幂等），让 Run 没来得及启动的出错路径不留下续签协程。
 // alert 收到签发或续签失败与恢复（告警用，3.6），可以为 nil。
-func newCertService(db *store.DB, dataDir string, box *secret.Box, obs cert.Observer, alert func(cert.Cert, bool), log *slog.Logger) (*cert.Service, *cert.Magic, error) {
+// reserved 是面板自己占着的端口（面板、统计、Clash API）：HTTP-01 端口不能与它们或入站重合，nil 表示不检查（测试）。
+func newCertService(db *store.DB, dataDir string, box *secret.Box, obs cert.Observer, alert func(cert.Cert, bool), reserved []int, log *slog.Logger) (*cert.Service, *cert.Magic, error) {
 	dir := filepath.Join(dataDir, "certs")
 	magic, err := cert.NewMagic(dir, log)
 	if err != nil {
 		return nil, nil, fmt.Errorf("cert storage: %w", err)
 	}
-	svc, err := cert.NewService(cert.Config{Store: store.NewCerts(db), Backend: magic, Secrets: box, Dir: dir, Observer: obs, Alert: alert, Log: log})
+	cfg := cert.Config{Store: store.NewCerts(db), Backend: magic, Secrets: box, Dir: dir, Observer: obs, Alert: alert, Log: log}
+	if reserved != nil {
+		cfg.CheckHTTPPort = func(ctx context.Context, port int) error { return checkCertHTTPPort(ctx, db, port, reserved) }
+	}
+	svc, err := cert.NewService(cfg)
 	if err != nil {
 		magic.Close()
 		return nil, nil, fmt.Errorf("cert service: %w", err)

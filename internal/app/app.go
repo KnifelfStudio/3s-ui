@@ -204,7 +204,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 		return err
 	}
 	link := newCertLink(db, coreMgr, log)
-	certSvc, certMagic, err := newCertService(db, cfg.DataDir, box, link, certAlert(notifier), log)
+	certSvc, certMagic, err := newCertService(db, cfg.DataDir, box, link, certAlert(notifier), []int{panelPort, statsPort, clashPort}, log)
 	if err != nil {
 		return err
 	}

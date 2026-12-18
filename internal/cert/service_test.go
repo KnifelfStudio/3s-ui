@@ -533,6 +533,36 @@ func TestUpdateSettings(t *testing.T) {
 	}
 }
 
+// HTTP-01 端口改了时问装配方它能不能用；没改的不问（旧设置里的端口已经在用，不该因为别的字段被拒绝）。
+func TestUpdateSettingsChecksHTTPPort(t *testing.T) {
+	ctx := context.Background()
+	fx := newFixture(t, nil)
+	var asked []int
+	fx.svc.cfg.CheckHTTPPort = func(_ context.Context, port int) error {
+		asked = append(asked, port)
+		if port == 9527 {
+			return errors.New("port 9527 is already used by the panel or an inbound")
+		}
+		return nil
+	}
+	in := Settings{Email: "me@example.com", Agreed: true}
+	if _, err := fx.svc.UpdateSettings(ctx, in); err != nil || len(asked) != 0 {
+		t.Fatalf("unchanged port: err %v, asked %v", err, asked)
+	}
+	in.HTTPPort = 9527
+	var ie *InputError
+	if _, err := fx.svc.UpdateSettings(ctx, in); !errors.As(err, &ie) {
+		t.Fatalf("err = %v, want InputError", err)
+	}
+	if got, _ := fx.svc.Settings(ctx); got.HTTPPort != DefaultHTTPPort {
+		t.Errorf("a rejected port was saved: %+v", got)
+	}
+	in.HTTPPort = 8080
+	if _, err := fx.svc.UpdateSettings(ctx, in); err != nil {
+		t.Fatalf("free port: %v", err)
+	}
+}
+
 // Run 启动时恢复托管，之后把后端事件写回；ctx 取消即停并关闭后端。
 func TestRun(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
