@@ -55,7 +55,12 @@ const notice = ref('') // 重置订阅地址之后的说明
 const confirmReset = ref<number | null>(null)
 const resetting = ref(false)
 
+// 请求序号：关闭、再打开别的用户时，上一次的慢响应回来也不能盖掉当前结果（标题是 B，内容却是别人的订阅）。
+let fetchSeq = 0
+
 watch(open, (isOpen) => {
+  fetchSeq++
+  loading.value = false
   result.value = null
   error.value = ''
   notice.value = ''
@@ -67,14 +72,16 @@ watch(open, (isOpen) => {
 })
 
 async function fetchLinks() {
+  const seq = ++fetchSeq
   loading.value = true
   error.value = ''
   try {
-    result.value = await fetchShareLinks(props.userIds)
+    const links = await fetchShareLinks(props.userIds)
+    if (seq === fetchSeq) result.value = links
   } catch (e) {
-    error.value = errorText(e)
+    if (seq === fetchSeq) error.value = errorText(e)
   } finally {
-    loading.value = false
+    if (seq === fetchSeq) loading.value = false
   }
 }
 
@@ -82,13 +89,15 @@ async function fetchLinks() {
 async function reset(u: UserLinks) {
   resetting.value = true
   error.value = ''
+  const seq = fetchSeq
   try {
     await resetSubscription(u.user_id)
+    if (seq !== fetchSeq) return // 重置期间对话框关过了：状态已清，不再往里写
     confirmReset.value = null
     await fetchLinks()
     notice.value = t('share.resetDone', { name: u.name })
   } catch (e) {
-    error.value = errorText(e)
+    if (seq === fetchSeq) error.value = errorText(e)
   } finally {
     resetting.value = false
   }
