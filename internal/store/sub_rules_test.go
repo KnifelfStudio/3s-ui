@@ -9,25 +9,93 @@ import (
 	"github.com/knifelf/3s-ui/internal/rules"
 )
 
-// 默认行用 SQL 灌进库（schema.sql），内容必须等于 rules.Table()：
-// "恢复默认"用 Table()，新库用 SQL，两边不一致用户就会看到两张不同的"默认表"。
+// 默认行用 SQL 灌进库（schema.sql 与 upgrade/2.sql 各一份），内容必须等于 rules.Table()：
+// "恢复默认"用 Table()，新库与升级后的库用 SQL，两边不一致用户就会看到两张不同的"默认表"。
+// 升级的两种起点都要覆盖：v1.0.1 的库（没有 sub_rules）与之后直接建的版本 1 库（已有，不能被重复灌入或覆盖）。
 func TestSubRulesSeedMatchesTable(t *testing.T) {
 	ctx := context.Background()
 	fresh := openTemp(t)
 	if err := fresh.Init(ctx); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := NewSubRules(fresh).List(ctx)
+	v101 := openTemp(t)
+	if _, err := v101.ExecContext(ctx, schemaV1SQL); err != nil {
+		t.Fatal(err)
+	}
+	if err := v101.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// 版本 1 的新结构：把新库的版本号退回 1，再升一次。
+	v1new := openTemp(t)
+	if err := v1new.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v1new.ExecContext(ctx, "DELETE FROM sub_rules WHERE type = 'GEOIP'; PRAGMA user_version = 1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := v1new.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for name, db := range map[string]*DB{"fresh": fresh, "v1.0.1": v101} {
+		t.Run(name, func(t *testing.T) {
+			rows, err := NewSubRules(db).List(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := rules.Table()
+			if len(rows) != len(want) {
+				t.Fatalf("%d rows, want %d", len(rows), len(want))
+			}
+			for i, r := range rows {
+				if r.Entry() != want[i] || !r.Enabled {
+					t.Errorf("row %d = %+v, want %+v enabled", i, r, want[i])
+				}
+			}
+		})
+	}
+	// 已有 sub_rules 的库升级时保持管理员改过的内容，不补默认行。
+	rows, err := NewSubRules(v1new).List(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := rules.Table()
-	if len(rows) != len(want) {
-		t.Fatalf("%d rows, want %d", len(rows), len(want))
+	if len(rows) != len(rules.Table())-2 {
+		t.Errorf("upgrade of a v1 database with sub_rules changed it: %d rows", len(rows))
 	}
-	for i, r := range rows {
-		if r.Entry() != want[i] || !r.Enabled {
-			t.Errorf("row %d = %+v, want %+v enabled", i, r, want[i])
+}
+
+// v1.0.1 的库里「面板对外地址」等旧键升级后迁成面板基础域名，旧键清掉；已经没有旧键的库不受影响。
+func TestUpgradeMigratesPanelSettings(t *testing.T) {
+	ctx := context.Background()
+	db := openTemp(t)
+	if _, err := db.ExecContext(ctx, schemaV1SQL); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES
+		('panel.public_url', 'https://Panel.Example.com:9527'), ('core.binary_path', '/opt/sing-box'), ('panel.https_cert', '1')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	rows, err := db.QueryContext(ctx, "SELECT key, value FROM settings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			t.Fatal(err)
+		}
+		got[k] = v
+	}
+	if got["panel.domain"] != "panel.example.com" {
+		t.Errorf("panel.domain = %q, want panel.example.com", got["panel.domain"])
+	}
+	for _, k := range []string{"panel.public_url", "core.binary_path", "panel.https_cert"} {
+		if _, ok := got[k]; ok {
+			t.Errorf("old key %s survived the upgrade", k)
 		}
 	}
 }

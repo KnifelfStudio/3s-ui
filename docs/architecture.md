@@ -69,7 +69,7 @@
 | route_rules | 路由规则：`position`（顺序，重排时整体改写）、`name`（备注）、`enabled`、`match`（一列 JSON，结构见 `internal/route` 的 `Match`；入站与用户按 id，用户条件在配置里是 `auth_user: <用户名称>`）、`action`（route/reject）、`outbound`（tag，reject 时为空）；兜底出站记在 settings 的 `route.final`（缺省 direct）。引用的出站、入站与用户存在 JSON 里，删除（出站还有改 tag）时在事务里检查，被引用的 409 |
 | dns_servers | DNS 服务器：`tag`（唯一，即 sing-box 标签与引用名）、`type`（https/tls/udp/tcp）、`options`（一列 JSON，结构见 `internal/route` 的 `DNSOptions`；detour 按 tag 引用出站，domain_resolver 引用其他服务器）；内置的 local 与 fakeip 不在表里 |
 | dns_rules | DNS 规则：与 `route_rules` 同形（`position`、`name`、`enabled`、`match`、`action`），去向列是 `server`（DNS 服务器 tag，reject 时为空）；全局设置（兜底、策略、接管、FakeIP）是 settings 里一个键 `dns.settings`（JSON） |
-| sub_rules | 订阅的分流表（设置里的「订阅规则管理」）：`position`（顺序，重排时整体改写）、`type`（RULE-SET/DOMAIN/GEOIP/MATCH）、`value`（RULE-SET 是 Loyalsoldier 规则集名，MATCH 为空）、`target`（proxy/direct/reject）、`enabled`；`(type, value)` 唯一，都没有 CHECK，规则在 `rules.Service` 里校验。默认行由 `schema.sql` 灌入，必须等于 `rules.Table()`（`TestSubRulesSeedMatchesTable` 盯着，「恢复默认」用的就是 `Table()`）。恰有一行 `MATCH`（兜底）且在最后，不能关、不能删、不能挪，由 `rules.Service` 保证；读的一侧（`Service.Table`）对手工改库弄丢它也照样补上走代理的兜底。自定义规则不在这张表里，仍是 settings 的 `subscription.custom_rules`，永远排在表前面 |
+| sub_rules | 订阅的分流表（设置里的「订阅规则管理」）：`position`（顺序，重排时整体改写）、`type`（RULE-SET/DOMAIN/GEOIP/MATCH）、`value`（RULE-SET 是 Loyalsoldier 规则集名，MATCH 为空）、`target`（proxy/direct/reject）、`enabled`；`(type, value)` 唯一，都没有 CHECK，规则在 `rules.Service` 里校验。默认行由 `schema.sql` 与 `upgrade/2.sql` 灌入，必须等于 `rules.Table()`（`TestSubRulesSeedMatchesTable` 盯着，「恢复默认」用的就是 `Table()`）。恰有一行 `MATCH`（兜底）且在最后，不能关、不能删、不能挪，由 `rules.Service` 保证；读的一侧（`Service.Table`）对手工改库弄丢它也照样补上走代理的兜底。自定义规则不在这张表里，仍是 settings 的 `subscription.custom_rules`，永远排在表前面 |
 
 ## 关键流程：应用配置
 
@@ -292,7 +292,7 @@ web/src/
 面板默认监听 `0.0.0.0:9527`（端口是设置页里的「面板端口」，缺省 9527），直接访问即可用，不依赖前置代理。sing-box 的协议入站由 Docker host 网络直接对外暴露。入站不使用 80/443：
 
 - Hysteria2 的端口跳跃：入站的 `options.port_range`（如 `20000-30000,40000-40100`）写进分享链接与订阅，由 `portfwd` 在宿主机上用 nft（`nat prerouting` 的 `redirect`）转发到入站端口。转发由数据库推出，在入站每次写入时（`app.inboundTx`，先于 sing-box 的 Apply，nft 原子失败则整个写入回滚）与面板启动时整表重建；只有启用的入站有规则。转发只重定向 UDP，所以范围不能盖住其他 UDP 入站（Hysteria2、TUIC）的端口，也不能与其他入站的范围重叠（`inbound.checkHopRanges`），否则会截走它们的流量；面板自己的端口都是 TCP，可以被盖住。需要 nft 命令与 `CAP_NET_ADMIN`（compose 的 `cap_add`、systemd 单元的 `AmbientCapabilities`）；没用到端口跳跃时不调用 nft。
-- 面板和入站默认分配随机高端口，创建时检测冲突。
+- 入站默认分配随机高端口（面板端口缺省 9527），创建时检测冲突。
 - 入站的监听端口就是对外端口，不做端口映射。
 - 面板容器用 host 网络（入站端口由用户动态创建，无法预先映射）。面板监听地址缺省是所有地址、端口取设置里的面板端口（改后重启生效，`settings.Update` 保存前用 `app.checkPanelPort` 检查它不与入站、证书验证、核心接口的端口冲突且此刻能监听）；环境变量 `PANEL_LISTEN`（或 `-listen`）显式指定时原样用，端口随它，设置里的面板端口就被锁住（`port_locked`），只想本机可达就设成 `127.0.0.1:9527`。
 - 设置里有三项地址：`面板基础域名`（用户访问面板用的域名，订阅链接的前缀由它加面板端口推出，面板 HTTPS 的证书按它找）、`面板端口`，和 `节点地址`（分享链接与订阅里的节点地址，默认是服务器域名）。单个入站可以填自己的节点地址（套 CDN、换域名伪装时与别的入站不同），优先于全局的；留空沿用全局。
