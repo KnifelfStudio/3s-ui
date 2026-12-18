@@ -338,6 +338,10 @@ func (s *Service) Update(ctx context.Context, version string) error {
 	return nil
 }
 
+// Busy 报告是否有一次更新正在进行，或已经换上、正等着重启：这期间导入备份会和它抢同一次重启与同一份数据
+// （更新回滚时库换回快照而 secret.key 已是备份里的，加密的数据就全解不开了），备份模块据此拒绝导入。
+func (s *Service) Busy() bool { return s.busy.Load() }
+
 func (s *Service) progress(stage Stage) {
 	s.mu.Lock()
 	if s.op != nil {

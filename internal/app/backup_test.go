@@ -52,7 +52,7 @@ func startedPanel(t *testing.T, dir string, log *slog.Logger) (*store.DB, string
 
 func exportTo(t *testing.T, db *store.DB, dir, passphrase string, log *slog.Logger) string {
 	t.Helper()
-	svc, err := newBackupService(db, dir, nil, log)
+	svc, err := newBackupService(db, dir, nil, nil, log)
 	if err != nil {
 		t.Fatal(err)
 	}

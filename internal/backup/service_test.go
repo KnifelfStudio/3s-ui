@@ -196,6 +196,15 @@ func TestImportWhilePending(t *testing.T) {
 	}
 }
 
+// 面板正在自更新时导入备份会和它抢同一次重启，直接拒绝。
+func TestImportWhileUpdating(t *testing.T) {
+	svc := newTestService(t, t.TempDir(), nil)
+	svc.cfg.Blocked = func() bool { return true }
+	if _, err := svc.Import(context.Background(), strings.NewReader("x"), ""); !errors.Is(err, ErrBusy) {
+		t.Errorf("Import = %v, want ErrBusy", err)
+	}
+}
+
 // 导入前先把当前数据另存成 backups/pre-restore-*.tar.gz（本身是一份能导入的备份），只留最近几份。
 func TestImportSavesCurrentData(t *testing.T) {
 	src := newTestService(t, sourceData(t), fakeDB{"source db"})

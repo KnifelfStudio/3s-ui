@@ -46,6 +46,8 @@ type Config struct {
 	Prepare Preparer
 	// Restart 在备份就绪之后调用，让面板重启以换上它；nil 表示由调用方负责（命令行恢复）。
 	Restart func()
+	// Blocked 报告此刻是否不该换数据（面板正在自更新）；为 true 时 Import 返回 ErrBusy。可选。
+	Blocked func() bool
 	Log     *slog.Logger
 	Now     func() time.Time // 缺省 time.Now
 
@@ -205,7 +207,7 @@ func (s *Service) Import(ctx context.Context, r io.Reader, passphrase string) (R
 		return Restored{}, ErrBusy
 	}
 	defer s.mu.Unlock()
-	if Pending(s.cfg.DataDir) {
+	if Pending(s.cfg.DataDir) || (s.cfg.Blocked != nil && s.cfg.Blocked()) {
 		return Restored{}, ErrBusy
 	}
 	work, err := s.work()

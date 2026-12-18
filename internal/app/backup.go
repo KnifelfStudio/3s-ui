@@ -21,8 +21,9 @@ import (
 var ErrRestart = errors.New("panel restart requested")
 
 // newBackupService 组装备份模块。db 为 nil 表示没有当前数据库（命令行恢复到空的数据目录）。
-func newBackupService(db *store.DB, dataDir string, restart func(), log *slog.Logger) (*backup.Service, error) {
-	cfg := backup.Config{DataDir: dataDir, Prepare: prepareRestore, Restart: restart, Log: log}
+// blocked 报告面板是否正在自更新（见 backup.Config.Blocked），可以为 nil。
+func newBackupService(db *store.DB, dataDir string, restart func(), blocked func() bool, log *slog.Logger) (*backup.Service, error) {
+	cfg := backup.Config{DataDir: dataDir, Prepare: prepareRestore, Restart: restart, Blocked: blocked, Log: log}
 	if db != nil { // 不能把 nil 的 *store.DB 直接赋给接口：那是一个非 nil 的接口值
 		cfg.DB = db
 	}
@@ -95,7 +96,7 @@ func Restore(ctx context.Context, cfg config.Config, log *slog.Logger, out io.Wr
 		}
 		defer db.Close()
 	}
-	svc, err := newBackupService(db, cfg.DataDir, nil, log)
+	svc, err := newBackupService(db, cfg.DataDir, nil, nil, log)
 	if err != nil {
 		return err
 	}

@@ -209,7 +209,10 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 		return err
 	}
 	defer certMagic.Close()
-	backupSvc, err := newBackupService(db, cfg.DataDir, restart, log)
+	// 自更新服务在备份之后才建：这里先给闭包，建好再赋值（都在开始服务之前，没有并发）。
+	var panelUpdate *selfupdate.Service
+	updating := func() bool { return panelUpdate != nil && panelUpdate.Busy() }
+	backupSvc, err := newBackupService(db, cfg.DataDir, restart, updating, log)
 	if err != nil {
 		return err
 	}
@@ -225,7 +228,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 	if err != nil {
 		return err
 	}
-	panelUpdate, err := newPanelUpdate(db, cfg.DataDir, build, restart, log)
+	panelUpdate, err = newPanelUpdate(db, cfg.DataDir, build, restart, log)
 	if err != nil {
 		return err
 	}
