@@ -151,7 +151,7 @@
 
 规则集由面板缓存、经 `/sub/<令牌>/rules/<文件>` 提供给客户端，而不是让客户端直连上游：上游（GitHub）在大陆常被墙，客户端却要在连上代理之前下载它。分流表引用的是 Loyalsoldier/clash-rules 的规则集（目录 `rules.Catalog` 共 13 个，上游只有 yaml 文本；默认表用其中 11 个，`gfw`、`tld-not-cn` 管理员可以自己加）：`rules.Updater` 只下载分流表里启用的规则集（`rules.Service.RuleSets`，改了表经 `Changed()` 立即检查一次，所以新加的马上下载、关掉的不再更新），每天本地 3 点（缓存缺失时立即）下载 yaml，原样给 Clash，转成 sing-box 的源格式 JSON 后交给核心 `sing-box rule-set compile`（`core.Manager.Compile`）编成 srs；服务端路由规则引用的 geosite（同一批域名集）与 geoip（Loyalsoldier/geoip 的 srs）一并保鲜。失败只记日志、保留旧文件；yaml 已更新而编译失败时，下一小时用缓存的 yaml 重试，不重复下载。渲染时只有文件已缓存才引用某个规则集，下载地址以面板对外地址（见上）为前缀，没设置时用客户端拉订阅所用的源（`scheme://Host`，协议按 `r.TLS`/`X-Forwarded-Proto` 判断）；没缓存的省略对应的规则（Clash 表末尾的 `GEOIP` 用 mihomo 内置数据，国内流量仍直连），所以规则集的任何故障都不会让订阅失败。
 
-未验证：Clash 订阅没有用 mihomo 实测过（`mihomo -t`）；sing-box 订阅已用 1.14.7 的 `sing-box check` 通过，规则集用 `rule-set decompile` 确认能还原。
+未验证：Clash 订阅没有用 mihomo 实测过（`mihomo -t`）；sing-box 订阅已用 1.14.10 的 `sing-box check` 通过，规则集用 `rule-set decompile` 确认能还原。
 
 ## 关键流程：服务器状态
 
@@ -306,4 +306,4 @@ web/src/
 - 切换版本先用新核心 `check` 当前配置，再在一个事务里改版本记录并重启核心（锁顺序同配置 Apply），健康检查失败则整个回滚、用上一次运行的二进制拉起；保留最近 3 个版本。
 - 内置与升级的核心必须带 `with_v2ray_api` 编译 tag（流量统计依赖它），官方发行版不带，需要自己编译；面板用 `sing-box version` 的 `Tags:` 行检测，没有时流量不可用并在界面提示。升级时不带它的核心默认只安装不切换，要管理员显式接受；主路径是上传自编译的核心，发行版来源（GitHub 仓库与资产名模板）也可改成自己发布的仓库。
 - WireGuard 出站（Warp）要核心带 `with_wireguard`（用户态网络栈 `with_gvisor`，不建网卡、不需要 root），内置的自编译核心已带上；官方发行版本来就带（源码 `release/DEFAULT_BUILD_TAGS`）。核心不带时含 WireGuard 出站的写入被 `check` 拒绝（422 `config_rejected`，原话是没有编译 WireGuard），面板不另做能力探测。
-- Tor 出站：1.14.7 的核心总是编译了 `tor` 出站（`include/registry.go` 无条件注册；文档里的 `with_embedded_tor` 已没有对应代码），内嵌 tor 没有了，由核心拉起 PATH 里的外部 `tor`，所以不需要编译 tag，但镜像（`apk add tor`）与安装脚本（`ensure_tor`，尽力而为）要装它。`sing-box check` 不检查 tor 是否存在，缺 tor 时是核心启动失败、被 `Manager.Apply` 的健康检查回滚。`data_directory` 固定写相对路径 `tor`（按核心工作目录即 `<数据目录>/core/tor`），不写则每次启动都重新引导 Tor 网络。
+- Tor 出站：1.14 的核心（1.14.7、1.14.10 都核对过）总是编译了 `tor` 出站（`include/registry.go` 无条件注册；文档里的 `with_embedded_tor` 已没有对应代码），内嵌 tor 没有了，由核心拉起 PATH 里的外部 `tor`，所以不需要编译 tag，但镜像（`apk add tor`）与安装脚本（`ensure_tor`，尽力而为）要装它。`sing-box check` 不检查 tor 是否存在，缺 tor 时是核心启动失败、被 `Manager.Apply` 的健康检查回滚。`data_directory` 固定写相对路径 `tor`（按核心工作目录即 `<数据目录>/core/tor`），不写则每次启动都重新引导 Tor 网络。
