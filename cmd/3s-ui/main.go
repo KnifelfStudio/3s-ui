@@ -50,6 +50,11 @@ func main() {
 		log.Error("load config", "err", err)
 		os.Exit(2)
 	}
+	// 多出来的位置参数多半是子命令写错了（reset_admin）：不能当成"启动面板"，否则会在真实的数据目录上跑完整的启动流程。
+	if cmd == "" && len(cfg.Args) > 0 {
+		log.Error("unknown command", "command", cfg.Args[0], "usage", "3s-ui [flags] | reset-admin | restore ARCHIVE | version")
+		os.Exit(2)
+	}
 
 	// 打开数据库之前：回滚没能确认的面板更新，并转到数据目录里更新过的二进制（exec，不返回）；子命令同样转过去，
 	// 免得两个版本的二进制交替处理同一个数据目录。这次启动就是一次待确认的更新时，attempt 非 nil，由 app 在开始服务后确认。

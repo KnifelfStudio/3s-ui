@@ -73,6 +73,14 @@ func TestUpdateConfirms(t *testing.T) {
 	}
 }
 
+// 已经更新过一次的部署再更新：确认之后上一个版本的二进制（3s-ui.bak）也要清掉。
+func TestUpdateConfirmsRemovesPreviousBinary(t *testing.T) {
+	dataDir, _ := updateScenario{managed: "1.1.0", target: "1.2.0", mode: "ok"}.run(t)
+	if exists(filepath.Join(dataDir, dirName, bakName)) {
+		t.Errorf("%s left behind after a confirmed update", bakName)
+	}
+}
+
 func TestUpdateRollsBack(t *testing.T) {
 	tests := []struct {
 		name    string

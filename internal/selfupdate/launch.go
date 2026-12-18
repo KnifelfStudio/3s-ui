@@ -248,8 +248,11 @@ func (a *Attempt) confirm() error {
 	if err := writeResult(a.dir, Result{From: a.p.From, To: a.p.To, OK: true, At: time.Now().UTC()}); err != nil {
 		a.log.Warn("record the panel update result", "err", err)
 	}
-	if err := os.Remove(filepath.Join(a.dir, dbBakName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		a.log.Warn("remove the database snapshot taken before the update", "err", err)
+	// 上一个版本的二进制与库快照一样，确认之后就没用了（回滚只发生在确认之前）。
+	for _, name := range []string{dbBakName, bakName} {
+		if err := os.Remove(filepath.Join(a.dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			a.log.Warn("remove the leftover from before the update", "file", name, "err", err)
+		}
 	}
 	return nil
 }

@@ -63,7 +63,7 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 
 	fs := flag.NewFlagSet("3s-ui", flag.ContinueOnError)
 	fs.Usage = func() {
-		fmt.Fprintf(fs.Output(), "Usage:\n  3s-ui [flags]                  run the panel\n  3s-ui reset-admin [flags]      set a new random admin password, print it once, and exit\n  3s-ui restore [flags] ARCHIVE  stage a backup; it replaces the data when the panel starts next\n  3s-ui version                  print the version and exit\n\nFlags:\n")
+		fmt.Fprintf(fs.Output(), "Usage:\n  3s-ui [flags]                  run the panel\n  3s-ui reset-admin [flags]      reset the admin to the default credentials (admin/admin), revoke sessions and tokens, and exit\n  3s-ui restore [flags] ARCHIVE  stage a backup; it replaces the data when the panel starts next\n  3s-ui version                  print the version and exit\n\nFlags:\n")
 		fs.PrintDefaults()
 	}
 	fs.StringVar(&cfg.Listen, "listen", cfg.Listen, "panel listen address; default: all addresses on the panel port from the settings, 9527 at first ($"+envListen+")")
