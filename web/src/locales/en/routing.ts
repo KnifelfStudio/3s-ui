@@ -84,6 +84,11 @@ export default {
     noMatch: 'No outbounds match.',
     noun: 'outbound',
     tagHint: 'Lowercase letters, digits, - and _; route rules, groups and detours refer to it',
+    onionRule: {
+      label: 'Also add a .onion rule',
+      hint: 'Adds a route rule: connections to the domain suffix onion go through this outbound. Other traffic is unaffected',
+      failed: 'Outbound "{tag}" was created, but the .onion rule was not: {reason}. Add it on the Route rules page.',
+    },
     deleteTitle: 'Delete outbound',
     deleteWarning: '"{tag}" is used by {list} and cannot be deleted: point those to another outbound first.',
     deleteText: 'After deleting "{tag}", connections going through it are dropped. This cannot be undone.',

@@ -9,6 +9,7 @@ import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog.vue'
 import CoreNotInstalledAlert from '../components/CoreNotInstalledAlert.vue'
 import Notice from '../components/Notice.vue'
 import SectionCard from '../components/SectionCard.vue'
+import SwitchField from '../components/SwitchField.vue'
 import TagTable from '../components/TagTable.vue'
 import TypedFormDialog from '../components/TypedFormDialog.vue'
 import WarpDialog from '../components/WarpDialog.vue'
@@ -24,7 +25,10 @@ const dialogOpen = ref(false)
 const warpOpen = ref(false)
 const editing = ref<Outbound | null>(null)
 
+// 新建 Tor 出站时缺省顺手建好 .onion 的规则；每次打开都重新勾上。
+const onionRule = ref(true)
 function openCreate() {
+  onionRule.value = true
   editing.value = null
   dialogOpen.value = true
 }
@@ -34,7 +38,7 @@ function openEdit(o: Outbound) {
 }
 async function save(input: TypedInput, id: number | null) {
   const o = input as OutboundInput
-  if (id === null) await create(o)
+  if (id === null) await create(o, o.type === 'tor' && onionRule.value)
   else await update(id, o)
 }
 const candidates = (f: FormField, d: Draft<string>) => refCandidates(f, d as Draft, outbounds.value, catalog.value.builtin, editing.value?.id ?? null)
@@ -100,7 +104,11 @@ const confirmDelete = () => remove(deleteTarget.value!.id)
     :candidates="candidates"
     :used-by="editingUsedBy"
     :submit="save"
-  />
+  >
+    <template #extra="{ type, busy }">
+      <SwitchField v-if="type === 'tor' && !editing" v-model="onionRule" :label="t('outbounds.onionRule.label')" :description="t('outbounds.onionRule.hint')" :disabled="busy" />
+    </template>
+  </TypedFormDialog>
 
   <WarpDialog v-model="warpOpen" :register="registerWarp" :create="create" />
 

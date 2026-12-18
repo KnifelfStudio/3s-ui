@@ -149,6 +149,9 @@ async function save() {
               </FormField>
             </template>
 
+            <!-- 调用方在新建时追加的项（如 Tor 出站的"同时添加 .onion 规则"）；不属于类型的字段定义，所以不进草稿 -->
+            <slot v-if="tab === 'basic'" name="extra" :type="draft.type" :busy="busy" />
+
             <template v-for="f in fields" :key="`${draft.type}.${f.id}`">
               <SwitchField v-if="f.kind === 'bool'" :model-value="draft.values[f.id] === true" :label="label(f)" :description="f.hint" :disabled="busy" @update:model-value="set(f.id, $event)" />
               <FormField v-else v-slot="{ id, describedby }" :label="label(f)" :description="description(f)">

@@ -88,6 +88,11 @@ export default {
     noMatch: '没有符合条件的出站。',
     noun: '出站',
     tagHint: '小写字母、数字、- 和 _；路由规则、分组与前置出站按它引用',
+    onionRule: {
+      label: '同时添加 .onion 规则',
+      hint: '加一条路由规则：域名后缀 onion 的连接走这个出站。其余流量不受影响',
+      failed: '出站「{tag}」已创建，但 .onion 规则没有建成：{reason}。到「路由规则」页手动添加。',
+    },
     deleteTitle: '删除出站',
     deleteWarning: '「{tag}」正被 {list} 引用，删不掉：先把这些地方改到别的出站。',
     deleteText: '删除「{tag}」后，经它出去的连接会断开，且无法恢复。',

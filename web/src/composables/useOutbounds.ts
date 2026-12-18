@@ -2,7 +2,9 @@ import { computed, ref } from 'vue'
 import { listDnsServers, type DnsServer } from '../api/dns'
 import { errorText } from '../api/errors'
 import * as api from '../api/outbounds'
-import { getRouteSettings, listRouteRules, type RouteRule } from '../api/routeRules'
+import { toast } from 'vue-sonner'
+import { createRouteRule, getRouteSettings, listRouteRules, type RouteRule } from '../api/routeRules'
+import { t } from '../i18n'
 import { localizeTypes } from '../utils/backendText'
 import type { OutboundRefs } from '../utils/outbounds'
 
@@ -44,9 +46,18 @@ export function useOutbounds() {
 
   const refs = computed<OutboundRefs>(() => ({ outbounds: outbounds.value, rules: rules.value, final: final.value, dnsServers: dnsServers.value }))
 
-  async function create(input: api.OutboundInput) {
+  // onionRule：同时建一条"域名后缀 onion → 这个出站"的规则（Tor 出站几乎只为访问 .onion）。
+  // 两次请求不是原子的，但出站没人引用时不承载流量，所以规则失败只留下一个闲置出站：提示去路由页补，不让整个创建失败（重试会撞上标签重复）。
+  async function create(input: api.OutboundInput, onionRule = false) {
     const created = await api.createOutbound(input)
     outbounds.value = [...outbounds.value, created]
+    if (!onionRule) return
+    try {
+      const rule = await createRouteRule({ name: `.onion → ${created.tag}`, match: { domain_suffix: ['onion'] }, action: 'route', outbound: created.tag })
+      rules.value = [...rules.value, rule]
+    } catch (e) {
+      toast.error(t('outbounds.onionRule.failed', { tag: created.tag, reason: errorText(e) }))
+    }
   }
 
   async function registerWarp(tag: string, acceptTerms: boolean) {
