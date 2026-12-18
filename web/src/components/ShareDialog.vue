@@ -11,6 +11,7 @@ import { errorText } from '../api/errors'
 import { absoluteUrl, fetchShareLinks, type UserLinks } from '../api/share'
 import { resetSubscription } from '../api/users'
 import { t } from '../i18n'
+import { downloadText } from '../utils/download'
 import { PROTOCOL_LABELS } from '../utils/inbounds'
 import { formatUrl, SUBSCRIPTION_FORMATS } from '../utils/subscription'
 import CopyButton from './CopyButton.vue'
@@ -112,14 +113,7 @@ const exportText = computed(() =>
     .join('\n\n') + '\n',
 )
 
-function download() {
-  const url = URL.createObjectURL(new Blob([exportText.value], { type: 'text/plain;charset=utf-8' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = 'share-links.txt'
-  a.click()
-  URL.revokeObjectURL(url)
-}
+const download = () => downloadText(exportText.value, 'share-links.txt')
 </script>
 
 <template>

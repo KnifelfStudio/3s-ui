@@ -65,6 +65,21 @@ describe('usePolling', () => {
     expect(load).toHaveBeenCalledTimes(2)
   })
 
+  it('请求在途时手动 refresh 不丢：回来之后补一次，拿到改动之后的数据', async () => {
+    const { load, finish } = slowLoad()
+    const { refresh } = mountPolling(load)
+    void refresh()
+    void refresh() // 多次合并成一次补读
+    expect(load).toHaveBeenCalledTimes(1)
+
+    finish()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(load).toHaveBeenCalledTimes(2)
+    finish()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
   it('请求抛错也要放开防重入，不能把后面的轮询卡死', async () => {
     // 约定是 load 自己处理错误；这里只确认即使它没处理，防重入标志也会复位。
     const load = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('boom')).mockResolvedValue(undefined)

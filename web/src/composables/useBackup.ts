@@ -2,6 +2,7 @@ import { onBeforeUnmount } from 'vue'
 import * as api from '../api/backup'
 import { setUnauthorizedHold } from '../api/client'
 import { dispositionFilename } from '../utils/backup'
+import { downloadBlob } from '../utils/download'
 
 /** 备份与恢复弹窗的导出与导入。 */
 export function useBackup() {
@@ -9,13 +10,7 @@ export function useBackup() {
   async function exportNow(passphrase: string): Promise<string> {
     const { blob, disposition } = await api.exportBackup(passphrase)
     const name = dispositionFilename(disposition, passphrase ? '3s-ui-backup.tar.gz.enc' : '3s-ui-backup.tar.gz')
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = name
-    a.click()
-    // 立即释放在个别浏览器里会让下载落空，稍等片刻再放。
-    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    downloadBlob(blob, name)
     return name
   }
 

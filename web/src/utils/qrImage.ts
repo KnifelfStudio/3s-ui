@@ -1,3 +1,5 @@
+import { downloadBlob } from './download'
+
 /**
  * 把 SVG 二维码画成白底 PNG。SVG 里的 currentColor 独立成图时就是黑色，白底由 canvas 铺。
  * 加载、绘制、导出任何一步失败都返回 null，调用方什么也不做。
@@ -24,16 +26,6 @@ export async function svgToPngBlob(svg: SVGSVGElement, size: number): Promise<Bl
   } finally {
     URL.revokeObjectURL(url)
   }
-}
-
-/** 经临时 <a download> 保存文件。 */
-export function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
 }
 
 /**

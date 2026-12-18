@@ -13,6 +13,7 @@ import SectionCard from './SectionCard.vue'
 import StatusTag from './StatusTag.vue'
 import { useLogStream, type StreamState } from '../composables/useLogStream'
 import { t } from '../i18n'
+import { downloadText } from '../utils/download'
 import { LEVEL_LABELS, LOG_LEVELS, logText } from '../utils/logs'
 
 // 总览「日志」弹窗的内容：实时日志与日志级别。弹窗关闭即卸载，useLogStream 在卸载时断开 SSE，不留后台连接。
@@ -34,12 +35,7 @@ const STATE_COLORS: Record<StreamState, string> = { connecting: 'secondary', liv
 const text = computed(() => logText(lines.value))
 
 function download() {
-  const url = URL.createObjectURL(new Blob([text.value + '\n'], { type: 'text/plain;charset=utf-8' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `3s-ui-${source.value}-${new Date().toISOString().replace(/[:.]/g, '-')}.log`
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  downloadText(text.value + '\n', `3s-ui-${source.value}-${new Date().toISOString().replace(/[:.]/g, '-')}.log`)
 }
 </script>
 
