@@ -107,7 +107,7 @@ func (s *Service) Create(ctx context.Context, in Inbound) (Inbound, error) {
 			return fmt.Errorf("list inbounds: %w", err)
 		}
 		if in.Port == 0 {
-			if in.Port, err = s.pickPort(all, reserved); err != nil {
+			if in.Port, err = s.pickPort(all, reserved, in.ListensUDP()); err != nil {
 				return err
 			}
 		}
@@ -301,7 +301,7 @@ func checkConflicts(all []Inbound, in Inbound, reserved []int) error {
 	return checkHopRanges(all, in)
 }
 
-// checkHopRanges 保证端口跳跃的转发不会截走别人的端口。转发只重定向 UDP，所以只有监听 UDP 的入站（Hysteria2、TUIC）
+// checkHopRanges 保证端口跳跃的转发不会截走别人的端口。转发只重定向 UDP，所以只有监听 UDP 的入站（Hysteria2、TUIC、Naive 的 QUIC）
 // 会被盖住：in 的范围不能盖住它们的端口，别人的范围也不能盖住 in 的端口（in 是 UDP 时）；
 // 范围之间不能重叠（nft 的同一条链里先匹配者生效，另一个悄悄失效）。
 // 面板自己的端口（面板、统计接口、Clash API、证书验证）都是 TCP，不受影响，所以范围可以盖住它们。
@@ -312,10 +312,10 @@ func checkHopRanges(all []Inbound, in Inbound) error {
 		if other.ID == in.ID {
 			continue
 		}
-		if in.Network() == "udp" && containsPort(other.Options.PortRanges(), in.Port) {
+		if in.ListensUDP() && containsPort(other.Options.PortRanges(), in.Port) {
 			return &ConflictError{Msg: fmt.Sprintf("port %d is inside the port hopping range of inbound %q", in.Port, other.Name)}
 		}
-		if other.Network() == "udp" && containsPort(mine, other.Port) {
+		if other.ListensUDP() && containsPort(mine, other.Port) {
 			return &ConflictError{Msg: fmt.Sprintf("port hopping range covers UDP port %d of inbound %q", other.Port, other.Name)}
 		}
 		for _, a := range mine {
@@ -334,11 +334,14 @@ func containsPort(ranges [][2]int, p int) bool {
 }
 
 // pickPort 随机挑一个既不在已有入站里、也不是面板端口、且本机当前空闲的端口。
-func (s *Service) pickPort(all []Inbound, reserved []int) (int, error) {
+// udp 为真（新入站监听 UDP）时还要避开已有入站的端口跳跃范围，否则它一定被 checkHopRanges 以 409 拒绝。
+func (s *Service) pickPort(all []Inbound, reserved []int, udp bool) (int, error) {
 	lo, hi := s.cfg.PortRange[0], s.cfg.PortRange[1]
 	for range autoPortTries {
 		p := lo + rand.IntN(hi-lo+1)
-		if slices.Contains(reserved, p) || slices.ContainsFunc(all, func(in Inbound) bool { return in.Port == p }) {
+		if slices.Contains(reserved, p) || slices.ContainsFunc(all, func(in Inbound) bool {
+			return in.Port == p || (udp && containsPort(in.Options.PortRanges(), p))
+		}) {
 			continue
 		}
 		if s.cfg.PortFree(p) {

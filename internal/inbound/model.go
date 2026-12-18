@@ -284,6 +284,10 @@ func (in Inbound) Network() string {
 	return "tcp"
 }
 
+// ListensUDP 说明入站是否监听 UDP 端口：比 Network 宽，Naive 的 QUIC 也算（Naive 总带 TLS），
+// 端口跳跃的转发会截走落在范围里的 UDP 端口，所以冲突检查要认它。
+func (in Inbound) ListensUDP() bool { return in.Network() == "udp" || in.Protocol == Naive }
+
 // PortRanges 是 PortRange 拆开后的 [起, 止] 列表。PortRange 已经过规范化，这里不再校验。
 func (o Options) PortRanges() [][2]int {
 	var out [][2]int

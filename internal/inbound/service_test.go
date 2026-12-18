@@ -396,6 +396,48 @@ func TestAutoPortAvoidsTakenReservedAndBusyPorts(t *testing.T) {
 	}
 }
 
+// UDP 入站自动选端口时要避开别人的端口跳跃范围；TCP 入站不受转发影响，可以落在范围里。
+func TestAutoPortAvoidsHoppingRangesForUDP(t *testing.T) {
+	f := newFixture(t, func(c *inbound.Config) {
+		c.PortRange = [2]int{10, 13}
+		c.Reserved = nil
+	})
+	ctx := context.Background()
+	hy := inbound.Inbound{Name: "hy", Protocol: inbound.Hysteria2, Port: 9,
+		TLS: inbound.TLS{Mode: inbound.TLSCert, CertificatePath: "/c", KeyPath: "/k"}, Options: inbound.Options{PortRange: "10-12"}}
+	if _, err := f.svc.Create(ctx, hy); err != nil {
+		t.Fatal(err)
+	}
+	for range 20 { // 随机挑选：多试几次，只有 13 不在范围里
+		got, err := f.svc.Create(ctx, inbound.Inbound{Name: "tuic", Protocol: inbound.TUIC,
+			TLS: inbound.TLS{Mode: inbound.TLSCert, CertificatePath: "/c", KeyPath: "/k"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Port != 13 {
+			t.Fatalf("auto port = %d, want 13 (10-12 is another inbound's hopping range)", got.Port)
+		}
+		if err := f.svc.Delete(ctx, got.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Naive 带 QUIC，同样监听 UDP：别人的端口跳跃范围不能盖住它的端口。
+func TestNaivePortInsideHoppingRangeIsRejected(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	tls := inbound.TLS{Mode: inbound.TLSCert, CertificatePath: "/c", KeyPath: "/k"}
+	if _, err := f.svc.Create(ctx, inbound.Inbound{Name: "hy", Protocol: inbound.Hysteria2, Port: 23456, TLS: tls, Options: inbound.Options{PortRange: "30000-31000"}}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.svc.Create(ctx, inbound.Inbound{Name: "naive", Protocol: inbound.Naive, Port: 30500, TLS: tls})
+	var ce *inbound.ConflictError
+	if !errors.As(err, &ce) || !strings.Contains(err.Error(), "inside the port hopping range") {
+		t.Fatalf("err = %v, want a ConflictError about the hopping range", err)
+	}
+}
+
 func TestNewServiceRequiresDependencies(t *testing.T) {
 	if _, err := inbound.NewService(inbound.Config{}); err == nil {
 		t.Error("NewService accepted an empty config")
