@@ -151,6 +151,22 @@ func TestLogin(t *testing.T) {
 	}
 }
 
+// 密码哈希的并发名额用完时直接 429，不排队；名额释放后恢复。
+func TestLoginRejectsWhenHashSlotsAreBusy(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	release := auth.FillHashSlots(e.svc)
+	_, err := e.svc.Login(ctx, testIP, e.creds.Username, e.creds.Password, "")
+	var rl *auth.RateLimitedError
+	if !errors.As(err, &rl) {
+		t.Fatalf("login with busy slots = %v, want RateLimitedError", err)
+	}
+	release()
+	if _, err := e.svc.Login(ctx, netip.MustParseAddr("198.51.100.9"), e.creds.Username, e.creds.Password, ""); err != nil {
+		t.Errorf("login after the slots were released: %v", err)
+	}
+}
+
 func TestLoginRateLimit(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)

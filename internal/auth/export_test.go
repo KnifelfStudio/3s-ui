@@ -10,3 +10,15 @@ func TOTPCodeAt(secretB32 string, at time.Time) string {
 	}
 	return hotp(secret, uint64(at.Unix()/totpPeriod), totpDigits)
 }
+
+// FillHashSlots 占满密码哈希的并发名额，返回释放它们的函数。
+func FillHashSlots(s *Service) (release func()) {
+	for range cap(s.hashSlots) {
+		s.hashSlots <- struct{}{}
+	}
+	return func() {
+		for range cap(s.hashSlots) {
+			<-s.hashSlots
+		}
+	}
+}

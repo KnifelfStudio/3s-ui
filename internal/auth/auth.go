@@ -163,8 +163,31 @@ type Service struct {
 	tokens   TokenStore
 	tx       TxRunner // 需要"改管理员 + 改会话"一起生效的操作用它
 	limiter  *Limiter
-	log      *slog.Logger
-	now      func() time.Time
+	// hashSlots 限制同时进行的密码哈希数：argon2 每次占 19 MiB，按 IP 的限速挡不住大量不同来源（如一个 IPv6 /64 之外的分散请求），
+	// 小内存的 VPS 会被登录请求撑爆。名额满了先短暂排队，排不上就 429。
+	hashSlots chan struct{}
+	log       *slog.Logger
+	now       func() time.Time
+}
+
+// maxConcurrentHashes 够一个管理员正常登录，又把哈希的内存封顶在几十 MiB。
+// hashWait 是等名额的上限：正常的并发登录很快排完，超时说明正在被灌，直接 429。
+const (
+	maxConcurrentHashes = 4
+	hashWait            = 3 * time.Second
+)
+
+func (s *Service) acquireHash(ctx context.Context) error {
+	t := time.NewTimer(hashWait)
+	defer t.Stop()
+	select {
+	case s.hashSlots <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return &RateLimitedError{RetryAfter: hashWait}
+	}
 }
 
 // NewService 构造 Service。now 为 nil 时用 time.Now；测试通过它控制会话的过期。
@@ -172,7 +195,7 @@ func NewService(admins AdminStore, sessions SessionStore, tokens TokenStore, tx 
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{admins: admins, sessions: sessions, tokens: tokens, tx: tx, limiter: limiter, log: log, now: now}
+	return &Service{admins: admins, sessions: sessions, tokens: tokens, tx: tx, limiter: limiter, hashSlots: make(chan struct{}, maxConcurrentHashes), log: log, now: now}
 }
 
 // allow 在校验登录凭据之前调用：先把这次尝试记为一次失败，来源已被封禁则直接拒绝。凭据全部通过后由调用方 Reset。
@@ -206,7 +229,12 @@ func (s *Service) Login(ctx context.Context, ip netip.Addr, username, password, 
 	// 用户名和密码都要比，且不因用户名不对而跳过哈希：
 	// 否则响应时间会泄露"用户名是否正确"。
 	userOK := subtle.ConstantTimeCompare([]byte(username), []byte(admin.Username)) == 1
+	if err := s.acquireHash(ctx); err != nil {
+		s.log.Warn("login rejected: too many password hashes in flight", "ip", ip)
+		return Issued{}, err
+	}
 	passOK, err := VerifyPassword(admin.PasswordHash, password)
+	<-s.hashSlots
 	if err != nil {
 		return Issued{}, fmt.Errorf("verify password: %w", err)
 	}
