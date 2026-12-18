@@ -118,7 +118,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 	if err != nil {
 		return err
 	}
-	notifyCtx, stopNotify := context.WithCancel(ctx)
+	// 脱离 SIGTERM 的取消：它们只由各自的 defer 停止，次序才是上面写的那样（核心停了通知才停；采集器在核心之前补读）。
+	notifyCtx, stopNotify := context.WithCancel(context.WithoutCancel(ctx))
 	notifyDone := make(chan struct{})
 	go func() { defer close(notifyDone); notifier.Run(notifyCtx) }()
 	defer func() { stopNotify(); <-notifyDone }()
@@ -312,7 +313,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, level *slog.L
 	go func() { defer close(versionsDone); coreVersions.Run(versionsCtx) }()
 	defer func() { stopVersions(); <-versionsDone }()
 	// 采集器停止时会再读一次，所以必须在核心停止之前结束：defer 后进先出，这一条比上面停核心的那条后注册，先执行。
-	collectCtx, stopCollect := context.WithCancel(ctx)
+	// 同样脱离 SIGTERM：否则它在收到信号的瞬间就读完最后一次，之后 HTTP 关闭那几秒里核心照常转发的流量就没人入账了。
+	collectCtx, stopCollect := context.WithCancel(context.WithoutCancel(ctx))
 	collectDone := make(chan struct{})
 	go func() { defer close(collectDone); collector.Run(collectCtx) }()
 	defer func() { stopCollect(); <-collectDone }()
