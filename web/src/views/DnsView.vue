@@ -125,7 +125,12 @@ function askPreset() {
   <div class="flex flex-col gap-4">
     <p class="text-sm text-muted-foreground">{{ t('dns.intro') }}</p>
 
-    <Notice v-if="loadError" tone="error">{{ loadError }}</Notice>
+    <Notice v-if="loadError" tone="error">
+      {{ loadError }}
+      <template #action>
+        <Button type="button" variant="outline" size="sm" @click="dns.load()">{{ t('common.retry') }}</Button>
+      </template>
+    </Notice>
     <Notice v-if="actionError" tone="error" closable @close="actionError = ''">{{ actionError }}</Notice>
 
     <template v-if="loaded">

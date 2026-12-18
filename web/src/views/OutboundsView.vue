@@ -63,7 +63,12 @@ const confirmDelete = () => remove(deleteTarget.value!.id)
     <CoreNotInstalledAlert />
     <p class="text-sm text-muted-foreground">{{ t('outbounds.intro') }}</p>
 
-    <Notice v-if="loadError" tone="error">{{ loadError }}</Notice>
+    <Notice v-if="loadError" tone="error">
+      {{ loadError }}
+      <template #action>
+        <Button type="button" variant="outline" size="sm" @click="load()">{{ t('common.retry') }}</Button>
+      </template>
+    </Notice>
 
     <SectionCard v-if="loaded">
       <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">

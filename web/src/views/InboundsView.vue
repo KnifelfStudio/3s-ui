@@ -186,7 +186,12 @@ async function submitDelete() {
 
 <template>
   <div class="flex flex-col gap-4 p-4 md:p-6">
-    <Notice v-if="loadError" tone="error">{{ loadError }}</Notice>
+    <Notice v-if="loadError" tone="error">
+      {{ loadError }}
+      <template #action>
+        <Button type="button" variant="outline" size="sm" @click="load()">{{ t('common.retry') }}</Button>
+      </template>
+    </Notice>
     <Notice v-if="actionError" tone="error" closable @close="actionError = ''">{{ actionError }}</Notice>
 
     <InboundHealthBanner :report="report" :load-error="healthError" :recheck-error="recheckError" :checking="checking" :node-host="nodeHost" :inbounds="inbounds" @recheck="recheck" />

@@ -83,7 +83,10 @@ export function useUsers() {
   let timer: ReturnType<typeof setInterval> | undefined
   onMounted(() => {
     timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void Promise.all([refreshUsers(), refreshTraffic()])
+      if (document.visibilityState !== 'visible') return
+      // 首次加载没成功时（面板刚重启、网络抖动）整个页面是空的：定时器改为重试完整的加载，成功后才转入只刷新用户与流量。
+      if (!loaded.value) void load()
+      else void Promise.all([refreshUsers(), refreshTraffic()])
     }, POLL_MS)
   })
   onBeforeUnmount(() => clearInterval(timer))
