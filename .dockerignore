@@ -7,7 +7,10 @@ data
 docs/*
 !docs/embed.go
 !docs/guide.md
-web/node_modules
+**/node_modules
+.claude
+.crush
+.idea
 web/dist
 *.db
 .env*

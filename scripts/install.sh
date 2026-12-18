@@ -16,6 +16,18 @@ SERVICE_USER=3s-ui
 : "${CONF_DIR:=/etc/3s-ui}"
 : "${UNIT_DIR:=/etc/systemd/system}"
 : "${INSTALL_BASE_URL:=}"
+# apt 装包时不弹交互提示（tzdata 之类会卡住 curl | sh）。
+export DEBIAN_FRONTEND=noninteractive
+
+# 经管道（curl … | sh）运行时 $0 是 sh 而不是脚本文件，所以用法写在函数里，不从文件头抄。
+usage() {
+	cat <<'MSG'
+Usage:
+  INSTALL_BASE_URL=https://example/releases/latest sh install.sh   download 3s-ui-linux-<arch>.tar.gz and its .sha256 from that https URL
+  sh install.sh --tarball ./3s-ui-linux-amd64.tar.gz               use a local package (from make release), no download
+Run it again to upgrade; data and /etc/3s-ui/3s-ui.env are kept.
+MSG
+}
 
 log() { printf '==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -54,7 +66,7 @@ ensure_tor() {
 	if command -v dnf >/dev/null 2>&1; then
 		dnf install -y tor
 	elif command -v apt-get >/dev/null 2>&1; then
-		apt-get install -y tor
+		apt-get update -qq && apt-get install -y tor
 	else
 		false
 	fi || log "warning: could not install tor; install it yourself (Rocky: enable EPEL first) before using a Tor outbound"
@@ -78,8 +90,8 @@ fetch_package() {
 		cp "$tarball" "$work/pkg.tar.gz"
 	else
 		[ -n "$INSTALL_BASE_URL" ] || die "set INSTALL_BASE_URL (where 3s-ui-linux-<arch>.tar.gz is hosted) or pass --tarball FILE"
-		# 包与 .sha256 来自同一处：明文 http 下中间人能把两者一起换掉，校验就等于没有。
-		case "$INSTALL_BASE_URL" in https://*) ;; *) die "INSTALL_BASE_URL must be an https:// URL" ;; esac
+		# 包与 .sha256 来自同一处：明文 http 下中间人能把两者一起换掉，校验就等于没有。file:// 是本机文件（测试用）。
+		case "$INSTALL_BASE_URL" in https://* | file://*) ;; *) die "INSTALL_BASE_URL must be an https:// URL" ;; esac
 		name="3s-ui-linux-$(detect_arch).tar.gz"
 		log "downloading $INSTALL_BASE_URL/$name"
 		curl -fsSL --retry 3 -o "$work/$name" "$INSTALL_BASE_URL/$name"
@@ -173,7 +185,7 @@ main() {
 	while [ $# -gt 0 ]; do
 		case "$1" in
 		--tarball) [ $# -ge 2 ] || die "--tarball needs a file"; tarball=$2; shift 2 ;;
-		-h | --help) sed -n '2,10p' "$0"; exit 0 ;;
+		-h | --help) usage; exit 0 ;;
 		*) die "unknown argument: $1 (try --help)" ;;
 		esac
 	done

@@ -70,6 +70,7 @@ INSTALL_BASE_URL=file://$t/srv run >/dev/null 2>&1 || fail "download install fai
 echo tampered >>"$t/srv/3s-ui-linux-amd64.tar.gz"
 if INSTALL_BASE_URL=file://$t/srv run >/dev/null 2>&1; then fail "tampered package was installed"; fi
 if run >/dev/null 2>&1; then fail "ran without a package source"; fi
+if INSTALL_BASE_URL=http://example.invalid/srv run >/dev/null 2>&1; then fail "downloaded over plain http"; fi
 
 # 4. 其他拒绝：非 root、包缺文件
 if FAKE_UID=1000 run --tarball "$t/v2.tar.gz" >/dev/null 2>&1; then fail "ran as non-root"; fi

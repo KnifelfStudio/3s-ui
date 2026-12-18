@@ -1,8 +1,10 @@
 name: ci
 
-# PR 与发版都跑 make test（gofmt、vet、Go 测试、前端类型检查与单元测试）；docker.yml 复用它，测试不过不发布镜像。
+# PR、推送 main 与发版都跑 make test（gofmt、vet、Go 测试、前端类型检查与单元测试）；docker.yml 复用它，测试不过不发布镜像。
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_call:
 
 jobs:

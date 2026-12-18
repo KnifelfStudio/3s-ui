@@ -12,6 +12,9 @@ services:
     # 不用端口跳跃可以去掉；去掉后设了端口跳跃的入站会保存失败。
     cap_add:
       - NET_ADMIN
+    # 容器里的进程（含 sing-box、tor）不能经 setuid 程序提权。
+    security_opt:
+      - no-new-privileges:true
     environment:
       # 面板的监听地址：不设就监听所有地址，端口取面板设置页里的「面板端口」（缺省 9527，防火墙里放行它）。
       # 只想本机可达才设成 127.0.0.1:9527；设了之后设置页里的端口不再起作用。

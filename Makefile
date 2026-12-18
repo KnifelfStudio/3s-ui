@@ -1,5 +1,5 @@
 BIN := bin/3s-ui
-GO_FILES := cmd internal web/embed.go
+GO_FILES := cmd internal web/embed.go docs/embed.go
 
 # 面板要求的 sing-box 核心：官方发行版没有编译 V2Ray API（with_v2ray_api），而按用户统计流量只能靠它，
 # 所以要自己编译。其余 tag 是七种入站的需要：QUIC（Hysteria2、TUIC、Naive）、uTLS（Reality）；
@@ -37,7 +37,7 @@ dev-web:
 	cd web && npm run dev
 
 # Go 包只列自己的目录：./... 会走进 web/node_modules，某个 npm 包带的 Go 文件出问题就会拖垮 vet 与测试。
-GO_PKGS := ./cmd/... ./internal/... ./web
+GO_PKGS := ./cmd/... ./internal/... ./web ./docs
 
 # Go 测试全部带 -race：限速器、会话、核心的守护与重启、Telegram 轮询都是并发代码，auth 还有专门的 race_test.go，
 # 只有加了 -race 它们才真正被检查（需要 cgo，即本机有 C 编译器）。
