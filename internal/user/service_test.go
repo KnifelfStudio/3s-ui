@@ -165,6 +165,7 @@ func TestCreateValidation(t *testing.T) {
 		{"long name", user.Input{Name: strings.Repeat("长", 65)}, "name"},
 		// 名称是 sing-box 里的用户名，流量计数器用 ">>>" 分段、连接日志用 "[名称]" 包着，见 normalize。
 		{"stats separator in name", user.Input{Name: "a>>>b"}, "name"},
+		{"colon in name breaks Naive basic auth", user.Input{Name: "a:b"}, "name"},
 		{"log bracket in name", user.Input{Name: "a]b"}, "name"},
 		{"control character in name", user.Input{Name: "a\tb"}, "name"},
 		{"negative quota", user.Input{Name: "x", QuotaBytes: -1}, "quota"},

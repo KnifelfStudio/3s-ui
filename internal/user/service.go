@@ -293,8 +293,9 @@ func normalize(in *Input) error {
 	}
 	// 名称原样写进 sing-box 配置当用户名，流量统计（计数器 "user>>>名称>>>traffic>>>uplink"）与
 	// 在线连接（日志里的 "[名称] inbound connection"）再按它对回用户，所以这两处的分隔符不能出现在名称里。
-	if strings.Contains(in.Name, ">>>") || strings.Contains(in.Name, "]") || strings.ContainsFunc(in.Name, unicode.IsControl) {
-		return invalid("name must not contain \">>>\", \"]\" or control characters")
+	// ":" 也不行：Naive 是 HTTP Basic 认证，"用户名:密码" 里的第一个冒号是分隔符，含冒号的用户名永远认证失败。
+	if strings.Contains(in.Name, ">>>") || strings.ContainsAny(in.Name, "]:") || strings.ContainsFunc(in.Name, unicode.IsControl) {
+		return invalid("name must not contain \">>>\", \"]\", \":\" or control characters")
 	}
 	if in.QuotaBytes < 0 {
 		return invalid("quota must not be negative")
