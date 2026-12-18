@@ -29,6 +29,13 @@ func checkRefs(o Outbound, others []Outbound) error {
 			return invalid(fmt.Sprintf("outbound %q does not exist", t))
 		}
 	}
+	// 前置出站是空的直连（内置的 direct 或没填任何参数的直连出站）时 sing-box 启动才拒绝，check 通过，所以也在这里拦住；
+	// 想直连就把前置出站留空。
+	if d := o.Options.Detour; d != "" {
+		if d == BuiltinDirect || slices.ContainsFunc(others, func(x Outbound) bool { return x.Tag == d && emptyDirect(x) }) {
+			return invalid(fmt.Sprintf("detour %q is a direct outbound without options; leave the detour empty to connect directly", d))
+		}
+	}
 	if cycle := findCycle(append(slices.Clone(others), o)); cycle != nil {
 		return invalid("outbounds would form a loop: " + strings.Join(cycle, " -> "))
 	}
@@ -140,6 +147,21 @@ func dnsDetourReferrers(ctx context.Context, st Store, tag string) ([]string, er
 	for _, s := range all {
 		if s.Options.Detour == tag {
 			out = append(out, fmt.Sprintf("DNS server %q (detour)", s.Tag))
+		}
+	}
+	return out, nil
+}
+
+// detourReferrers 是经这个出站连接的其他出站（detour），不含分组成员：成员是空直连没有问题。
+func detourReferrers(ctx context.Context, st Store, tag string) ([]string, error) {
+	all, err := st.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list outbounds: %w", err)
+	}
+	var out []string
+	for _, o := range all {
+		if o.Options.Detour == tag {
+			out = append(out, fmt.Sprintf("outbound %q (detour)", o.Tag))
 		}
 	}
 	return out, nil

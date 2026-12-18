@@ -42,7 +42,7 @@ func TestFindCycle(t *testing.T) {
 }
 
 func TestCheckRefs(t *testing.T) {
-	others := []Outbound{socks("a", ""), group("g", "a")}
+	others := []Outbound{socks("a", ""), group("g", "a"), {Tag: "d", Type: Direct}, {Tag: "d2", Type: Direct, Options: Options{BindInterface: "eth0"}}}
 	tests := []struct {
 		name string
 		o    Outbound
@@ -51,6 +51,11 @@ func TestCheckRefs(t *testing.T) {
 		{"existing detour", socks("b", "a"), ""},
 		{"builtin member", group("g2", "direct", "a", "g"), ""},
 		{"missing detour", socks("b", "nope"), `"nope" does not exist`},
+		// sing-box 拒绝空的直连出站当前置，但 check 不查，启动才报。
+		{"builtin direct as detour", socks("b", "direct"), "leave the detour empty"},
+		{"empty direct as detour", socks("b", "d"), "leave the detour empty"},
+		{"bound direct as detour", socks("b", "d2"), ""},
+		{"empty direct as member", group("g2", "d"), ""},
 		{"missing member", group("g2", "a", "zz"), `"zz" does not exist`},
 		{"self", socks("b", "b"), "loop: b -> b"},
 		// a 改成以 g 为前置，而 g 的成员是 a。

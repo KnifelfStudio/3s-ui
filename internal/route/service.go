@@ -138,6 +138,11 @@ func (s *Service) Update(ctx context.Context, id int64, o Outbound) (Outbound, e
 			if err != nil {
 				return err
 			}
+			outRefs, err := detourReferrers(ctx, st, o.Tag)
+			if err != nil {
+				return err
+			}
+			refs = append(refs, outRefs...)
 			if len(refs) > 0 {
 				return invalid(fmt.Sprintf("%s connects through this outbound; sing-box refuses an empty direct outbound as a detour, so keep an exit address or interface, or clear the detour there", strings.Join(refs, ", ")))
 			}
