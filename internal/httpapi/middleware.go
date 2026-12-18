@@ -22,8 +22,8 @@ const contentSecurityPolicy = "default-src 'self'; " +
 // securityHeaders 给所有响应加上基础防护头。no-referrer 尤其重要：
 // 面板路径就是 URL 的一部分，不能经 Referer 泄露给外部链接。
 //
-// 没加 HSTS：它按主机名生效、不分端口，一旦在面板上开过 HTTPS 再关掉（设置页的开关），同一主机名上
-// 的 HTTP 访问（包括面板自己的 9527 与订阅）会被浏览器长期拒绝，而这个开关是运行时可以随时切的。
+// 没加 HSTS：它按主机名生效、不分端口，面板的 HTTPS 与明文共用一个端口、又随证书的有无切换（证书过期或删掉就退回明文），
+// 一旦在这个主机名上发过 HSTS，同一主机名上的 HTTP 访问（包括面板自己的端口与订阅）会被浏览器长期拒绝。
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()

@@ -280,16 +280,14 @@ func (s *server) panel() http.Handler {
 	api.Handle("POST /api/v1/users/{id}/subscription/reset", s.requireSession(s.handleResetSubscription))
 	api.Handle("GET /api/v1/subscription/custom-rules", s.requireAuth(s.handleGetCustomRules))
 	api.Handle("PUT /api/v1/subscription/custom-rules", s.requireSession(s.handleUpdateCustomRules))
+	// 分流模板：里面没有凭据，令牌也可以读（requireAuth）；改动会改变所有用户订阅里的分流，与设置一样只认登录会话
+	// （不导出凭据，最坏是把分流改乱，改回来即可）。改动不进 sing-box 服务端配置，不重启核心。
 	api.Handle("GET /api/v1/subscription/templates/{format}", s.requireAuth(s.handleGetSubscriptionTemplate))
 	api.Handle("PUT /api/v1/subscription/templates/{format}", s.requireSession(s.handleUpdateSubscriptionTemplate))
 	// 设置与分享链接：只认登录会话。分享链接里是用户的凭据（见 handleShareLinks）。
 	api.Handle("GET /api/v1/settings", s.requireSession(s.handleGetSettings))
 	api.Handle("PUT /api/v1/settings", s.requireSession(s.handleUpdateSettings))
 	api.Handle("POST /api/v1/share-links", s.requireSession(s.handleShareLinks))
-	// 面板自身的 HTTPS：只认登录会话（它改变面板的访问方式）。
-	// 没有并进 /settings：那个 PUT 是整体替换，开着别的旧页面保存一次就会把 HTTPS 关掉；而且它另有状态要显示（重启面板后生效）。
-	// 分流模板：里面没有凭据，令牌也可以读（requireAuth）；改动会改变所有用户订阅里的分流，与设置一样只认登录会话
-	// （不导出凭据，最坏是把分流改乱，改回来即可）。改动不进 sing-box 服务端配置，不重启核心。
 	// 证书：读取令牌也可以（requireAuth，里面只有域名、状态、到期与文件路径，没有私钥内容）。
 	// 申请、续签与删除、ACME 设置只认登录会话：申请与续签会让服务器对外发起 ACME 请求并临时监听端口，删除会清掉磁盘上的证书文件，
 	// 邮箱与服务条款的同意也该由人来做。
@@ -330,8 +328,6 @@ func (s *server) panel() http.Handler {
 	api.Handle("GET /api/v1/logs/stream", s.requireSession(s.handleLogStream))
 	api.Handle("GET /api/v1/logs/settings", s.requireSession(s.handleGetLogSettings))
 	api.Handle("PUT /api/v1/logs/settings", s.requireSession(s.handleUpdateLogSettings))
-	// 核心模板：只认登录会话（读取也是）。保存会重启核心、断开所有连接，模板还能让核心做它支持的事（日志写到哪个文件、
-	// 缓存文件放哪里……），模板里也可能有密钥；与改核心路径、日志级别同理，没有让脚本调它的理由。
 	api.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, &httpError{http.StatusNotFound, "not_found", "no such API endpoint"})
 	})
