@@ -97,6 +97,9 @@ type Event struct {
 	// Recovered 是恢复通知：只在同一个 Key 发出过告警之后才发，发了就清掉它的冷却，下一次出事立即能再告警。
 	Recovered bool
 	At        time.Time // 零值取 Emit 的时刻
+
+	tries   int       // 已经发送失败的次数，见 Service.flush
+	retryAt time.Time // 下次重试的时刻
 }
 
 func (e Event) key() string {

@@ -276,6 +276,40 @@ func TestFlushFailure(t *testing.T) {
 	}
 }
 
+// 发送失败的告警按退避重试，通道恢复后补发；次数用完放弃；恢复通知不重试。
+func TestFailedAlertIsRetried(t *testing.T) {
+	f := newFixture(t)
+	f.enable(t)
+	f.ch.err = errors.New("network down")
+	f.svc.Emit(Event{Kind: KindBackupFailed, Title: "b"})
+	f.flush()
+	if f.svc.requeueDue() {
+		t.Fatal("retry released before its backoff elapsed")
+	}
+	f.ch.err = nil
+	f.clock.Advance(retryStep)
+	if !f.svc.requeueDue() {
+		t.Fatal("retry not released after the backoff")
+	}
+	f.flush()
+	if got := f.ch.titles(); len(got) != 1 {
+		t.Errorf("sent %v, want the alert delivered once after the channel came back", got)
+	}
+
+	f.ch.err = errors.New("still down")
+	f.svc.Emit(Event{Kind: KindBackupFailed, Key: "k", Title: "c"})
+	f.flush()
+	for range maxTries {
+		f.clock.Advance(maxTries * retryStep)
+		if f.svc.requeueDue() {
+			f.flush()
+		}
+	}
+	if f.svc.requeueDue() || len(f.svc.retry) != 0 || f.svc.status.Dropped != 1 {
+		t.Errorf("retry=%d dropped=%d, want the alert dropped after %d failed tries", len(f.svc.retry), f.svc.status.Dropped, maxTries)
+	}
+}
+
 func TestUpdateNoEcho(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)

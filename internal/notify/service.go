@@ -52,6 +52,10 @@ const (
 	sendTimeout   = time.Minute     // 一条消息，含通道自己的重试
 	flushTimeout  = 3 * time.Second // 面板关闭时尽力发完队列里剩下的
 	testEvery     = time.Minute     // 测试消息的频率上限
+	// 告警发送失败（通道临时不通）后的重试：第 n 次失败后等 n*retryStep，最多失败 maxTries 次就放弃。
+	// 告警大多是"一次性"的（资源越线、到期提醒已记录、证书续签失败），丢了就再也不会有，所以值得多试几次。
+	retryStep = 30 * time.Second
+	maxTries  = 5
 )
 
 // Service 保存设置、接收事件并发送。
@@ -60,6 +64,7 @@ type Service struct {
 
 	mu       sync.Mutex // 保护 queue、status、lastTest
 	queue    []Event
+	retry    []Event // 发送失败、等下一轮 resourceEvery 再试的告警
 	status   Status
 	lastTest time.Time // 最近一次测试消息
 	kick     chan struct{}
@@ -129,6 +134,9 @@ func (s *Service) Run(ctx context.Context) {
 			s.flush(ctx, sendFail)
 		case <-res.C:
 			s.checkResources(ctx)
+			if s.requeueDue() {
+				s.flush(ctx, sendFail)
+			}
 		case <-s.changed:
 			dl.Reset(0)
 		case <-dl.C:
@@ -178,10 +186,43 @@ func (s *Service) flush(ctx context.Context, fail *faillog.Reporter) {
 			if err == nil || ev.Recovered {
 				s.gate.done(key, ev.Recovered, now)
 			}
+			if err != nil && !ev.Recovered {
+				s.scheduleRetry(ev, now)
+			}
 			s.record(err)
 			fail.Report(err)
 		}
 	}
+}
+
+// scheduleRetry 把发送失败的告警放进重试队列，次数用完就放弃（计入 Dropped）。恢复通知不重试：它只是"事情过去了"，晚了没有意义。
+func (s *Service) scheduleRetry(ev Event, now time.Time) {
+	ev.tries++
+	ev.retryAt = now.Add(time.Duration(ev.tries) * retryStep)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ev.tries >= maxTries || len(s.retry) >= queueSize {
+		s.status.Dropped++
+		return
+	}
+	s.retry = append(s.retry, ev)
+}
+
+// requeueDue 把到时间的重试放回发送队列，报告有没有放回。
+func (s *Service) requeueDue() bool {
+	now := s.cfg.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	moved := false
+	s.retry = slices.DeleteFunc(s.retry, func(ev Event) bool {
+		if ev.retryAt.After(now) {
+			return false
+		}
+		s.queue = append(s.queue, ev)
+		moved = true
+		return true
+	})
+	return moved
 }
 
 // message 排版：前缀标出轻重与恢复，末尾是事件发生的时间。
