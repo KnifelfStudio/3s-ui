@@ -492,13 +492,31 @@ func (s *Service) report(ev Event) bool {
 }
 
 // save 写回状态，写成了返回 true；记录已被删除不算错误（迟到的事件）。
+// 写库失败（多半是别的写事务占着锁超过了 busy_timeout）时隔几秒再试：这条事件不会重来，丢了记录就一直停在 issuing。
 func (s *Service) save(ctx context.Context, c Cert) bool {
-	err := s.cfg.Store.UpdateState(ctx, c)
+	var err error
+retry:
+	for i := 1; ; i++ {
+		err = s.cfg.Store.UpdateState(ctx, c)
+		if err == nil || errors.Is(err, ErrNotFound) || i == saveAttempts {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			break retry
+		case <-time.After(saveRetryDelay):
+		}
+	}
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		s.cfg.Log.Error("save certificate state", "domain", c.Domain, "err", err)
 	}
 	return err == nil
 }
+
+const (
+	saveAttempts   = 3
+	saveRetryDelay = 2 * time.Second
+)
 
 // saveObtained 写回签发成功的结果，写进库之后才通知 Observer：它会按库里的状态重新生成 sing-box 配置。
 func (s *Service) saveObtained(ctx context.Context, c Cert) bool {

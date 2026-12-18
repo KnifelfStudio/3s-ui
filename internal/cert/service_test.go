@@ -21,6 +21,7 @@ type fakeStore struct {
 	settings *Settings
 	creds    map[string][]byte  // 提供商 id → 密文
 	using    map[int64][]string // 证书 id → 引用它的入站名称
+	failNext int                // UpdateState 接下来失败的次数（模拟写锁被占）
 }
 
 func (f *fakeStore) List(context.Context) ([]Cert, error) {
@@ -68,6 +69,10 @@ func (f *fakeStore) Create(_ context.Context, c Cert) (Cert, error) {
 func (f *fakeStore) UpdateState(_ context.Context, c Cert) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.failNext > 0 {
+		f.failNext--
+		return errors.New("database is locked")
+	}
 	if i, ok := f.find(func(x Cert) bool { return x.ID == c.ID }); ok {
 		f.certs[i] = c
 		return nil
@@ -456,6 +461,18 @@ func TestHandleObtainedWithoutFiles(t *testing.T) {
 	}
 	if ids, _ := fx.seen.got(); len(ids) != 0 {
 		t.Errorf("observer notified of a failure: %v", ids)
+	}
+}
+
+// 写库遇到瞬时失败（写锁被占）时重试，事件不会重来，丢了记录就停在 issuing。
+func TestHandleRetriesSavingState(t *testing.T) {
+	ctx := context.Background()
+	fx := newFixture(t, &readyConf)
+	c, _ := fx.svc.Create(ctx, NewCert{Domain: "a.example.com"})
+	fx.store.failNext = 1
+	fx.svc.handle(ctx, Event{Kind: EventObtaining, Domain: "a.example.com"})
+	if got, _ := fx.svc.Get(ctx, c.ID); got.Status != StatusIssuing {
+		t.Errorf("status = %v after one failed write, want issuing from the retry", got.Status)
 	}
 }
 
