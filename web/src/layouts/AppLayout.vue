@@ -68,7 +68,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </Button>
       </header>
       <PanelUpdateBanner />
-      <router-view />
+      <!-- 默认凭据没改掉之前不挂页面：它们的请求全会得到 403，改完之后也不会重新加载 -->
+      <router-view v-if="!mustChange" />
     </SidebarInset>
     <DiagnosticsDock />
     <CommandPalette />
