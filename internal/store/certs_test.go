@@ -220,6 +220,8 @@ func TestPanelHTTPSCertFor(t *testing.T) {
 	for _, c := range []cert.Cert{
 		{Domain: "*.example.com", Challenge: cert.ChallengeDNS01, Status: cert.StatusIssued, CertFile: "/d/w.crt", KeyFile: "/d/w.key"},
 		{Domain: "panel.example.com", Challenge: cert.ChallengeDNS01, Status: cert.StatusFailed, CertFile: "/d/f.crt", KeyFile: "/d/f.key"},
+		// 已过期的证书不会被选中。
+		{Domain: "old.example.com", Challenge: cert.ChallengeDNS01, Status: cert.StatusIssued, CertFile: "/d/o.crt", KeyFile: "/d/o.key", NotAfter: time.Now().Add(-time.Hour)},
 	} {
 		c.CreatedAt = time.Unix(1, 0)
 		if _, err := certs.Create(ctx, c); err != nil {
@@ -234,6 +236,7 @@ func TestPanelHTTPSCertFor(t *testing.T) {
 		{"panel.example.com", "*.example.com"}, // 精确域名那张没签发成功，退到泛域名
 		{"example.com", ""},
 		{"a.b.example.com", ""},
+		{"old.example.com", "*.example.com"}, // 精确域名那张过期了，退到泛域名
 	} {
 		got, ok, err := p.CertFor(ctx, tt.host)
 		if err != nil || ok != (tt.want != "") || got.Domain != tt.want {
