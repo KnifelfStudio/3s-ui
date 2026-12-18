@@ -23,10 +23,14 @@ const (
 	// 但标签与出站同一个命名空间、可以被规则、分组、detour 当出站引用（实测 1.14.4），所以在面板里仍是出站的一种，
 	// 只是 core.Builder 把它写进 endpoints。
 	WireGuard Type = "wireguard"
+	// Tor 由 sing-box 拉起外部的 tor 进程（核心 1.14 起总是编译了它，不需要 tag，但机器上要装 tor），只转发 TCP。
+	Tor Type = "tor"
 )
 
 // Types 按界面展示的顺序返回所有类型。
-func Types() []Type { return []Type{SOCKS, HTTP, Shadowsocks, WireGuard, Selector, URLTest, Direct} }
+func Types() []Type {
+	return []Type{SOCKS, HTTP, Shadowsocks, WireGuard, Tor, Selector, URLTest, Direct}
+}
 
 // BuiltinDirect 是面板内置的直连出站，不在库里、不能改也不能删，其他出站可以引用它（分组成员）。
 // core.Builder 总把它写成配置里的第一个出站：没有路由规则命中时 sing-box 把流量交给第一个出站，

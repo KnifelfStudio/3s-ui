@@ -114,6 +114,8 @@ var specs = map[Type]spec{
 		{ID: "allowed_ips", Label: "允许的地址段", Kind: KindList, Advanced: true, Hint: "缺省 0.0.0.0/0, ::/0，即全部流量"},
 		{ID: "mtu", Label: "MTU", Kind: KindNumber, Advanced: true, Hint: fmt.Sprint(defaultMTU)},
 		{ID: "reserved", Label: "Reserved", Kind: KindText, Advanced: true, Hint: "Warp 的 client_id：3 个 0-255 的数（如 12,34,56）或它的 base64"}}, check: checkWireGuard},
+	Tor: {name: "Tor", fields: []Field{
+		{ID: "detour", Label: "前置出站", Kind: KindOutbound, Advanced: true, Hint: "tor 先经这个出站再连入 Tor 网络（本机网络封锁 Tor 时用）"}}, check: checkTor},
 	Direct: {name: "直连", fields: []Field{
 		{ID: "inet4_bind_address", Label: "IPv4 出口地址", Kind: KindText, Hint: "本机的 IPv4 地址，多 IP 的服务器选出口用"},
 		{ID: "inet6_bind_address", Label: "IPv6 出口地址", Kind: KindText, Hint: "本机的 IPv6 地址"},
@@ -273,6 +275,14 @@ func checkShadowsocks(o *Options) error {
 		if k, err := base64.StdEncoding.DecodeString(part); err != nil || len(k) != keyLen {
 			return invalid(fmt.Sprintf("%s needs a base64-encoded %d-byte key as the password (e.g. from `sing-box generate rand --base64 %d`)", o.Method, keyLen, keyLen))
 		}
+	}
+	return nil
+}
+
+// checkTor 只有前置出站一项：tor 的其余参数用缺省（数据目录由 core 定，见 torOutbound）。
+func checkTor(o *Options) error {
+	if o.Detour != "" && !validTag(o.Detour) {
+		return invalid(fmt.Sprintf("detour %q is not a valid outbound tag", o.Detour))
 	}
 	return nil
 }

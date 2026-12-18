@@ -44,8 +44,9 @@ RUN GOOS=$TARGETOS GOARCH=$TARGETARCH GOARM=${TARGETVARIANT#v} CGO_ENABLED=0 go 
 
 FROM alpine:3.22
 # tzdata：配额的重置日按 TZ 的本地零点算；ca-certificates：核心与后续的证书/更新请求要校验对端；
-# nftables：Hysteria2 端口跳跃的端口转发（需要容器带 NET_ADMIN，见 compose.yaml）。
-RUN apk add --no-cache ca-certificates tzdata nftables \
+# nftables：Hysteria2 端口跳跃的端口转发（需要容器带 NET_ADMIN，见 compose.yaml）；
+# tor：Tor 出站由核心拉起它（核心里没有内置 Tor，只认 PATH 里的 tor 命令）。
+RUN apk add --no-cache ca-certificates tzdata nftables tor \
     && install -d -m 0700 /data
 COPY --from=panel /out/3s-ui /usr/local/bin/3s-ui
 # 内置核心只是"初始版本"：入口脚本在数据卷里还没有核心时才复制，之后的升级与回滚只动数据卷。

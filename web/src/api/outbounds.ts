@@ -1,6 +1,6 @@
 import { request } from './client'
 
-export type OutboundType = 'socks' | 'http' | 'shadowsocks' | 'wireguard' | 'selector' | 'urltest' | 'direct'
+export type OutboundType = 'socks' | 'http' | 'shadowsocks' | 'wireguard' | 'tor' | 'selector' | 'urltest' | 'direct'
 
 /** 各类型的参数；哪种类型有哪些字段由 OutboundTypeInfo.fields 决定，表单按它渲染。 */
 export interface OutboundOptions {

@@ -37,6 +37,8 @@ var allOutbounds = []route.Outbound{
 	{Tag: "auto", Type: route.URLTest, Options: route.Options{Members: []string{"ss2022", "ss-aead", "pick"}}},
 	{Tag: "out-v4", Type: route.Direct, Options: route.Options{Inet4Bind: "127.0.0.1", Inet6Bind: "::1"}},
 	{Tag: "out-plain", Type: route.Direct},
+	{Tag: "tor", Type: route.Tor},
+	{Tag: "tor-chain", Type: route.Tor, Options: route.Options{Detour: "socks-plain"}},
 }
 
 // seedOutbounds 规范化后写进库，就像经 route.Service 创建的那样。
@@ -84,6 +86,8 @@ func TestBuilderOutbounds(t *testing.T) {
 		{"type": "urltest", "tag": "auto", "outbounds": []any{"ss2022", "ss-aead", "pick"}, "url": "https://www.gstatic.com/generate_204", "interval": "180s", "tolerance": 50.0},
 		{"type": "direct", "tag": "out-v4", "inet4_bind_address": "127.0.0.1", "inet6_bind_address": "::1"},
 		{"type": "direct", "tag": "out-plain"},
+		{"type": "tor", "tag": "tor", "data_directory": "tor"},
+		{"type": "tor", "tag": "tor-chain", "data_directory": "tor", "detour": "socks-plain"},
 	}
 	if len(doc.Outbounds) != len(want) {
 		t.Fatalf("got %d outbounds, want %d:\n%s", len(doc.Outbounds), len(want), out)

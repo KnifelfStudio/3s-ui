@@ -12,7 +12,7 @@
 - **订阅**：Clash Meta、sing-box、v2ray 三种格式，按 User-Agent 自动识别，带剩余流量头与内置分流；分享链接与二维码
 - **流量与状态**：按用户的流量统计与趋势图、服务器状态、在线连接（可断开）、入站端口健康检查
 - **证书**：基于 certmagic 自动申请与续签，支持 HTTP-01 与 DNS-01（Cloudflare，含泛域名），也可上传证书
-- **路由**：出站（SOCKS、HTTP、Shadowsocks、WireGuard、分组）、一键 Warp、路由规则（geosite/geoip）、DNS 服务器与规则
+- **路由**：出站（SOCKS、HTTP、Shadowsocks、WireGuard、Tor、分组）、一键 Warp、路由规则（geosite/geoip）、DNS 服务器与规则
 - **安全**：默认凭据必须先改、两步验证、登录限速、Cloudflare Turnstile、API Token、可改面板路径、面板端口上自动 HTTPS（证书按面板基础域名找）
 - **运维**：备份与恢复（可加密，定时上传到本地目录、WebDAV、S3）、核心升级与回滚、面板自更新、实时日志、Telegram 告警与 Bot
 - **安全网**：每次改配置先 `sing-box check`，核心起不来自动回滚

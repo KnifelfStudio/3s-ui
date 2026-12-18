@@ -4007,7 +4007,7 @@ components:
               fields: { type: array, items: { $ref: '#/components/schemas/OutboundField' } }
     OutboundType:
       type: string
-      enum: [socks, http, shadowsocks, wireguard, selector, urltest, direct]
+      enum: [socks, http, shadowsocks, wireguard, tor, selector, urltest, direct]
     Outbound:
       type: object
       required: [tag, type]
@@ -4025,7 +4025,7 @@ components:
             password: { type: string, description: 'socks、http、shadowsocks 的密码。**令牌读到的是空串**，登录会话读到原值' }
             method: { type: string, description: 'shadowsocks 的加密方式（2022 系列与 AEAD）' }
             tls: { type: boolean, description: 'http：经 TLS 连接代理，证书一律校验' }
-            detour: { type: string, description: '链式代理：先经这个出站（tag）再连到服务器；direct 与分组没有' }
+            detour: { type: string, description: '链式代理：先经这个出站（tag）再连到服务器（tor：再连入 Tor 网络）；direct 与分组没有' }
             bind_interface: { type: string, description: 'direct：出口网卡' }
             inet4_bind_address: { type: string, description: 'direct：IPv4 出口地址' }
             inet6_bind_address: { type: string, description: 'direct：IPv6 出口地址' }

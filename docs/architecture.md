@@ -306,3 +306,4 @@ web/src/
 - 切换版本先用新核心 `check` 当前配置，再在一个事务里改版本记录并重启核心（锁顺序同配置 Apply），健康检查失败则整个回滚、用上一次运行的二进制拉起；保留最近 3 个版本。
 - 内置与升级的核心必须带 `with_v2ray_api` 编译 tag（流量统计依赖它），官方发行版不带，需要自己编译；面板用 `sing-box version` 的 `Tags:` 行检测，没有时流量不可用并在界面提示。升级时不带它的核心默认只安装不切换，要管理员显式接受；主路径是上传自编译的核心，发行版来源（GitHub 仓库与资产名模板）也可改成自己发布的仓库。
 - WireGuard 出站（Warp）要核心带 `with_wireguard`（用户态网络栈 `with_gvisor`，不建网卡、不需要 root），内置的自编译核心已带上；官方发行版本来就带（源码 `release/DEFAULT_BUILD_TAGS`）。核心不带时含 WireGuard 出站的写入被 `check` 拒绝（422 `config_rejected`，原话是没有编译 WireGuard），面板不另做能力探测。
+- Tor 出站：1.14.7 的核心总是编译了 `tor` 出站（`include/registry.go` 无条件注册；文档里的 `with_embedded_tor` 已没有对应代码），内嵌 tor 没有了，由核心拉起 PATH 里的外部 `tor`，所以不需要编译 tag，但镜像（`apk add tor`）与安装脚本（`ensure_tor`，尽力而为）要装它。`sing-box check` 不检查 tor 是否存在，缺 tor 时是核心启动失败、被 `Manager.Apply` 的健康检查回滚。`data_directory` 固定写相对路径 `tor`（按核心工作目录即 `<数据目录>/core/tor`），不写则每次启动都重新引导 Tor 网络。

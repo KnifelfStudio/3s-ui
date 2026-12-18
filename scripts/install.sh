@@ -46,6 +46,22 @@ ensure_prereqs() {
 	fi
 }
 
+# Tor 出站要本机有 tor 命令（核心自己拉起它）。只有用到 Tor 出站才需要，所以装不上只提示、不中断安装
+# （Rocky 的 tor 在 EPEL 里，没启用就装不上）。
+ensure_tor() {
+	command -v tor >/dev/null 2>&1 && return 0
+	log "installing tor (only needed by Tor outbounds)"
+	if command -v dnf >/dev/null 2>&1; then
+		dnf install -y tor
+	elif command -v apt-get >/dev/null 2>&1; then
+		apt-get install -y tor
+	else
+		false
+	fi || log "warning: could not install tor; install it yourself (Rocky: enable EPEL first) before using a Tor outbound"
+	# Debian 的包会顺带起一个系统级 tor 服务，面板自己拉起的 tor 用不上它。
+	systemctl disable --now tor >/dev/null 2>&1 || true
+}
+
 detect_arch() {
 	case "$(uname -m)" in
 	x86_64 | amd64) echo amd64 ;;
@@ -163,6 +179,7 @@ main() {
 	command -v systemctl >/dev/null 2>&1 || die "systemd is required"
 
 	ensure_prereqs
+	ensure_tor
 	work=$(mktemp -d)
 	trap 'rm -rf "$work"' EXIT
 	fetch_package

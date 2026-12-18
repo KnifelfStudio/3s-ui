@@ -27,6 +27,7 @@ var outboundKinds = map[route.Type]func(route.Options) map[string]any{
 	route.Selector:    selectorOutbound,
 	route.URLTest:     urltestOutbound,
 	route.WireGuard:   wireguardEndpoint,
+	route.Tor:         torOutbound,
 }
 
 // builtinDirect 是内置的直连出站，总在第一个：没有路由规则命中时 sing-box 用第一个出站，这样加出站不改变现有流量的走向。
@@ -152,6 +153,14 @@ func urltestOutbound(o route.Options) map[string]any {
 		"interval":  fmt.Sprintf("%ds", o.Interval),
 		"tolerance": o.Tolerance,
 	}
+}
+
+// torOutbound 用 PATH 里的 tor（不写 executable_path）。data_directory 必须写：不写则每次启动都重新引导整个 Tor 网络，慢得多。
+// 相对路径按核心的工作目录解析，即 <数据目录>/core/tor，随数据卷持久化；目录由 sing-box 创建，tor 自己收紧权限。
+func torOutbound(o route.Options) map[string]any {
+	m := map[string]any{"data_directory": "tor"}
+	setIf(m, "detour", o.Detour)
+	return m
 }
 
 // wireguardEndpoint 是 sing-box 的 WireGuard endpoint：一个对端、用户态网络栈（不写 system，不需要 root 与 TUN 设备）。

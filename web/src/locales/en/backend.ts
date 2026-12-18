@@ -91,6 +91,10 @@ export default {
     'allowed_ips.hint': 'Defaults to 0.0.0.0/0, ::/0, i.e. all traffic',
     'reserved.hint': "Warp's client_id: three numbers from 0 to 255 (e.g. 12,34,56) or its base64",
   }),
+  ...scoped('outbound.tor', {
+    'detour.label': 'Detour',
+    'detour.hint': 'tor connects through this outbound first, then into the Tor network (when your network blocks Tor)',
+  }),
   ...scoped('outbound.direct', {
     'inet4_bind_address.label': 'IPv4 bind address',
     'inet4_bind_address.hint': 'An IPv4 address of this server, to pick the egress on multi-IP servers',
