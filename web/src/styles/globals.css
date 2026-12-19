@@ -126,10 +126,29 @@
     --aurora-c: oklch(0.6 0.15 210);
 }
 
-/* 登录页光晕缓慢漂移；减弱动效偏好下由模板里的 motion-safe: 整体关掉。 */
-@keyframes aurora-drift {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(32px, 24px, 0) scale(1.12); }
+/* 登录页动效：光团绕中心公转（--r 是轨道半径；先转到轨道上再反转回来，光团自身不跟着转）、
+   卡片边框上有一道光带绕圈、鼠标光斑的位置带缓动。减弱动效偏好下由 motion-safe: 与脚本里的判断整体关掉。 */
+@keyframes aurora-orbit {
+  from { transform: rotate(0deg) translateX(var(--r)) rotate(0deg); }
+  to { transform: rotate(360deg) translateX(var(--r)) rotate(-360deg); }
+}
+/* 注册成可插值的类型，--beam-angle 才能被动画驱动，--mx/--my 才能带过渡。 */
+@property --beam-angle { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+@property --mx { syntax: '<length>'; initial-value: 0px; inherits: true; }
+@property --my { syntax: '<length>'; initial-value: 0px; inherits: true; }
+@keyframes beam-spin { to { --beam-angle: 360deg; } }
+/* 1px 的环形遮罩：只露出卡片边框那一圈，里面铺旋转的锥形渐变。 */
+.beam-border {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: conic-gradient(from var(--beam-angle), transparent 0 65%, var(--aurora-a) 78%, var(--aurora-c) 90%, var(--aurora-b) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: beam-spin 7s linear infinite;
 }
 
 @layer base {
