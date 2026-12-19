@@ -21,7 +21,7 @@
 2. 账号还是默认凭据时，面板只允许修改账号：用户名和密码都必须换掉（密码至少 8 位）才能使用其他功能。
 3. 建议随后到「面板设置 → 通用」把面板路径改成不易猜到的值，并在「安全」里开启两步验证。
 
-忘了密码或面板路径，在服务器上运行 `cantabox reset-admin`（Docker 是 `docker compose exec cantabox cantabox reset-admin`），详见 README。
+忘了密码或面板路径，在服务器上运行 `reset-admin`：Docker 是 `docker compose exec cantabox cantabox reset-admin`，脚本安装的是 `runuser -u cantabox -- /usr/local/bin/cantabox reset-admin -data /var/lib/cantabox`（要以服务用户运行，用 root 直接跑会在数据目录里留下 root 属主的文件）。它把密码重置为 admin、使所有会话和 API Token 失效，开着的两步验证与人机验证一并关闭，并打印面板路径与用户名。
 
 ## 推荐的上手顺序
 
@@ -55,7 +55,21 @@
 - **导入**：用备份**替换全部数据**，包括管理员账号与面板路径。当前数据先自动备份到数据目录的 `backups/`，然后面板自动重启，之后用备份里的账号登录。
 - **定时备份**：每隔 N 小时把同样的备份上传到目标，保留最近 N 份（清理只认定时备份生成的文件名，不动目标里的其他文件）。目标可以是本地目录、WebDAV 或 S3 兼容存储（如 Cloudflare R2）。上传到远端时必须设置加密口令。可以点「立即备份」验证目标配置。
 
-面板起不来、或要迁移到一台新服务器时，可以用命令行 `cantabox restore` 恢复，见 README。
+面板起不来、或要迁移到一台新服务器时，先停下面板，再用命令行恢复：
+
+```bash
+# Docker（在 compose.yaml 所在目录）
+docker compose stop
+docker compose run --rm -v "$PWD/cantabox-backup-xxx.tar.gz:/restore/backup:ro" cantabox cantabox restore /restore/backup
+docker compose up -d
+
+# 脚本安装（备份文件要对 cantabox 用户可读）
+systemctl stop cantabox
+runuser -u cantabox -- /usr/local/bin/cantabox restore -data /var/lib/cantabox 备份文件
+systemctl start cantabox
+```
+
+加密的备份加 `-passphrase-file 口令文件`；Docker 下可以用 `docker compose run -T …`，再用 `-passphrase-file -` 从标准输入给口令。命令会打印恢复后的面板路径与用户名，所有会话失效，用备份里的账号重新登录。
 
 ### 核心版本
 

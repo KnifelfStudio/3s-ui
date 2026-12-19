@@ -38,7 +38,7 @@ cantabox/
   web/                     Vue 3 + shadcn-vue（reka-ui、Tailwind CSS v4）+ TypeScript
   deploy/                  Docker 镜像的入口脚本（Dockerfile 与 compose.yaml 在仓库根目录）
   scripts/                 install.sh（及其冒烟测试）、systemd 单元；`make release` 把它们与面板、核心打成安装包
-  docs/                    guide.md（使用指南，也经 embed.go 嵌进二进制给诊断助手）、architecture.md（本文）、panel.png（README 的预览图）
+  docs/                    guide.md（使用指南，也经 embed.go 嵌进二进制给诊断助手）、architecture.md（本文）、screenshots/（README 的截图，中英各一份，用演示数据拍的）
 ```
 
 ## 分层规则
