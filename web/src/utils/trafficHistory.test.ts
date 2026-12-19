@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { setLocale } from '../i18n'
 import type { TrafficHistory } from '../api/traffic'
-import { axisTicks, bucketLabel, bucketTotals, buildSegments, heightPercent, labelIndexes, MAX_USER_SEGMENTS, niceMax } from './trafficHistory'
+import { axisTicks, bucketLabel, bucketTotals, buildSegments, labelIndexes, MAX_USER_SEGMENTS, niceMax, stackedAreas } from './trafficHistory'
 
 const MB = 1024 ** 2
 const GB = 1024 ** 3
@@ -91,17 +91,46 @@ describe('niceMax', () => {
   })
 })
 
-describe('axisTicks / heightPercent', () => {
+describe('axisTicks', () => {
   it('刻度自上而下：最大值、一半、0', () => {
     expect(axisTicks(2 * GB)).toEqual(['2 GB', '1 GB', '0 B'])
   })
+})
+
+describe('stackedAreas', () => {
+  const seg = (values: number[]) => ({ key: 'k', label: 'k', color: 'primary', values })
+  // 路径里的所有坐标（M、C、L 后的数字对），按出现顺序。
+  const nums = (d: string) => (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number)
+
+  it('每层一条闭合路径，最底层的下沿是基线', () => {
+    const [d] = stackedAreas([seg([0, 50, 100])], 3, 100)
+    expect(d.startsWith('M0,100C')).toBe(true) // 第一个点值 0 → y=100
+    expect(d.endsWith('Z')).toBe(true)
+    expect(d).toContain('L2,100C') // 回程从最后一个桶的基线开始
+  })
+
+  it('上一层的上沿就是这一层的下沿', () => {
+    const [low, high] = stackedAreas([seg([10, 10, 10]), seg([20, 20, 20])], 3, 100)
+    // 低层上沿 y=90；高层下沿（回程）从同样的高度出发
+    expect(low.startsWith('M0,90')).toBe(true)
+    expect(high).toContain('L2,90C')
+    expect(high.startsWith('M0,70')).toBe(true) // 累计 30
+  })
+
+  it('曲线不越出堆叠总高度与基线（不过冲）', () => {
+    const [d] = stackedAreas([seg([0, 0, 100, 0, 0])], 5, 100)
+    for (const y of nums(d).filter((_, i) => i % 2 === 1)) {
+      expect(y).toBeGreaterThanOrEqual(0)
+      expect(y).toBeLessThanOrEqual(100)
+    }
+  })
+
   it.each([
-    [0, 100, 0],
-    [50, 100, 50],
-    [150, 100, 100],
-    [5, 0, 0],
-  ])('heightPercent(%d, %d) = %d', (v, m, want) => {
-    expect(heightPercent(v, m)).toBe(want)
+    ['只有一个桶', 1, 100],
+    ['没有桶', 0, 100],
+    ['最大值为 0', 3, 0],
+  ])('%s画不出面积', (_name, n, max) => {
+    expect(stackedAreas([seg(Array(n).fill(0))], n, max)).toEqual([''])
   })
 })
 

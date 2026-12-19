@@ -12,10 +12,10 @@ import {
   bucketLabel,
   bucketTotals,
   DIMENSIONS,
-  heightPercent,
   labelIndexes,
   niceMax,
   RANGES,
+  stackedAreas,
   type Dimension,
 } from '../utils/trafficHistory'
 import Notice from './Notice.vue'
@@ -40,6 +40,7 @@ const stale = computed(() => switching.value || !!loadError.value)
 const buckets = computed(() => history.value?.buckets ?? [])
 const totals = computed(() => bucketTotals(segments.value, buckets.value.length))
 const max = computed(() => niceMax(Math.max(0, ...totals.value)))
+const areas = computed(() => stackedAreas(segments.value, buckets.value.length, max.value))
 const ticks = computed(() => axisTicks(max.value))
 const labeled = computed(() => labelIndexes(buckets.value.length))
 
@@ -94,32 +95,37 @@ const labelClass = (i: number) => (i === 0 ? 'left-0' : i === buckets.value.leng
             </div>
             <div class="min-w-0 flex-1">
               <div class="relative h-40" @mouseleave="active = null">
-                <!-- 刻度线对应纵轴的最大值、一半与 0；柱子在它们上面 -->
+                <!-- 刻度线对应纵轴的最大值、一半与 0；面积在它们上面 -->
                 <div class="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">
                   <div class="border-t border-border/50" />
                   <div class="border-t border-border/50" />
                   <div class="border-t border-border" />
                 </div>
-                <div class="relative flex h-full items-end gap-px">
-                  <!-- 触摸屏上点一下会先合成 mouseenter 再 click：click 若是切换，刚选上就被取消，明细永远出不来。
-                       所以 click 只管选中，取消靠 mouseleave（桌面移开、触屏点图外）或换范围、维度 -->
+                <!-- 悬停列在最底下，面积盖在上面（不接收指针）。触摸屏上点一下会先合成 mouseenter 再 click：click 若是切换，
+                     刚选上就被取消，明细永远出不来。所以 click 只管选中，取消靠 mouseleave（桌面移开、触屏点图外）或换范围、维度 -->
+                <div class="relative flex h-full">
                   <div
                     v-for="(b, i) in buckets"
                     :key="b"
-                    class="flex h-full min-w-0 flex-1 basis-0 cursor-pointer flex-col-reverse"
+                    class="h-full min-w-0 flex-1 basis-0 cursor-pointer"
                     :class="active === i && 'bg-muted'"
                     @mouseenter="active = i"
                     @click="active = i"
-                  >
-                    <!-- 层之间留一条缝（每层顶上 1px 卡片色），相邻两层颜色接近也能分开。高度是数据算出来的百分比，只能内联 -->
-                    <div
-                      v-for="s in segments"
-                      :key="s.key"
-                      class="flex-none inset-shadow-2xs inset-shadow-card"
-                      :style="{ height: heightPercent(s.values[i], max) + '%', background: chartColor(s.color) }"
-                    />
-                  </div>
+                  />
                 </div>
+                <!-- 每个桶的点落在它那一列的正中（viewBox 从 -0.5 起）。层之间的缝是每层描一圈卡片色的细线，
+                     相邻两层颜色接近也能分开；线宽不随横向拉伸变形 -->
+                <svg class="pointer-events-none absolute inset-0 size-full" :viewBox="`-0.5 0 ${buckets.length} 100`" preserveAspectRatio="none" aria-hidden="true">
+                  <path
+                    v-for="(d, k) in areas"
+                    :key="segments[k].key"
+                    :d="d"
+                    class="stroke-card"
+                    stroke-width="1"
+                    vector-effect="non-scaling-stroke"
+                    :style="{ fill: chartColor(segments[k].color) }"
+                  />
+                </svg>
               </div>
               <div class="mt-1 flex h-6 gap-px text-xs text-muted-foreground">
                 <div v-for="(b, i) in buckets" :key="b" class="relative flex-1 basis-0">

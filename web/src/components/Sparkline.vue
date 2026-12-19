@@ -32,8 +32,8 @@ const drawn = computed(() => props.lines.map((l) => ({ color: l.color, ...sparkP
       </linearGradient>
     </defs>
     <template v-for="(l, i) in drawn" :key="i">
-      <polygon v-if="l.area" :points="l.area" :fill="`url(#${uid}-${i})`" />
-      <polyline v-if="l.line" class="spark__line" :points="l.line" :style="{ stroke: l.color }" />
+      <path v-if="l.area" :d="l.area" :fill="`url(#${uid}-${i})`" />
+      <path v-if="l.line" class="spark__line" :d="l.line" :style="{ stroke: l.color }" />
     </template>
   </svg>
 </template>

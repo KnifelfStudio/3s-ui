@@ -1,6 +1,7 @@
 import type { HistoryRange, TrafficHistory } from '../api/traffic'
 import { t } from '../i18n'
 import { formatBytes } from './bytes'
+import { curveTo, toY } from './series'
 
 export type Dimension = 'total' | 'user'
 
@@ -83,9 +84,22 @@ export function axisTicks(max: number): string[] {
   return [max, max / 2, 0].map(formatBytes)
 }
 
-/** 柱子的高度占比（0–100）。 */
-export function heightPercent(value: number, max: number): number {
-  return max > 0 ? Math.min(100, (value / max) * 100) : 0
+/**
+ * 堆叠面积各层的 SVG 路径（d 属性），顺序同 segs。坐标系是 viewBox `-0.5 0 n 100`：第 i 个桶的点在 x = i，
+ * 所以每个桶占 [i-0.5, i+0.5] 一列，与悬停列、横轴标签对齐；y 向下、100 是基线、max 在顶。
+ * 每层的上沿是它与下面各层的累计，下沿是下面各层的累计（最底层是基线）；上下沿都是平滑曲线，层与层之间没有缝隙或重叠。
+ * 少于两个桶画不出面积，返回空串。
+ */
+export function stackedAreas(segs: Segment[], n: number, max: number): string[] {
+  if (n < 2 || max <= 0) return segs.map(() => '')
+  let below = Array<number>(n).fill(0)
+  return segs.map((s) => {
+    const above = below.map((v, i) => v + s.values[i])
+    const top = above.map((v) => toY(v, max))
+    const bottom = below.map((v) => toY(v, max))
+    below = above
+    return `M0,${top[0]}${curveTo(top, 0, 1)}L${n - 1},${bottom[n - 1]}${curveTo([...bottom].reverse(), n - 1, -1)}Z`
+  })
 }
 
 /** 横轴要显示标签的桶下标：首尾必选，中间均匀取，总数不超过 want。 */
