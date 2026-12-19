@@ -17,6 +17,7 @@
     --color-sidebar: var(--sidebar);
     --color-aurora-a: var(--aurora-a);
     --color-aurora-b: var(--aurora-b);
+    --color-aurora-c: var(--aurora-c);
     --color-chart-5: var(--chart-5);
     --color-chart-4: var(--chart-4);
     --color-chart-3: var(--chart-3);
@@ -83,8 +84,9 @@
     --sidebar-border: oklch(0.92 0.004 286.32);
     --sidebar-ring: oklch(0.705 0.015 286.067);
     /* 登录页背景的两团光晕：只有这里有色相，其余令牌都是 zinc 灰。 */
-    --aurora-a: oklch(0.78 0.13 250);
-    --aurora-b: oklch(0.8 0.12 310);
+    --aurora-a: oklch(0.72 0.16 255);
+    --aurora-b: oklch(0.75 0.16 320);
+    --aurora-c: oklch(0.82 0.12 200);
 }
 
 .dark {
@@ -119,14 +121,15 @@
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.552 0.016 285.938);
-    --aurora-a: oklch(0.45 0.2 264);
-    --aurora-b: oklch(0.42 0.18 305);
+    --aurora-a: oklch(0.55 0.23 264);
+    --aurora-b: oklch(0.52 0.22 315);
+    --aurora-c: oklch(0.6 0.15 210);
 }
 
 /* 登录页光晕缓慢漂移；减弱动效偏好下由模板里的 motion-safe: 整体关掉。 */
 @keyframes aurora-drift {
   0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(6vw, 4vh, 0) scale(1.15); }
+  50% { transform: translate3d(32px, 24px, 0) scale(1.12); }
 }
 
 @layer base {

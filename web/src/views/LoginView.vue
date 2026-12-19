@@ -96,11 +96,15 @@ async function submit() {
 
 <template>
   <div class="relative flex min-h-dvh items-center justify-center overflow-hidden bg-background p-4">
-    <!-- 背景：两团模糊光晕加一层淡网格，纯 CSS、不加载任何资源；aria-hidden 让读屏器跳过 -->
+    <!-- 背景：光晕围在卡片周围（玻璃才有东西可糊），上面是向边缘渐隐的网格；纯 CSS、不加载任何资源；aria-hidden 让读屏器跳过 -->
     <div aria-hidden="true" class="pointer-events-none absolute inset-0">
-      <div class="absolute -top-1/4 -left-1/4 size-[60vmax] rounded-full bg-aurora-a opacity-50 blur-3xl motion-safe:animate-[aurora-drift_18s_ease-in-out_infinite]" />
-      <div class="absolute -right-1/4 -bottom-1/4 size-[55vmax] rounded-full bg-aurora-b opacity-50 blur-3xl motion-safe:animate-[aurora-drift_24s_ease-in-out_infinite_reverse]" />
-      <div class="absolute inset-0 bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_70%)]" />
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,var(--aurora-a)_0%,transparent_55%)] opacity-15 dark:opacity-20" />
+      <div class="absolute top-1/2 left-1/2 size-0">
+        <div class="absolute -top-72 -left-96 size-[26rem] rounded-full bg-aurora-a opacity-70 blur-[90px] motion-safe:animate-[aurora-drift_16s_ease-in-out_infinite]" />
+        <div class="absolute top-4 left-24 size-[24rem] rounded-full bg-aurora-b opacity-60 blur-[90px] motion-safe:animate-[aurora-drift_22s_ease-in-out_infinite_reverse]" />
+        <div class="absolute -top-20 -left-24 size-[16rem] rounded-full bg-aurora-c opacity-50 blur-[80px] motion-safe:animate-[aurora-drift_28s_ease-in-out_infinite]" />
+      </div>
+      <div class="absolute inset-0 bg-[linear-gradient(to_right,var(--foreground)_1px,transparent_1px),linear-gradient(to_bottom,var(--foreground)_1px,transparent_1px)] bg-[size:64px_64px] opacity-[0.04] [mask-image:radial-gradient(ellipse_60%_60%_at_50%_50%,black,transparent)]" />
     </div>
 
     <div class="absolute top-2 right-4 z-10 flex items-center gap-1">
@@ -108,13 +112,14 @@ async function submit() {
       <ThemeToggle />
     </div>
 
-    <Card class="relative w-full max-w-sm border-white/20 bg-card/60 shadow-2xl backdrop-blur-xl motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-4 motion-safe:duration-500 dark:border-white/10">
-      <CardHeader class="items-center text-center">
-        <div class="mb-2 flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg">
-          <ShieldCheck class="size-6" aria-hidden="true" />
+    <!-- 毛玻璃：半透明底加模糊加提亮饱和，顶边一道内高光；边框用白色低透明度，暗亮两套主题都不刺眼 -->
+    <Card class="relative w-full max-w-sm gap-5 border-foreground/10 bg-card/40 py-8 shadow-[0_24px_80px_-12px_oklch(0_0_0/45%),inset_0_1px_0_0_oklch(1_0_0/14%)] backdrop-blur-2xl backdrop-saturate-150 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-4 motion-safe:duration-700">
+      <CardHeader class="justify-items-center gap-1.5 text-center">
+        <div class="relative mb-3 flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-aurora-a to-aurora-b text-white shadow-[0_8px_32px_-4px_var(--aurora-a),inset_0_1px_0_0_oklch(1_0_0/30%)]">
+          <ShieldCheck class="size-7" aria-hidden="true" />
         </div>
         <!-- CardTitle 是 div（沿用卡片标题的样式）；页面要有 h1，用 role 表达 -->
-        <CardTitle role="heading" aria-level="1" class="text-xl">{{ t('login.title') }}</CardTitle>
+        <CardTitle role="heading" aria-level="1" class="text-2xl font-semibold tracking-tight">{{ t('login.title') }}</CardTitle>
         <CardDescription>{{ t('login.subtitle') }}</CardDescription>
       </CardHeader>
       <CardContent>
