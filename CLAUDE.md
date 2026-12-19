@@ -13,7 +13,7 @@ sing-box 服务端管理面板，从零构建。单用户（单管理员），�
 ## 技术栈（已定）
 
 - 后端：Go，单二进制，前端构建产物内嵌，SQLite 存储
-- 前端：Vue 3 + TypeScript + shadcn-vue（reka-ui）+ Tailwind CSS v4，shadcn Luma 风格（`reka-luma`）、zinc 底色（令牌是 `web/src/styles/globals.css` 里的 CSS 变量），暗色（缺省，`html.dark`）与亮色可切换；外壳是官方 shadcn Sidebar 左侧栏加顶栏；图标用 `@lucide/vue`，toast 用 `vue-sonner`
+- 前端：Vue 3 + TypeScript + shadcn-vue（reka-ui）+ Tailwind CSS v4，shadcn Luma 风格（`reka-luma`）、由 zinc 调成偏紫的灰阶、登录页 aurora 的蓝作 primary（令牌是 `web/src/styles/globals.css` 里的 CSS 变量；后台不加光晕、不做半透明），暗色（缺省，`html.dark`）与亮色可切换；外壳是官方 shadcn Sidebar 左侧栏加顶栏；图标用 `@lucide/vue`，toast 用 `vue-sonner`
 - sing-box：作为子进程由面板管理，不编进面板，以便面板内升级/回滚核心
 - 配置：数据库是唯一真相来源；面板生成 `config.json`，应用前先 `sing-box check`，失败自动回滚到上一份可用配置
 - 证书：在面板里直接引用 Caddy 的 certmagic 库（Caddy 自动 HTTPS 的同一套机制），不运行 Caddy 本体。证书落盘到数据目录，续签事件触发后更新 sing-box 使用的证书并重载。验证方式：HTTP-01（80 端口）和 DNS-01（libdns 提供商，支持泛域名）；不用 TLS-ALPN-01，因为 443 被 sing-box 占用

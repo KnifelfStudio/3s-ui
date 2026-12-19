@@ -49,6 +49,12 @@ watch(
   { immediate: true },
 )
 
+// 当前菜单项用品牌蓝：浅蓝底加左侧一道细条，取代官方那块和悬停一样的灰底（悬停仍是灰，两者分得开）。
+// 细条在按钮里面（按钮是 overflow-hidden 的大圆角），贴左边会被圆角裁弯，所以离开 4px、定高居中；只有当前项给它上色。
+// 收成图标栏时没地方放，藏起来。
+const activeClass =
+  'relative data-active:bg-primary/10 data-active:text-primary before:absolute before:top-1/2 before:left-1 before:h-4 before:w-0.75 before:-translate-y-1/2 before:rounded-full data-active:before:bg-primary group-data-[collapsible=icon]:before:hidden'
+
 // 「关于」是外部链接（项目主页），不是路由，所以不进 nav 清单（菜单高亮与命令面板都只认路由）。
 const aboutUrl = 'https://github.com/KnifelfStudio/3s-ui'
 
@@ -64,7 +70,7 @@ const close = () => setOpenMobile(false)
           <SidebarMenuItem v-if="n.children && rail">
             <DropdownMenu>
               <DropdownMenuTrigger as-child>
-                <SidebarMenuButton :tooltip="t(navLabelKey(n))" :is-active="holdsActive(n)">
+                <SidebarMenuButton :tooltip="t(navLabelKey(n))" :is-active="holdsActive(n)" :class="activeClass">
                   <component :is="n.icon" />
                   <span>{{ t(navLabelKey(n)) }}</span>
                 </SidebarMenuButton>
@@ -93,7 +99,7 @@ const close = () => setOpenMobile(false)
               <CollapsibleContent>
                 <SidebarMenuSub>
                   <SidebarMenuSubItem v-for="c in n.children" :key="c.name">
-                    <SidebarMenuSubButton as-child :is-active="c.name === active">
+                    <SidebarMenuSubButton as-child :is-active="c.name === active" :class="activeClass">
                       <router-link :to="navTarget(c)" :aria-current="current(c)" @click="close">
                         <span>{{ t(navLabelKey(c)) }}</span>
                       </router-link>
@@ -105,7 +111,7 @@ const close = () => setOpenMobile(false)
           </Collapsible>
 
           <SidebarMenuItem v-else>
-            <SidebarMenuButton as-child :is-active="n.name === active" :tooltip="t(navLabelKey(n))">
+            <SidebarMenuButton as-child :is-active="n.name === active" :tooltip="t(navLabelKey(n))" :class="activeClass">
               <router-link :to="navTarget(n)" :aria-current="current(n)" @click="close">
                 <component :is="n.icon" />
                 <span>{{ t(navLabelKey(n)) }}</span>

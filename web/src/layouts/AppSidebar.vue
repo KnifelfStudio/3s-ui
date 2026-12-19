@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ShieldCheck } from '@lucide/vue'
 import { computed } from 'vue'
 import {
   Sidebar,
@@ -34,7 +35,10 @@ const version = computed(() => {
         <SidebarMenuItem>
           <SidebarMenuButton size="lg" as-child>
             <router-link :to="{ name: 'home' }" @click="setOpenMobile(false)">
-              <span class="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg text-sm font-semibold">3s</span>
+              <!-- 与登录页的图标同一个渐变盾牌，进门前后认得出是同一个产品 -->
+              <span class="flex aspect-square size-8 items-center justify-center rounded-lg bg-gradient-to-br from-aurora-a to-aurora-b text-white shadow-[inset_0_1px_0_0_oklch(1_0_0/30%)]">
+                <ShieldCheck class="size-4" aria-hidden="true" />
+              </span>
               <span class="text-base font-semibold">3s-ui</span>
             </router-link>
           </SidebarMenuButton>
