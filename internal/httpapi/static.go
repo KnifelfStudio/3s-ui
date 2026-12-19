@@ -57,13 +57,12 @@ func serveIndex(w http.ResponseWriter, r *http.Request, static fs.FS, base strin
 		http.Error(w, "frontend not built: run `make build`", http.StatusServiceUnavailable)
 		return
 	}
-	const head = "<head>"
-	if !bytes.Contains(page, []byte(head)) {
+	page, ok := injectHead(page, baseHref(base))
+	if !ok {
 		// 找不到注入点就别送一个必然在深层路由下坏掉的页面。
 		http.Error(w, "index.html has no <head> to inject <base> into", http.StatusInternalServerError)
 		return
 	}
-	page = bytes.Replace(page, []byte(head), []byte(head+`<base href="`+html.EscapeString(base)+`">`), 1)
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// 页面内容随面板路径而变，且引用带哈希的资源名：不缓存才能在升级后拿到新的入口。
@@ -72,4 +71,16 @@ func serveIndex(w http.ResponseWriter, r *http.Request, static fs.FS, base strin
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(page)
 	}
+}
+
+// baseHref 是指向 base 的 <base> 元素。
+func baseHref(base string) string { return `<base href="` + html.EscapeString(base) + `">` }
+
+// injectHead 把 snippet 插到页面的 <head> 之后；页面里没有 <head> 时返回 false。
+func injectHead(page []byte, snippet string) ([]byte, bool) {
+	const head = "<head>"
+	if !bytes.Contains(page, []byte(head)) {
+		return nil, false
+	}
+	return bytes.Replace(page, []byte(head), []byte(head+snippet), 1), true
 }

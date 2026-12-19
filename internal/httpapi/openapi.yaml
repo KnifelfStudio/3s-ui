@@ -1499,6 +1499,9 @@ paths:
         格式：`?format=clash|sing-box|singbox|v2ray` 优先，其次按 `User-Agent` 自动选，都不中默认 Clash Meta。
         认不出的 `format` 值当作没给。响应 `Cache-Control: no-store`（内容里是用户的凭据）。
         sing-box 格式要客户端 1.14 及以上。
+        **浏览器打开**（`Accept` 含 `text/html`，且地址上没有 `format` 参数，空值也算有）时返回订阅详情页（HTML）：用户名、状态、
+        本周期用量（口径同 `Subscription-Userinfo`）、到期、重置日与订阅地址；页面注入 `<base href="/sub/<令牌>/">`，
+        资源从 `/sub/{token}/assets/{file}` 取。面板没有构建前端时照旧返回订阅。两种响应都带 `Vary: Accept`。
       security: []
       parameters:
         - name: token
@@ -1534,6 +1537,8 @@ paths:
               schema: { type: string, description: 'sing-box 完整客户端配置' }
             text/plain:
               schema: { type: string, description: 'v2ray：各节点分享链接一行一条，整体 base64，不带分流（Snell 不在其中）' }
+            text/html:
+              schema: { type: string, description: '订阅详情页（浏览器打开时，见上）' }
         '404':
           description: 令牌无效、用户被停用或方法不对（一律是同一个 404，不是 JSON 错误体）
           content:
@@ -1581,6 +1586,46 @@ paths:
             text/plain:
               schema: { type: string }
         '304': { description: 未修改（条件请求） }
+        '404':
+          description: 令牌、用户或文件不存在（同订阅的 404）
+          content:
+            text/plain:
+              schema: { type: string }
+
+  /sub/{token}/assets/{file}:
+    servers:
+      - url: https://{host}
+        description: 订阅在面板路径**之外**，直接挂在域名根下
+        variables:
+          host:
+            default: panel.example.com
+    get:
+      operationId: getSubscriptionAsset
+      tags: [订阅]
+      summary: 订阅详情页的前端资源
+      description: |
+        详情页（浏览器打开 `/sub/{token}`）引用的脚本、样式等，是前端构建产物 `assets/` 里的文件。放在令牌之下而不引用面板路径下的那份，
+        是为了不把面板入口告诉订阅者；只认令牌，令牌无效、用户停用、文件不存在、方法不对一律是与订阅相同的 404。
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          description: 订阅令牌
+          schema: { type: string }
+        - name: file
+          in: path
+          required: true
+          description: 资源文件名（构建时生成，带内容哈希）
+          schema: { type: string }
+      responses:
+        '200':
+          description: 资源文件，类型按扩展名
+          content:
+            application/javascript:
+              schema: { type: string }
+            text/css:
+              schema: { type: string }
         '404':
           description: 令牌、用户或文件不存在（同订阅的 404）
           content:

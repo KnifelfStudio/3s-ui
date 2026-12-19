@@ -48,11 +48,13 @@ type harness struct {
 	agent *fakeAgent
 	share *fakeShare
 	subs  *fakeSubscriptions
-	sys   *fakeSystem
-	certs *fakeCertBackend
-	bak   *fakeBackup
-	logs  *fakeLogs
-	db    *store.DB // 证书服务用的真实数据库：测试直接往里放引用证书的入站
+	// static 是前端构建产物；是同一个 map，测试可以删掉其中的文件（如没构建时的 sub.html）。
+	static fstest.MapFS
+	sys    *fakeSystem
+	certs  *fakeCertBackend
+	bak    *fakeBackup
+	logs   *fakeLogs
+	db     *store.DB // 证书服务用的真实数据库：测试直接往里放引用证书的入站
 	// panelHTTPS 是真实的面板 HTTPS 服务（真实数据库）：证书按设置里的基础域名找。
 	panelHTTPS *panelhttps.Service
 	// restarts 是「重启面板」被调用的次数。
@@ -136,6 +138,11 @@ func newHarness(t *testing.T) *harness {
 	turnSvc := newTestTurnstile(t, db, turnMissing)
 	fs := &fakeShare{}
 	fsub := &fakeSubscriptions{ruleDir: t.TempDir()}
+	static := fstest.MapFS{
+		"index.html":    {Data: []byte(`<html><head></head><body>app</body></html>`)},
+		"sub.html":      {Data: []byte(`<html><head></head><body>sub</body></html>`)},
+		"assets/app.js": {Data: []byte("console.log(1)")},
+	}
 	fsys := &fakeSystem{}
 	// 真实的证书服务与数据库，只有 certmagic 那一层是假的：规则在 cert 包里测，这里看路由、权限与错误映射。
 	fcert := &fakeCertBackend{}
@@ -235,10 +242,7 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	srv, h, err := build(Config{
-		Static: fstest.MapFS{
-			"index.html":    {Data: []byte(`<html><head></head><body>app</body></html>`)},
-			"assets/app.js": {Data: []byte("console.log(1)")},
-		},
+		Static:         static,
 		PanelPath:      "testpanel",
 		Auth:           svc,
 		Core:           fc,
@@ -273,7 +277,7 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &harness{h: h, creds: *creds, clock: clock, core: fc, vers: fv, ins: fi, users: fu, traf: ft, conns: fconns, hlth: fhealth, diag: fdiag, agent: fagent, share: fs, subs: fsub, sys: fsys, certs: fcert, bak: fbak, logs: flogs, db: db, panelHTTPS: panelHTTPS, restarts: &restarts, telegram: tg, outApplyErr: outApplyErr, warp: fwarp, pupd: fpupd, turnMissing: turnMissing, routes: srv.routes}
+	return &harness{h: h, creds: *creds, clock: clock, core: fc, vers: fv, ins: fi, users: fu, traf: ft, conns: fconns, hlth: fhealth, diag: fdiag, agent: fagent, share: fs, subs: fsub, static: static, sys: fsys, certs: fcert, bak: fbak, logs: flogs, db: db, panelHTTPS: panelHTTPS, restarts: &restarts, telegram: tg, outApplyErr: outApplyErr, warp: fwarp, pupd: fpupd, turnMissing: turnMissing, routes: srv.routes}
 }
 
 type reqOpt func(*http.Request)

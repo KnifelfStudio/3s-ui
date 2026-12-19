@@ -132,6 +132,7 @@ func build(cfg Config) (*server, http.Handler, error) {
 	// 路由不带方法：带了的话别的方法会得到 405 和 Allow 头，一眼认出这里有端点；方法由 handler 判断，给同样的 404。
 	root.HandleFunc("/"+subscriptionPath+"{token}", s.handleSubscription)
 	root.HandleFunc("/"+subscriptionPath+"{token}/"+ruleSetPath+"{file}", s.handleRuleSet)
+	root.HandleFunc("/"+subscriptionPath+"{token}/"+assetsPath+"{file}", s.handleSubscriptionAsset)
 	// 防护头加在最外层：所有响应（包括面板之外的 404）都一样带着，订阅端点的 404 才和别处无从区分。
 	s.routes = append(s.routes, root.routes...)
 	return s, securityHeaders(root), nil

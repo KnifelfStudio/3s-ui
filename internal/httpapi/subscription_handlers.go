@@ -2,9 +2,13 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io/fs"
 	"net/http"
 	"net/url"
+	"strings"
+	"time"
 
 	"github.com/knifelf/3s-ui/internal/auth"
 	"github.com/knifelf/3s-ui/internal/subscription"
@@ -14,6 +18,8 @@ import (
 // SubscriptionService 是订阅端点与订阅地址需要的能力，由 *subscription.Service 实现。
 type SubscriptionService interface {
 	Render(ctx context.Context, req subscription.Request) (subscription.Result, error)
+	// Info 是订阅详情页上的用量与状态；令牌无效、用户停用是 subscription.ErrNotFound。
+	Info(ctx context.Context, token string) (subscription.Info, error)
 	RuleSet(ctx context.Context, token, file string) (subscription.RuleSetFile, error)
 	URLs(ctx context.Context, path string) (map[int64]string, error)
 	Reset(ctx context.Context, userID int64) error
@@ -27,11 +33,16 @@ type SubscriptionService interface {
 }
 
 // subscriptionPath 是订阅端点的位置：/sub/<令牌>，在面板路径之外（理由见 New）。路由与订阅地址都从它来。
-// 订阅里规则集的下载地址在它下面：/sub/<令牌>/rules/<文件名>（见 handleRuleSet）。
+// 订阅里规则集的下载地址在它下面：/sub/<令牌>/rules/<文件名>（见 handleRuleSet）；
+// 详情页的前端资源也在它下面：/sub/<令牌>/assets/<文件名>（见 handleSubscriptionAsset）。
 const (
 	subscriptionPath = "sub/"
 	ruleSetPath      = "rules/"
+	assetsPath       = "assets/"
 )
+
+// subscriptionPage 是订阅详情页：前端构建的第二个入口（web/sub.html），与面板的 index.html 共用 assets/。
+const subscriptionPage = "sub.html"
 
 // handleSubscription 是客户端拉取订阅的端点。它不走面板的鉴权，只凭地址里的令牌（192 位随机串，见 user.NewSubToken）：
 // 客户端没有会话也不该持有 API Token。令牌无效与用户被停用都是同样的 404，与面板路径之外任何不存在的路径无从区分。
@@ -41,7 +52,12 @@ func (s *server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	// 同一个地址按 Accept 给详情页或订阅，缓存要按它区分。
+	w.Header().Add("Vary", "Accept")
 	token := r.PathValue("token")
+	if wantsPage(r) && s.serveSubscriptionPage(w, r, token) {
+		return
+	}
 	res, err := s.cfg.Subscriptions.Render(r.Context(), subscription.Request{
 		Token: token, Host: r.Host,
 		Format: r.URL.Query().Get("format"), UserAgent: r.UserAgent(),
@@ -63,6 +79,93 @@ func (s *server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", res.ContentType)
 	w.Header().Set("Cache-Control", "no-store") // 内容里是用户的凭据
 	_, _ = w.Write(res.Body)
+}
+
+// wantsPage 判断这次请求要的是详情页：浏览器打开地址时 Accept 带 text/html，订阅客户端要的是配置，都不带它
+// （发 */* 或不发）。按 Accept 而不按 UA 分：客户端与浏览器的 UA 都五花八门，Accept 是浏览器导航的固定行为。
+// 地址上带了 ?format=（哪怕是空值）就给原文：后台分享弹窗里指定格式的地址在浏览器里打开，仍能看到配置本身。
+func wantsPage(r *http.Request) bool {
+	return !r.URL.Query().Has("format") && strings.Contains(r.Header.Get("Accept"), "text/html")
+}
+
+// subPageData 是注入详情页的数据，字段名与用户 API 一致，前端复用同一套格式化。
+type subPageData struct {
+	Name       string     `json:"name"`
+	State      user.State `json:"state"`
+	UpBytes    int64      `json:"up_bytes"`
+	DownBytes  int64      `json:"down_bytes"`
+	UsedBytes  int64      `json:"used_bytes"`
+	QuotaBytes int64      `json:"quota_bytes"`
+	ExpiresAt  *time.Time `json:"expires_at"`
+	ResetDay   int        `json:"reset_day"`
+}
+
+// serveSubscriptionPage 送详情页：sub.html 注入 <base href="/sub/<令牌>/">（页面的相对资源因此落在令牌之下，
+// 不引用面板路径下的那份：那会把面板入口告诉每个订阅者）与 JSON 数据（页面不另发请求）。
+// 前端没构建（没有 sub.html，只跑 go 的开发环境与测试）时返回 false，由调用方照旧送订阅，而不是给浏览器一个错误。
+func (s *server) serveSubscriptionPage(w http.ResponseWriter, r *http.Request, token string) bool {
+	page, err := fs.ReadFile(s.cfg.Static, subscriptionPage)
+	if err != nil {
+		return false
+	}
+	info, err := s.cfg.Subscriptions.Info(r.Context(), token)
+	switch {
+	case errors.Is(err, subscription.ErrNotFound):
+		http.NotFound(w, r)
+		return true
+	case err != nil:
+		s.cfg.Log.Error("subscription page", "err", err) // 不记路径：里面有令牌
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return true
+	}
+	// encoding/json 缺省把 < > & 转义成 \u003c 之类，用户名里的 </script> 跳不出这个元素。
+	data, err := json.Marshal(subPageData{
+		Name: info.Name, State: info.State, UpBytes: info.Up, DownBytes: info.Down, UsedBytes: info.Up + info.Down,
+		QuotaBytes: info.QuotaBytes, ExpiresAt: info.ExpiresAt, ResetDay: info.ResetDay,
+	})
+	if err != nil {
+		s.cfg.Log.Error("subscription page", "err", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return true
+	}
+	page, ok := injectHead(page, baseHref("/"+subscriptionPath+url.PathEscape(token)+"/")+
+		`<script type="application/json" id="sub-data">`+string(data)+`</script>`)
+	if !ok {
+		s.cfg.Log.Error("subscription page has no <head> to inject into")
+		return false
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store") // 页面里有用户的用量与订阅地址
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(page)
+	}
+	return true
+}
+
+// handleSubscriptionAsset 送详情页引用的前端资源（构建产物的 assets/）。与规则集一样只凭令牌：没有有效令牌、
+// 文件不存在、方法不对都是默认的 404，否则一个固定的资源地址就能认出这里是面板。
+func (s *server) handleSubscriptionAsset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.NotFound(w, r)
+		return
+	}
+	_, err := s.cfg.Subscriptions.Info(r.Context(), r.PathValue("token"))
+	switch {
+	case errors.Is(err, subscription.ErrNotFound):
+		http.NotFound(w, r)
+		return
+	case err != nil:
+		s.cfg.Log.Error("subscription asset", "err", err) // 不记路径：里面有令牌
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	// 文件名里的 ..（含 %2e%2e%2f 解码出的）让路径不合法，fs.Stat 报错，同样 404。
+	name := assetsPath + r.PathValue("file")
+	if fi, err := fs.Stat(s.cfg.Static, name); err != nil || !fi.Mode().IsRegular() {
+		http.NotFound(w, r)
+		return
+	}
+	http.ServeFileFS(w, r, s.cfg.Static, name)
 }
 
 // requestOrigin 是客户端访问这个请求用的源（scheme://host[:port]），协议的判断与 secureRequest 相同。

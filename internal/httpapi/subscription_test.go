@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -49,6 +50,16 @@ func (f *fakeSubscriptions) Render(_ context.Context, req subscription.Request) 
 		return subscription.Result{}, subscription.ErrNotFound
 	}
 	return subscription.Result{ContentType: "text/plain; charset=utf-8", Body: []byte("node-1\n"), Headers: map[string]string{"Subscription-Userinfo": "upload=1; download=2; total=3; expire=0"}}, nil
+}
+
+// fakeInfoName 带着能跳出 <script> 与属性的字符：注入页面的数据必须转义它们。
+const fakeInfoName = "a</script><b>\"x"
+
+func (f *fakeSubscriptions) Info(_ context.Context, token string) (subscription.Info, error) {
+	if token != "good" {
+		return subscription.Info{}, subscription.ErrNotFound
+	}
+	return subscription.Info{Name: fakeInfoName, State: user.StateActive, Up: 1, Down: 2, QuotaBytes: 3}, nil
 }
 
 func (f *fakeSubscriptions) RuleSet(_ context.Context, token, file string) (subscription.RuleSetFile, error) {
@@ -165,6 +176,100 @@ func TestRuleSetEndpoint(t *testing.T) {
 		{"GET", subPath + "good/rules/"},
 		{"POST", path},
 		{"DELETE", path},
+	} {
+		rec := hn.do(tc.method, tc.target, "")
+		if rec.Code != http.StatusNotFound || rec.Body.String() != other.Body.String() || rec.Header().Get("Allow") != "" {
+			t.Errorf("%s %s = %d %q, want the same 404 as an unknown path", tc.method, tc.target, rec.Code, rec.Body)
+		}
+	}
+}
+
+const browserAccept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+
+// 浏览器打开订阅地址看到详情页（注入了数据与 <base>），客户端与带 ?format= 的地址照旧拿到订阅。
+func TestSubscriptionPage(t *testing.T) {
+	hn := newHarness(t)
+	rec := hn.do("GET", subPath+"good", "", withHeader("Accept", browserAccept))
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/html; charset=utf-8" || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("page = %d %v %q", rec.Code, rec.Header(), body)
+	}
+	if !strings.Contains(rec.Header().Get("Vary"), "Accept") {
+		t.Errorf("Vary = %q, want Accept", rec.Header().Get("Vary"))
+	}
+	if !strings.Contains(body, `<base href="/sub/good/">`) {
+		t.Errorf("page has no <base>: %q", body)
+	}
+	if n := strings.Count(body, "</script>"); n != 1 {
+		t.Errorf("page has %d </script>, want exactly the one closing the data: %q", n, body)
+	}
+	_, data, ok := strings.Cut(body, `id="sub-data">`)
+	data, _, ok2 := strings.Cut(data, "</script>")
+	var got struct {
+		Name      string  `json:"name"`
+		State     string  `json:"state"`
+		Used      int64   `json:"used_bytes"`
+		Up        int64   `json:"up_bytes"`
+		Quota     int64   `json:"quota_bytes"`
+		ExpiresAt *string `json:"expires_at"`
+		ResetDay  int     `json:"reset_day"`
+	}
+	if !ok || !ok2 || json.Unmarshal([]byte(data), &got) != nil {
+		t.Fatalf("page data %q is not JSON", data)
+	}
+	if got.Name != fakeInfoName || got.State != "active" || got.Used != 3 || got.Up != 1 || got.Quota != 3 || got.ExpiresAt != nil {
+		t.Errorf("page data = %+v", got)
+	}
+	if len(hn.subs.renders) != 0 {
+		t.Errorf("the page rendered the subscription too: %+v", hn.subs.renders)
+	}
+
+	// 显式格式（含空值）与不发 text/html 的客户端拿到订阅，响应也带 Vary: Accept。
+	for _, tc := range []struct {
+		target string
+		opts   []reqOpt
+	}{
+		{subPath + "good?format=clash", []reqOpt{withHeader("Accept", browserAccept)}},
+		{subPath + "good?format=", []reqOpt{withHeader("Accept", browserAccept)}},
+		{subPath + "good", nil},
+		{subPath + "good", []reqOpt{withHeader("Accept", "*/*")}},
+	} {
+		rec := hn.do("GET", tc.target, "", tc.opts...)
+		if rec.Body.String() != "node-1\n" || !strings.Contains(rec.Header().Get("Vary"), "Accept") {
+			t.Errorf("%s %v = %q Vary %q, want the subscription", tc.target, tc.opts, rec.Body, rec.Header().Get("Vary"))
+		}
+	}
+
+	other := hn.do("GET", "/nothing-here", "")
+	if rec := hn.do("GET", subPath+"bad", "", withHeader("Accept", browserAccept)); rec.Code != http.StatusNotFound || rec.Body.String() != other.Body.String() {
+		t.Errorf("bad token page = %d %q, want the default 404", rec.Code, rec.Body)
+	}
+
+	// 没构建前端时浏览器拿到的是订阅本身，不是错误。
+	delete(hn.static, "sub.html")
+	if rec := hn.do("GET", subPath+"good", "", withHeader("Accept", browserAccept)); rec.Code != http.StatusOK || rec.Body.String() != "node-1\n" {
+		t.Errorf("no sub.html = %d %q, want the subscription", rec.Code, rec.Body)
+	}
+}
+
+// 页面资源凭令牌取：没有有效令牌、文件不存在都与面板之外不存在的路径一样是 404，固定的资源地址不能成为面板的指纹。
+func TestSubscriptionAssets(t *testing.T) {
+	hn := newHarness(t)
+	path := subPath + "good/assets/app.js"
+	if rec := hn.do("GET", path, ""); rec.Code != http.StatusOK || rec.Body.String() != "console.log(1)" {
+		t.Fatalf("GET = %d %q", rec.Code, rec.Body)
+	}
+	if rec := hn.do("HEAD", path, ""); rec.Code != http.StatusOK {
+		t.Errorf("HEAD = %d", rec.Code)
+	}
+	other := hn.do("GET", "/nothing-here", "")
+	for _, tc := range []struct{ method, target string }{
+		{"GET", subPath + "bad/assets/app.js"},
+		{"GET", subPath + "good/assets/nope.js"},
+		// 字面的 .. 由 ServeMux 先清理并重定向（对任何路径都一样，到不了这里）；编码过的会解码进文件名。
+		{"GET", subPath + "good/assets/%2e%2e%2findex.html"},
+		{"GET", subPath + "good/assets/"},
+		{"POST", path},
 	} {
 		rec := hn.do(tc.method, tc.target, "")
 		if rec.Code != http.StatusNotFound || rec.Body.String() != other.Body.String() || rec.Header().Get("Allow") != "" {
