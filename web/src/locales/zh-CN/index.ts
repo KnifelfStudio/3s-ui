@@ -14,6 +14,7 @@ import diag from './diag'
 import agent from './agent'
 import account from './account'
 import subscriptionRules from './subscriptionRules'
+import subPage from './subPage'
 
 export default {
   ...common,
@@ -31,4 +32,5 @@ export default {
   ...agent,
   ...account,
   ...subscriptionRules,
+  ...subPage,
 }

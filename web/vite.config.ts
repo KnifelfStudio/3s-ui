@@ -28,6 +28,17 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
     ],
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+    // 两个入口：面板（index.html）与订阅详情页（sub.html，后端在浏览器打开 /sub/<令牌> 时送出，资源从 /sub/<令牌>/assets/ 取）。
+    // 公共代码拆成共享块，都在 assets/ 下。详情页的数据由后端注入，开发服务器上打开 sub.html 只会显示"不可用"：
+    // 要看它就先 make build，再经后端（或这里转发的 /sub/）打开订阅地址。
+    build: {
+      rolldownOptions: {
+        input: {
+          main: fileURLToPath(new URL('./index.html', import.meta.url)),
+          sub: fileURLToPath(new URL('./sub.html', import.meta.url)),
+        },
+      },
+    },
     // vue-i18n 的编译期开关：只用组合式 API（去掉旧 API 的代码），生产环境不带 devtools。
     define: {
       __VUE_I18N_FULL_INSTALL__: true,

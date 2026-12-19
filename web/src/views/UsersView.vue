@@ -29,10 +29,8 @@ import { useIsMobile } from '../composables/useMediaQuery'
 import { useUsers } from '../composables/useUsers'
 import { t } from '../i18n'
 import { formatBytes } from '../utils/bytes'
-import { toneDotClass } from '../utils/tone'
-import { countByState, filterUsers, inboundTags, onlineUserIds, pageOf, sortUsers, usageRatio, type SortDir, type UserFilterState, type UserSortKey } from '../utils/userList'
+import { countByState, filterUsers, inboundTags, onlineUserIds, pageOf, sortUsers, usageBar, type SortDir, type UserFilterState, type UserSortKey } from '../utils/userList'
 import { deleteUserErrorText, expiryText, resetText, summarizeUser } from '../utils/users'
-import { usageTone } from '../utils/vitals'
 
 const route = useRoute()
 const router = useRouter()
@@ -100,13 +98,6 @@ watch(
     page.value = Math.min(page.value, Math.max(1, Math.ceil(n / PAGE_SIZE)))
   },
 )
-
-// 用量条：占比换成条的长度，颜色按用量等级走语义色（平时是主色，到 75% 提醒，到 90% 告警）。没有配额（不限）就没有条。
-function usageBar(u: User) {
-  const ratio = usageRatio(u)
-  if (ratio === null) return null
-  return { percent: Math.min(100, ratio * 100), indicatorClass: toneDotClass(usageTone(ratio * 100)) }
-}
 
 // 新建与编辑共用一个对话框。
 const dialogOpen = ref(false)

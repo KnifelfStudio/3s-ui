@@ -112,11 +112,11 @@ export function stateBadge(state: UserState): { text: string; color: string } | 
 }
 
 // 表格各列与窄屏下的一行说明共用这几段文字。
-export const usageText = (u: User) =>
+export const usageText = (u: Pick<User, 'quota_bytes' | 'used_bytes'>) =>
   u.quota_bytes > 0 ? t('users.used', { used: formatBytes(u.used_bytes), quota: formatBytes(u.quota_bytes) }) : t('users.usedUnlimited', { used: formatBytes(u.used_bytes) })
 /** 没有配额就没有重置，返回空串。 */
-export const resetText = (u: User) => (u.quota_bytes > 0 && u.reset_day > 0 ? t('users.resetDay', { day: u.reset_day }) : '')
-export const expiryText = (u: User) => (u.expires_at ? t('users.expiresOn', { date: new Date(u.expires_at).toLocaleDateString(currentLocale()) }) : t('users.neverExpires'))
+export const resetText = (u: Pick<User, 'quota_bytes' | 'reset_day'>) => (u.quota_bytes > 0 && u.reset_day > 0 ? t('users.resetDay', { day: u.reset_day }) : '')
+export const expiryText = (u: Pick<User, 'expires_at'>) => (u.expires_at ? t('users.expiresOn', { date: new Date(u.expires_at).toLocaleDateString(currentLocale()) }) : t('users.neverExpires'))
 export const inboundsText = (u: User) => {
   const n = u.inbound_ids.length
   return n ? t('users.inboundCount', { n }, n) : t('users.noInbounds')

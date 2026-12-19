@@ -151,6 +151,8 @@
 
 客户端定时拉取 `/sub/<令牌>`（`httpapi` 的路由，不走面板鉴权）。它有意放在面板路径之外：订阅地址会发给每个用户，不能顺带泄露面板入口；无效令牌与面板之外任何路径一样是默认的 404。`subscription.Service.Render` 按令牌找到用户（停用即 404），用 `share.Nodes` 取他在启用入站下的节点（`share.Node` 是与客户端格式无关的节点模型，分享链接与订阅共用），先用 `Renderer.Unsupported` 滤掉这种格式表示不了的节点（记一次日志，不让整份订阅失败），再交给一个 `Renderer`（每种客户端格式一个实现，都在 `subscription` 里，`renderers` 表登记）渲染成字节与内容类型；渲染器的输入是与格式无关的 `Profile`：节点，加上这个订阅能用的规则集地址、分流表与管理员的自定义规则（两种带分流的格式都照 `Profile.Table` 渲染，它由 `rules.Service.Table` 给出：`sub_rules` 里启用的行，兜底恒在最后；管理员没改过时就是默认表 `rules.Table`，输出与改动前逐字节一致；兜底走直连或拒绝时，sing-box 写成最后一条没有条件的规则；代理组只有 `proxy` 与 `auto` 两个；设置里 Clash 语法的自定义规则存在 settings 的 `subscription.custom_rules`，由 `rules.ParseCustom` 解析成与分流表同样的行，排在表前面，渲染器表示不了的类型略过）。渲染之后，有节点时再与这种格式的订阅模板（settings 的 `subscription.template.<格式>`，sing-box 是 JSON、Clash 是 YAML）合并（`subscription.applyTemplate`：对象递归合并、列表模板在前接起来、其余以模板为准）；v2ray 没有模板。节点地址只在用户真有节点时才取。`subscription` 经 `Store`（`app` 用 store 实现）读数据、经 `Settings`（`settings.Service`）取节点地址与面板对外地址（`settings.Service.PublicURL`：基础域名加这次启动的面板端口，面板在用证书时是 https，默认端口省略），不认识 sing-box 服务端配置。订阅地址等于凭据，与分享链接一起只经 `POST /share-links` 给出。
 
+浏览器打开订阅地址时给的是详情页（`httpapi.serveSubscriptionPage`）：没有 `?format=` 参数且 `Accept` 含 `text/html`（浏览器导航的固定行为，订阅客户端都不发）才给，响应带 `Vary: Accept`。页面是前端的第二个入口 `web/sub.html`（`web/src/sub/`，与面板共用组件、文案与 `assets/` 里的共享块），送出时在 `<head>` 后注入 `<base href="/sub/<令牌>/">` 与 `<script type="application/json" id="sub-data">`（`subscription.Service.Info`：用户名、状态、本周期用量，口径与 `Subscription-Userinfo` 共用 `subscription.info`；`encoding/json` 的转义让用户名跳不出脚本元素）。相对的资源路径因此落在 `/sub/<令牌>/assets/<文件>`（同样只凭令牌，`handleSubscriptionAsset`），不引用面板路径下的那份。没构建前端（没有 `sub.html`）时照旧给订阅。
+
 规则集由面板缓存、经 `/sub/<令牌>/rules/<文件>` 提供给客户端，而不是让客户端直连上游：上游（GitHub）在大陆常被墙，客户端却要在连上代理之前下载它。分流表引用的是 Loyalsoldier/clash-rules 的规则集（目录 `rules.Catalog` 共 13 个，上游只有 yaml 文本；默认表用其中 11 个，`gfw`、`tld-not-cn` 管理员可以自己加）：`rules.Updater` 只下载分流表里启用的规则集（`rules.Service.RuleSets`，改了表经 `Changed()` 立即检查一次，所以新加的马上下载、关掉的不再更新），每天本地 3 点（缓存缺失时立即）下载 yaml，原样给 Clash，转成 sing-box 的源格式 JSON 后交给核心 `sing-box rule-set compile`（`core.Manager.Compile`）编成 srs；服务端路由规则引用的 geosite（同一批域名集）与 geoip（Loyalsoldier/geoip 的 srs）一并保鲜。失败只记日志、保留旧文件；yaml 已更新而编译失败时，下一小时用缓存的 yaml 重试，不重复下载。渲染时只有文件已缓存才引用某个规则集，下载地址以面板对外地址（见上）为前缀，没设置时用客户端拉订阅所用的源（`scheme://Host`，协议按 `r.TLS`/`X-Forwarded-Proto` 判断）；没缓存的省略对应的规则（Clash 表末尾的 `GEOIP` 用 mihomo 内置数据，国内流量仍直连），所以规则集的任何故障都不会让订阅失败。
 
 未验证：Clash 订阅没有用 mihomo 实测过（`mihomo -t`）；sing-box 订阅已用 1.14.10 的 `sing-box check` 通过，规则集用 `rule-set decompile` 确认能还原。
@@ -253,7 +255,7 @@ Handler：Request.TLS == nil 且没有 X-Forwarded-Proto 且 Host == 基础域�
 
 ## API 约定
 
-- 路径：`/<面板路径>/api/v1/...`（缺省 `/3s-ui/`，可在设置里改），JSON。订阅端点 `/sub/<令牌>`（及其规则集文件 `/sub/<令牌>/rules/<文件>`）是唯一在面板路径之外的路由，不属于 API。
+- 路径：`/<面板路径>/api/v1/...`（缺省 `/3s-ui/`，可在设置里改），JSON。订阅端点 `/sub/<令牌>`（及其规则集文件 `/sub/<令牌>/rules/<文件>`、详情页资源 `/sub/<令牌>/assets/<文件>`）是唯一在面板路径之外的路由，不属于 API。
 - 鉴权：会话 Cookie，或 `Authorization: Bearer <API Token>`。
 - 错误：统一 `{ "error": { "code": "...", "message": "..." } }`，service 返回带类型的错误，由 `httpapi` 统一映射状态码。
 - 文档：手写的 OpenAPI 3.0 在 `internal/httpapi/openapi.yaml`（go:embed 内嵌，`GET /api/v1/openapi.yaml` 提供，会话与令牌都可读；放在包目录里是因为 embed 只能取包下的文件，不在 docs/ 再放一份）。`server.routes` 由路由注册封装 `routeMux` 记录，`openapi_test.go` 据此核对文档与路由双向一致，并核对每个操作的"只认会话"标注与真实行为、错误码清单与源码一致。新增端点必须同步更新这份文档。
@@ -272,6 +274,7 @@ web/src/
                 nav.ts 是菜单、命令面板与顶栏页名共用的导航清单（分「运行 / 代理 / 系统」三段，新增菜单项与命令面板的动作只改这里），
                 useActiveNav 给出当前页对应的菜单项（侧栏高亮与顶栏页名共用）；内容区顶部铺登录页同一张节点网络（NetworkBackdrop 的 calm 模式）；RoutingLayout 是「路由」页（路由规则与 DNS）的标题与页内标签
   utils/        纯逻辑（草稿往返、摘要、列表的筛选与统计、引用说明、错误文案、菜单高亮、命令面板的匹配 ...），配 vitest 单元测试
+  sub/          订阅详情页（第二个入口 web/sub.html）：独立的小应用，不装路由、不请求 API，数据由后端注入页面（data.ts 读取）
   views/        页面，一个路由一个文件：HomeView（总览）、InboundsView、UsersView、ConnectionsView、OutboundsView、RouteRulesView、DnsView、CertsView、SettingsView（五个标签：通用、安全与账号、通知、订阅规则管理、订阅模板）、LoginView
   styles/       globals.css：Tailwind 入口与配色令牌（偏紫的 zinc 灰阶，primary 是登录页 aurora 的蓝；CSS 变量，亮色在 :root、暗色在 .dark；组件风格 shadcn Luma 写在 components/ui 的类名里，不在这里）
   lib/          utils.ts（cn，类名合并）

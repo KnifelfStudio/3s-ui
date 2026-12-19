@@ -1,5 +1,7 @@
 import type { ConnectionsReport } from '../api/connections'
 import type { User, UserState } from '../api/users'
+import { toneDotClass } from './tone'
+import { usageTone } from './vitals'
 
 /**
  * 用户列表的筛选、排序与统计，都在前端对已取回的整份列表做（几百个用户，不需要服务端分页）。
@@ -69,6 +71,14 @@ const nameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 
 
 /** 本周期已用占配额的比例（用超了大于 1）；不限配额没有比例，是 null。表格里的进度条与"已用"排序都按它。 */
 export const usageRatio = (u: Pick<User, 'quota_bytes' | 'used_bytes'>): number | null => (u.quota_bytes > 0 ? u.used_bytes / u.quota_bytes : null)
+
+// 用量条：占比换成条的长度，颜色按用量等级走语义色（平时是主色，到 75% 提醒，到 90% 告警）。没有配额（不限）就没有条。
+// 用户页与订阅详情页共用。
+export function usageBar(u: Pick<User, 'quota_bytes' | 'used_bytes'>): { percent: number; indicatorClass: string } | null {
+  const ratio = usageRatio(u)
+  if (ratio === null) return null
+  return { percent: Math.min(100, ratio * 100), indicatorClass: toneDotClass(usageTone(ratio * 100)) }
+}
 
 /**
  * 排序的值。不限配额的没有比例，当作最小（"已用"升序排最前）；
