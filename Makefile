@@ -68,15 +68,17 @@ docker:
 # 核心要交叉编译，go install 在 GOBIN 有值时不允许这样做，所以清掉它。产物位置因构建机而异：交叉编译在
 # $GOPATH/bin/linux_<架构>/，目标就是本机平台（如在 linux/amd64 上打 amd64）时直接在 $GOPATH/bin/。所以给每个架构
 # 一个暂存目录里的 GOPATH（模块缓存仍用原来的，不重复下载），再从里面找出来：两种情况都对，也不会覆盖开发机 $GOPATH/bin 里的 sing-box。
+# 模块缓存的路径要在循环前算好：写成同一条命令的前缀时，有的 sh（如 macOS 的 /bin/sh）会把前面的 GOPATH 带进命令替换，
+# 缓存就落进暂存目录，里面的只读文件让最后的 rm -rf 失败。
 RELEASE_ARCHS ?= amd64 arm64
 
 release: frontend
 	rm -rf dist
 	mkdir -p dist
-	set -e; for arch in $(RELEASE_ARCHS); do \
+	set -e; modcache=$$(go env GOMODCACHE); for arch in $(RELEASE_ARCHS); do \
 		stage=dist/stage-$$arch; mkdir -p $$stage; \
 		GOOS=linux GOARCH=$$arch CGO_ENABLED=0 go build -trimpath -ldflags="$(PANEL_LDFLAGS)" -o $$stage/cantabox ./cmd/cantabox; \
-		GOPATH=$(CURDIR)/$$stage/gopath GOMODCACHE="$$(go env GOMODCACHE)" GOBIN= GOOS=linux GOARCH=$$arch CGO_ENABLED=0 \
+		GOPATH=$(CURDIR)/$$stage/gopath GOMODCACHE="$$modcache" GOBIN= GOOS=linux GOARCH=$$arch CGO_ENABLED=0 \
 			go install -trimpath -tags $(SING_BOX_TAGS) \
 			-ldflags "-s -w -buildid= -X github.com/sagernet/sing-box/constant.Version=$(SING_BOX_VERSION)" \
 			github.com/sagernet/sing-box/cmd/sing-box@v$(SING_BOX_VERSION); \
