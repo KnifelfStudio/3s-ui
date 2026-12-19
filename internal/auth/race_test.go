@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
 )
 
 // hookSessions 包住 SessionStore，在 Create 前后各执行一次（一次性的）回调。

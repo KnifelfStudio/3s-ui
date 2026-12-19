@@ -14,13 +14,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/secret"
+	"github.com/KnifelfStudio/cantabox/internal/secret"
 )
 
 // 归档是 tar.gz，条目依次是：manifest.json（必须是第一个）、panel.db、secret.key（有就带）、certs/ 下的全部目录与文件。
 // 除此之外的条目一律拒绝，所以导入只会写这几样东西。
 const (
-	formatName    = "3s-ui-backup"
+	formatName    = "cantabox-backup"
 	formatVersion = 1
 
 	manifestName = "manifest.json"
@@ -214,7 +214,7 @@ func readManifest(tr *tar.Reader) (manifest, error) {
 		return manifest{}, damaged(err)
 	}
 	if h.Name != manifestName || h.Typeflag != tar.TypeReg || h.Size > maxManifest {
-		return manifest{}, invalid("not a 3s-ui backup (no %s at the start)", manifestName)
+		return manifest{}, invalid("not a cantabox backup (no %s at the start)", manifestName)
 	}
 	var m manifest
 	if err := json.NewDecoder(tr).Decode(&m); err != nil {
@@ -225,7 +225,7 @@ func readManifest(tr *tar.Reader) (manifest, error) {
 	}
 	switch {
 	case m.Format != formatName:
-		return manifest{}, invalid("not a 3s-ui backup")
+		return manifest{}, invalid("not a cantabox backup")
 	case m.Version > formatVersion:
 		return manifest{}, fmt.Errorf("%w (backup format %d)", ErrTooNew, m.Version)
 	case m.Version < 1:

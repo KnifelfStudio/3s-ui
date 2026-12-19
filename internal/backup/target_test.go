@@ -16,10 +16,10 @@ import (
 
 func TestScheduledName(t *testing.T) {
 	at := time.Date(2026, 11, 21, 3, 4, 5, 0, time.FixedZone("CST", 8*3600))
-	if got := scheduledName(at, false); got != "3s-ui-backup-20261120-190405Z.tar.gz" {
+	if got := scheduledName(at, false); got != "cantabox-backup-20261120-190405Z.tar.gz" {
 		t.Errorf("name = %s", got)
 	}
-	if got := scheduledName(at, true); got != "3s-ui-backup-20261120-190405Z.tar.gz.enc" || !scheduledNameRe.MatchString(got) {
+	if got := scheduledName(at, true); got != "cantabox-backup-20261120-190405Z.tar.gz.enc" || !scheduledNameRe.MatchString(got) {
 		t.Errorf("encrypted name = %s", got)
 	}
 }
@@ -29,11 +29,11 @@ func TestExpired(t *testing.T) {
 		return scheduledName(time.Date(2026, 1, day, 0, 0, 0, 0, time.UTC), enc)
 	}
 	unrelated := []string{
-		"3s-ui-backup-20260101-000000.tar.gz", // 网页导出的名字（本地时间、没有 Z）
+		"cantabox-backup-20260101-000000.tar.gz", // 网页导出的名字（本地时间、没有 Z）
 		"pre-restore-20260101-000000.tar.gz",
 		"notes.txt",
-		"3s-ui-backup-20260101-000000Z.tar.gz.bak",
-		".3s-ui-upload-123",
+		"cantabox-backup-20260101-000000Z.tar.gz.bak",
+		".cantabox-upload-123",
 	}
 	tests := []struct {
 		name    string

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/diag"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/diag"
 )
 
 // DiagService 是体检路由需要的能力，由 *diag.Service 实现。

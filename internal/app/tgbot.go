@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/notify"
-	"github.com/knifelf/3s-ui/internal/store"
-	"github.com/knifelf/3s-ui/internal/sysinfo"
-	"github.com/knifelf/3s-ui/internal/tgbot"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/notify"
+	"github.com/KnifelfStudio/cantabox/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/sysinfo"
+	"github.com/KnifelfStudio/cantabox/internal/tgbot"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // newTgBot 组装 Telegram Bot（4.5）：设置在 settings 表里，Token 复用通知的 Telegram 通道保存的那一个，

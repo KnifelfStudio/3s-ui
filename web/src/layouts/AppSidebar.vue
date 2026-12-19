@@ -39,7 +39,7 @@ const version = computed(() => {
               <span class="flex aspect-square size-8 items-center justify-center rounded-lg bg-gradient-to-br from-aurora-a to-aurora-b text-white shadow-[inset_0_1px_0_0_oklch(1_0_0/30%)]">
                 <ShieldCheck class="size-4" aria-hidden="true" />
               </span>
-              <span class="text-base font-semibold">3s-ui</span>
+              <span class="text-base font-semibold">cantabox</span>
             </router-link>
           </SidebarMenuButton>
         </SidebarMenuItem>

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 func at(t *testing.T, loc *time.Location, s string) time.Time {

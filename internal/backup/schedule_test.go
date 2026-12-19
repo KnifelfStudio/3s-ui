@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/secret"
+	"github.com/KnifelfStudio/cantabox/internal/secret"
 )
 
 func TestNextRun(t *testing.T) {
@@ -253,7 +253,7 @@ func TestSchedulerTick(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	store := &memStore{}
-	target := &memTarget{files: map[string][]byte{"notes.txt": []byte("keep"), "3s-ui-backup-20250101-000000.tar.gz": []byte("manual export")}}
+	target := &memTarget{files: map[string][]byte{"notes.txt": []byte("keep"), "cantabox-backup-20250101-000000.tar.gz": []byte("manual export")}}
 	ts := newTestScheduler(t, store, target, &now)
 
 	// 保存过但停用：不执行。
@@ -291,7 +291,7 @@ func TestSchedulerTick(t *testing.T) {
 			t.Fatalf("tick %d = %v %v", i, ran, err)
 		}
 	}
-	want := []string{"3s-ui-backup-20250101-000000.tar.gz", scheduledName(now.Add(-6*time.Hour), true), scheduledName(now, true), "notes.txt"}
+	want := []string{"cantabox-backup-20250101-000000.tar.gz", scheduledName(now.Add(-6*time.Hour), true), scheduledName(now, true), "notes.txt"}
 	if got := target.names(); !slices.Equal(got, want) {
 		t.Errorf("after pruning: %v, want %v", got, want)
 	}

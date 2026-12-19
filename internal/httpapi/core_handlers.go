@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/core"
 )
 
 // CoreService 是 sing-box 核心管理路由需要的能力，由 *core.Manager 实现。

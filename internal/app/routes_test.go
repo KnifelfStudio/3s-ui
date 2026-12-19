@@ -11,10 +11,10 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/route"
-	"github.com/knifelf/3s-ui/internal/secret"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/route"
+	"github.com/KnifelfStudio/cantabox/internal/secret"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // 按用户分流（5.5）对真实核心：规则里的用户条件写成 auth_user；用户被停用（不在入站里）后规则照旧引用他，

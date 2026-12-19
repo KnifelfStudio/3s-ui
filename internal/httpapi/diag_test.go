@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/diag"
+	"github.com/KnifelfStudio/cantabox/internal/diag"
 )
 
 type fakeDiag struct {

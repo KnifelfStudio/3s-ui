@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/health"
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/store"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/health"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // 要检查的入站：只有启用的；Naive、Snell 还要有生效的用户（否则核心不会监听它，不是故障）；QUIC 协议查 UDP。

@@ -20,8 +20,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/conns"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/conns"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // Clash API 的本机端口与密钥（settings 键）。由面板在首次启动时选定并保存（见 app 的 ensureClashAPI），之后不变，

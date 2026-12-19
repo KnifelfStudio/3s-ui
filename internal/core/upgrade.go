@@ -18,7 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // 保留的版本数（含当前与上一个）与发行版列表的缓存时间。未认证的 GitHub API 每小时只给 60 次，

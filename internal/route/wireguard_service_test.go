@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/route"
-	"github.com/knifelf/3s-ui/internal/secret"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/route"
+	"github.com/KnifelfStudio/cantabox/internal/secret"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 const (

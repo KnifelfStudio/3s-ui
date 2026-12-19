@@ -9,7 +9,7 @@ core="$data/core/sing-box"
 if [ ! -e "$core" ]; then
     # 目录权限与面板自己创建时一致（0700：配置里有用户凭据）。
     install -d -m 0700 "$(dirname "$core")"
-    install -m 0755 /usr/local/share/3s-ui/sing-box "$core"
+    install -m 0755 /usr/local/share/cantabox/sing-box "$core"
     echo "installed bundled sing-box to $core"
 fi
 

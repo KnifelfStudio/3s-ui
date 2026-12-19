@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 
-	"github.com/knifelf/3s-ui/internal/route"
+	"github.com/KnifelfStudio/cantabox/internal/route"
 )
 
 // endpointTypes 是写进 endpoints 而不是 outbounds 的类型。sing-box 1.11 起 WireGuard 是 endpoint（1.14 删了旧的出站类型），

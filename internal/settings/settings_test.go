@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // memStore 是内存里的设置表，实现 Getter 与 Writer。

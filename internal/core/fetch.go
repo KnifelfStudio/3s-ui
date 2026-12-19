@@ -22,7 +22,7 @@ func (m *Manager) Fetch(ctx context.Context, config []byte, outbound, url string
 	if err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp("", "3s-ui-fetch-")
+	dir, err := os.MkdirTemp("", "cantabox-fetch-")
 	if err != nil {
 		return fmt.Errorf("fetch through node: %w", err)
 	}

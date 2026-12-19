@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // settings 表里这两项的键。秘密密钥经主密钥加密后以 base64 存放。

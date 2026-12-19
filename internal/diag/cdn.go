@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
 )
 
 // Cloudflare 代理的端口。

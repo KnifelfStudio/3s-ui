@@ -15,13 +15,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/config"
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/rules"
-	"github.com/knifelf/3s-ui/internal/settings"
-	"github.com/knifelf/3s-ui/internal/store"
-	"github.com/knifelf/3s-ui/internal/turnstile"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/config"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/settings"
+	"github.com/KnifelfStudio/cantabox/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/turnstile"
 )
 
 // 首次启动自动建目录、建库并建表；重启再跑一遍也照样能开。

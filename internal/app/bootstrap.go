@@ -8,9 +8,9 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/settings"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/settings"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // settingPanelPath 是 settings 里的面板路径键：首次启动写入 defaultPanelPath，设置页的规则归 settings 包。
@@ -18,7 +18,7 @@ const settingPanelPath = settings.KeyPanelPath
 
 // defaultPanelPath 是固定的初始面板路径（不再随机：好记，丢了也不用找回）。
 // 已有数据库里存着的路径不变。
-const defaultPanelPath = "3s-ui"
+const defaultPanelPath = "cantabox"
 
 // ensurePanelPath 返回面板路径段，首次调用时写入 defaultPanelPath。
 func ensurePanelPath(ctx context.Context, settings *store.Settings) (string, error) {

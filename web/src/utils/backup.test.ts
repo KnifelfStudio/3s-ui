@@ -22,7 +22,7 @@ describe('passphraseProblems', () => {
 
 describe('dispositionFilename', () => {
   it.each([
-    ['attachment; filename=3s-ui-backup-20260101-000000.tar.gz', '3s-ui-backup-20260101-000000.tar.gz'],
+    ['attachment; filename=cantabox-backup-20260101-000000.tar.gz', 'cantabox-backup-20260101-000000.tar.gz'],
     ['attachment; filename="a b.tar.gz.enc"', 'a b.tar.gz.enc'],
     ['attachment', 'fallback.tar.gz'],
     ['', 'fallback.tar.gz'],

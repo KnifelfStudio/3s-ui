@@ -14,9 +14,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/share"
-	"github.com/knifelf/3s-ui/internal/subscription"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/share"
+	"github.com/KnifelfStudio/cantabox/internal/subscription"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // fakeSubscriptions 只认一个令牌 "good"；令牌规则、节点选择在 subscription 包里测，这里只关心 HTTP 层。

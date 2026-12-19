@@ -7,9 +7,9 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/rules"
-	"github.com/knifelf/3s-ui/internal/share"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/share"
 )
 
 // clash 渲染 Clash Meta（mihomo 内核）的配置，Clash Verge Rev、FlClash、Clash Meta for Android 等都是它。

@@ -10,7 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/knifelf/3s-ui/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
 )
 
 // Action 是规则命中之后怎么处理连接。只有两种：交给一个出站，或拒绝。sing-box 的其他动作（hijack-dns、sniff、resolve）

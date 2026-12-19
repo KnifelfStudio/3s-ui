@@ -37,3 +37,4 @@ web/dist/*
 # 本机验证用的第三方二进制（sing-box 官方发行版）
 /.tools/
 /.superpowers/
+/cantabox

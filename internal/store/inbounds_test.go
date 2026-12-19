@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
 )
 
 func sampleInbound(name string, port int) inbound.Inbound {

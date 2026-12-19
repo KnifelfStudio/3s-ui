@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/faillog"
-	"github.com/knifelf/3s-ui/internal/route"
-	"github.com/knifelf/3s-ui/internal/store"
-	"github.com/knifelf/3s-ui/internal/warp"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/faillog"
+	"github.com/KnifelfStudio/cantabox/internal/route"
+	"github.com/KnifelfStudio/cantabox/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/warp"
 )
 
 // outboundTx 与 inboundTx 同理：出站的增删改在同一个事务里改库并应用配置，sing-box 拒绝则整体回滚。

@@ -115,9 +115,9 @@
   - `SubscriptionPage.test.ts`（props `data`、`url='http://h/sub/abc'`）：`quota_bytes: 0` 时显示 `users.usedUnlimited` 的文字；`quota_bytes > 0` 时显示 `users.used` 的文字与重置日；点 ToggleGroup 的 `Clash Meta` 后页面上的地址变成 `http://h/sub/abc?format=clash`；名称出现在标题里。
 - [ ] **Step 2:** `cd web && npx vitest run src/sub` → 失败。
 - [ ] **Step 3:** 实现：
-  - `main.ts`：`applyThemeMode(loadThemeMode())`；`readSubPageData(document)`；`document.title = data?.name ?? '3s-ui'`；`createApp(SubscriptionPage, { data, url: pageSubscriptionUrl(document.baseURI) }).use(i18n).mount('#app')`；引入 `vue-sonner/style.css` 与 `globals.css`。
+  - `main.ts`：`applyThemeMode(loadThemeMode())`；`readSubPageData(document)`；`document.title = data?.name ?? 'cantabox'`；`createApp(SubscriptionPage, { data, url: pageSubscriptionUrl(document.baseURI) }).use(i18n).mount('#app')`；引入 `vue-sonner/style.css` 与 `globals.css`。
   - `SubscriptionPage.vue`：根 `p-4 md:p-6`，内容 `mx-auto flex max-w-xl flex-col gap-4`；头部名称 + `StatusTag`（`stateTag(data.state)`）+ `LocaleMenu` + `ThemeToggle`；流量卡（`Progress` 有配额时显示，`usageText`，上 / 下行 `formatBytes`，`resetText`，`expiryText`）；订阅卡（`ToggleGroup`：自动 + `SUBSCRIPTION_FORMATS`，地址文字 + `QrPanel`（它自带复制））；`data` 为 null 时只显示 `subPage.unavailable`。挂上与 `App.vue` 相同的 `Toaster`（`TooltipProvider` 包住）。
   - 文案键（zh-CN 基准）：`subPage.traffic`「本周期流量」、`subPage.upload`「上行」、`subPage.download`「下行」、`subPage.subscription`「订阅地址」、`subPage.hint`「在客户端里添加这个地址；客户端认不出格式时，选它对应的那一种」、`subPage.unavailable`「订阅信息不可用」。其余复用 `users.*`、`share.auto`。
 - [ ] **Step 4:** `make test` → 全部通过（含 `hardcoded.test.ts`、类型检查）；`make build` 成功且 `web/dist` 下有 `sub.html`。
-- [ ] **Step 5: 实机看一眼**：起 `bin/3s-ui`（临时数据目录），建一个用户，浏览器打开其订阅地址看到页面；`curl -s /sub/<令牌>` 仍是 YAML；`curl -H 'Accept: text/html' /sub/bad` 是 404。
+- [ ] **Step 5: 实机看一眼**：起 `bin/cantabox`（临时数据目录），建一个用户，浏览器打开其订阅地址看到页面；`curl -s /sub/<令牌>` 仍是 YAML；`curl -H 'Accept: text/html' /sub/bad` 是 404。
 - [ ] **Step 6:** commit `feat(web): 订阅详情页`（含文档与 spec、plan）

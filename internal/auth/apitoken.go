@@ -12,7 +12,7 @@ import (
 
 const (
 	// TokenPrefix 让令牌一眼可辨：泄露到代码仓库或日志里时，密钥扫描工具能按前缀识别。
-	TokenPrefix = "3sui_"
+	TokenPrefix = "cbx_"
 
 	maxTokenNoteLen = 64
 	// last_used_at 只用来在界面上显示"最近使用"，精确到分钟足够；SQLite 只有一个写者，

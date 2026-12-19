@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
 )
 
 var uuidV4 = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)

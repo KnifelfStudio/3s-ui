@@ -7,8 +7,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // ensureClashAPI 确定核心 Clash API（在线连接，6.2）的本机端口与密钥并存进 settings，之后一直沿用（理由同 ensureStatsPort，

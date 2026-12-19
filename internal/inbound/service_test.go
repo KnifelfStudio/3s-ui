@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/cert"
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/cert"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // txRunner 用真实的 SQLite 事务实现 inbound.TxRunner，apply 由测试替换。

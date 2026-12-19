@@ -3,8 +3,8 @@
 ## 目录结构
 
 ```
-3s-ui/
-  cmd/3s-ui/main.go        入口，只负责调用 app
+cantabox/
+  cmd/cantabox/main.go        入口，只负责调用 app
   internal/
     app/                   依赖组装与启动/关闭（唯一知道所有模块的地方）
     config/                面板自身配置（监听地址、数据目录、面板路径）
@@ -137,7 +137,7 @@
 
 ## 关键流程：登录人机验证
 
-两个密钥（settings 表的 `login.turnstile.site_key` 与加密后的 `login.turnstile.secret`）都配了才开启，缺省关闭、登录行为不变。开启（保存密钥）有两个前提，由 `app.turnstilePrerequisites` 判断、经 `Config.Missing` 注入（turnstile 不认识面板 HTTPS 与设置）：面板此刻在用证书提供 HTTPS（`panelhttps.Status` 是 `on`），且设置了面板基础域名、它是域名而不是 IP（Turnstile 的 Widget 绑定域名，IP 用不了）；缺哪个保存就 409 `turnstile_prerequisites`，`GET /account/turnstile` 的 `missing` 列出缺的。前提只在保存时检查，已开启的之后关掉 TLS 或改域名不会锁死登录页，也随时能关。登录页在登录之前取 `GET /auth/options`（不鉴权，只有公开的站点密钥）决定是否渲染 Turnstile 组件；`POST /auth/login` 外面包一层 `requireHuman`，开启时要求请求头 `X-Turnstile-Token` 并向 Cloudflare 校验，没过就 403 `challenge_failed`，连不上 502 `challenge_unavailable`。这道关卡在登录限速之前：机器人既猜不了密码，也耗不掉管理员自己的限速额度。令牌只能用一次，所以带两步验证码的第二次提交也要换新令牌（前端每次提交后 reset 组件）。保存密钥时先拿它向 Cloudflare 试一次（假令牌的答复分得清"秘密密钥不对"），站点密钥是否配对无从验证，写错了登录页进不去时用 `3s-ui reset-admin` 关掉它（同时会打印一行说明）。
+两个密钥（settings 表的 `login.turnstile.site_key` 与加密后的 `login.turnstile.secret`）都配了才开启，缺省关闭、登录行为不变。开启（保存密钥）有两个前提，由 `app.turnstilePrerequisites` 判断、经 `Config.Missing` 注入（turnstile 不认识面板 HTTPS 与设置）：面板此刻在用证书提供 HTTPS（`panelhttps.Status` 是 `on`），且设置了面板基础域名、它是域名而不是 IP（Turnstile 的 Widget 绑定域名，IP 用不了）；缺哪个保存就 409 `turnstile_prerequisites`，`GET /account/turnstile` 的 `missing` 列出缺的。前提只在保存时检查，已开启的之后关掉 TLS 或改域名不会锁死登录页，也随时能关。登录页在登录之前取 `GET /auth/options`（不鉴权，只有公开的站点密钥）决定是否渲染 Turnstile 组件；`POST /auth/login` 外面包一层 `requireHuman`，开启时要求请求头 `X-Turnstile-Token` 并向 Cloudflare 校验，没过就 403 `challenge_failed`，连不上 502 `challenge_unavailable`。这道关卡在登录限速之前：机器人既猜不了密码，也耗不掉管理员自己的限速额度。令牌只能用一次，所以带两步验证码的第二次提交也要换新令牌（前端每次提交后 reset 组件）。保存密钥时先拿它向 Cloudflare 试一次（假令牌的答复分得清"秘密密钥不对"），站点密钥是否配对无从验证，写错了登录页进不去时用 `cantabox reset-admin` 关掉它（同时会打印一行说明）。
 
 登录的密码哈希（argon2，每个约 19 MiB 内存）同时最多 4 个，超出的排队至多 3 秒、排不上返回 429：按 IP 的限速挡不住大量不同来源，没有这道总量上限，小内存的服务器会被登录请求撑爆。
 
@@ -172,17 +172,17 @@
 3. 暂存目录原子改名成 `backup-work/pending`（"待恢复"的标记），调用 `Restart`：`app.Run` 走与 SIGTERM 相同的优雅关闭并返回 `app.ErrRestart`，`main` 用 `syscall.Exec` 重新执行自己（PID 不变；失败则非零退出，交给 Docker/systemd 的重启策略）。
 4. 新进程在打开数据库之前调用 `backup.ApplyPending`：先把现有的库（含 -wal/-shm）、`secret.key`、`certs/`、`core/config.json*` 挪进 `old.partial` 再改名成 `old`，然后把 `pending` 里的逐个改名到位，最后删掉工作目录。每一步都可以重做，中途崩溃后再启动从断点继续。之后的一切（建表、配置生成、证书托管、面板端口与基础域名）都从恢复后的库开始。
 
-任何一步失败都只影响工作目录，当前数据不变。命令行 `3s-ui restore` 走 1–3（不重启），面板下次启动时换上。
+任何一步失败都只影响工作目录，当前数据不变。命令行 `cantabox restore` 走 1–3（不重启），面板下次启动时换上。
 
-定时备份（`backup.Scheduler`）复用同一个导出：到点（每 N 小时，从上一次备份起算；状态存库，所以重启不会重复，错过的在启动 1 分钟后补跑）把归档写进工作目录里一个已 unlink 的临时文件，再交给一个 `backup.Target`（本地目录、WebDAV、S3，注册表里每种一个文件）上传，成功后按保留份数删掉目标上更旧的**定时备份**（只认 `3s-ui-backup-<UTC>Z.tar.gz[.enc]` 这个命名）。无人值守时没有人输入口令，所以口令与目标凭据加密存在计划里；它们决定备份去哪、谁能打开。失败写进状态、经 `faillog` 记日志，并交给 `OnFailure`（通知模块的接入点）。它读的是在线快照，与导入互不干扰：导入后的重启会中断进行中的那一次，这一次不记录，重启后按计划补跑。
+定时备份（`backup.Scheduler`）复用同一个导出：到点（每 N 小时，从上一次备份起算；状态存库，所以重启不会重复，错过的在启动 1 分钟后补跑）把归档写进工作目录里一个已 unlink 的临时文件，再交给一个 `backup.Target`（本地目录、WebDAV、S3，注册表里每种一个文件）上传，成功后按保留份数删掉目标上更旧的**定时备份**（只认 `cantabox-backup-<UTC>Z.tar.gz[.enc]` 这个命名）。无人值守时没有人输入口令，所以口令与目标凭据加密存在计划里；它们决定备份去哪、谁能打开。失败写进状态、经 `faillog` 记日志，并交给 `OnFailure`（通知模块的接入点）。它读的是在线快照，与导入互不干扰：导入后的重启会中断进行中的那一次，这一次不记录，重启后按计划补跑。
 
 ## 关键流程：面板自更新
 
-只在安装脚本的 systemd 部署下做（`selfupdate.DetectDeploy`：unit 里的 `PANEL_DEPLOY=systemd` 加 systemd 给的 `INVOCATION_ID`）；Docker 的版本就是镜像，只给出宿主机上的命令。服务用户写不了 `/usr/local/bin`（`ProtectSystem=strict`），所以新二进制放在数据目录 `selfupdate/3s-ui`，`/usr/local/bin/3s-ui` 当启动器：`main` 在打开数据库之前调 `selfupdate.Launch`，发现它就 `syscall.Exec` 过去（带 `PANEL_LAUNCHED=1`，不再转）。
+只在安装脚本的 systemd 部署下做（`selfupdate.DetectDeploy`：unit 里的 `PANEL_DEPLOY=systemd` 加 systemd 给的 `INVOCATION_ID`）；Docker 的版本就是镜像，只给出宿主机上的命令。服务用户写不了 `/usr/local/bin`（`ProtectSystem=strict`），所以新二进制放在数据目录 `selfupdate/cantabox`，`/usr/local/bin/cantabox` 当启动器：`main` 在打开数据库之前调 `selfupdate.Launch`，发现它就 `syscall.Exec` 过去（带 `PANEL_LAUNCHED=1`，不再转）。
 
 1. 检查：复用 core 的 GitHub 客户端，取设置里仓库的最高正式版，本机架构的包与 sha256 摘要都要有。
-2. 更新（在后台）：下载、核对摘要、只解出 `3s-ui`、运行它的 `version` 确认能用且版本对。
-3. 换上：数据库快照 → 原有的 `selfupdate/3s-ui` 硬链接成 `3s-ui.bak` → 原子写 `pending.json`（带本进程号）→ 新文件改名到位 → 与备份恢复同一条 `Restart`（优雅关闭后 exec 自己，进程号不变）。
+2. 更新（在后台）：下载、核对摘要、只解出 `cantabox`、运行它的 `version` 确认能用且版本对。
+3. 换上：数据库快照 → 原有的 `selfupdate/cantabox` 硬链接成 `cantabox.bak` → 原子写 `pending.json`（带本进程号）→ 新文件改名到位 → 与备份恢复同一条 `Restart`（优雅关闭后 exec 自己，进程号不变）。
 4. 新进程的 `Launch` 读 `pending.json`：进程号是自己，就是这次更新的那次启动，起 2 分钟的看门狗，起来 10 秒后确认（删 pending 是提交点，再删快照与 `.bak`、写成功结果）；进程号不同，说明新版本退出过、被 systemd 重新拉起，就回滚：库换回快照（新版本可能已经改过库结构）、二进制换回 `.bak` 或删掉、写 `rolled_back` 结果，最后删 pending。每一步都可以重做。自更新进行中、或新二进制已换上而面板还没重启时，`selfupdate.Service.Busy` 为真，备份导入据此拒绝（`backup.ErrBusy`）；反过来备份已就绪、等着重启时更新被拒（`ErrBackupPending`）。两者都会换掉数据又重启，交错起来回滚时 `panel.db` 与 `secret.key` 会错配。
 
 结果写在 `selfupdate/result.json`，页面重启后据此显示成功或回滚。重跑安装脚本会删掉 `selfupdate/`。
@@ -255,7 +255,7 @@ Handler：Request.TLS == nil 且没有 X-Forwarded-Proto 且 Host == 基础域�
 
 ## API 约定
 
-- 路径：`/<面板路径>/api/v1/...`（缺省 `/3s-ui/`，可在设置里改），JSON。订阅端点 `/sub/<令牌>`（及其规则集文件 `/sub/<令牌>/rules/<文件>`、详情页资源 `/sub/<令牌>/assets/<文件>`）是唯一在面板路径之外的路由，不属于 API。
+- 路径：`/<面板路径>/api/v1/...`（缺省 `/cantabox/`，可在设置里改），JSON。订阅端点 `/sub/<令牌>`（及其规则集文件 `/sub/<令牌>/rules/<文件>`、详情页资源 `/sub/<令牌>/assets/<文件>`）是唯一在面板路径之外的路由，不属于 API。
 - 鉴权：会话 Cookie，或 `Authorization: Bearer <API Token>`。
 - 错误：统一 `{ "error": { "code": "...", "message": "..." } }`，service 返回带类型的错误，由 `httpapi` 统一映射状态码。
 - 文档：手写的 OpenAPI 3.0 在 `internal/httpapi/openapi.yaml`（go:embed 内嵌，`GET /api/v1/openapi.yaml` 提供，会话与令牌都可读；放在包目录里是因为 embed 只能取包下的文件，不在 docs/ 再放一份）。`server.routes` 由路由注册封装 `routeMux` 记录，`openapi_test.go` 据此核对文档与路由双向一致，并核对每个操作的"只认会话"标注与真实行为、错误码清单与源码一致。新增端点必须同步更新这份文档。

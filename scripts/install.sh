@@ -1,19 +1,19 @@
 #!/bin/sh
-# 3s-ui 的非 Docker 安装脚本：Rocky Linux 9（dnf）与 Debian 系（apt），以 systemd 运行。
-# 可重复执行：再跑一遍就是升级（换面板二进制与 unit、重启；数据、/etc/3s-ui/3s-ui.env 与数据卷里的核心都不动；
+# cantabox 的非 Docker 安装脚本：Rocky Linux 9（dnf）与 Debian 系（apt），以 systemd 运行。
+# 可重复执行：再跑一遍就是升级（换面板二进制与 unit、重启；数据、/etc/cantabox/cantabox.env 与数据卷里的核心都不动；
 # 面板在页面上自更新留下的 $STATE_DIR/selfupdate/ 会删掉，以这次装的二进制为准）。
 #
-#   INSTALL_BASE_URL=https://例子/releases/latest sh install.sh   # 从该地址下载 3s-ui-linux-<架构>.tar.gz 及其 .sha256
-#   sh install.sh --tarball ./3s-ui-linux-amd64.tar.gz            # 用本地的包（make release 的产物），不下载
+#   INSTALL_BASE_URL=https://例子/releases/latest sh install.sh   # 从该地址下载 cantabox-linux-<架构>.tar.gz 及其 .sha256
+#   sh install.sh --tarball ./cantabox-linux-amd64.tar.gz            # 用本地的包（make release 的产物），不下载
 #
-# 压缩包里是 3s-ui（面板）、sing-box（带 V2Ray API 的自编译核心）、3s-ui.service。
+# 压缩包里是 cantabox（面板）、sing-box（带 V2Ray API 的自编译核心）、cantabox.service。
 set -eu
 
-SERVICE_USER=3s-ui
+SERVICE_USER=cantabox
 # 下面几个路径可被环境变量覆盖，只为了能在临时目录里测试；unit 里写死了默认值，生产环境不要改。
 : "${BIN_DIR:=/usr/local/bin}"
-: "${STATE_DIR:=/var/lib/3s-ui}"
-: "${CONF_DIR:=/etc/3s-ui}"
+: "${STATE_DIR:=/var/lib/cantabox}"
+: "${CONF_DIR:=/etc/cantabox}"
 : "${UNIT_DIR:=/etc/systemd/system}"
 : "${INSTALL_BASE_URL:=}"
 # apt 装包时不弹交互提示（tzdata 之类会卡住 curl | sh）。
@@ -23,9 +23,9 @@ export DEBIAN_FRONTEND=noninteractive
 usage() {
 	cat <<'MSG'
 Usage:
-  INSTALL_BASE_URL=https://example/releases/latest sh install.sh   download 3s-ui-linux-<arch>.tar.gz and its .sha256 from that https URL
-  sh install.sh --tarball ./3s-ui-linux-amd64.tar.gz               use a local package (from make release), no download
-Run it again to upgrade; data and /etc/3s-ui/3s-ui.env are kept.
+  INSTALL_BASE_URL=https://example/releases/latest sh install.sh   download cantabox-linux-<arch>.tar.gz and its .sha256 from that https URL
+  sh install.sh --tarball ./cantabox-linux-amd64.tar.gz               use a local package (from make release), no download
+Run it again to upgrade; data and /etc/cantabox/cantabox.env are kept.
 MSG
 }
 
@@ -89,10 +89,10 @@ fetch_package() {
 		[ -f "$tarball" ] || die "no such file: $tarball"
 		cp "$tarball" "$work/pkg.tar.gz"
 	else
-		[ -n "$INSTALL_BASE_URL" ] || die "set INSTALL_BASE_URL (where 3s-ui-linux-<arch>.tar.gz is hosted) or pass --tarball FILE"
+		[ -n "$INSTALL_BASE_URL" ] || die "set INSTALL_BASE_URL (where cantabox-linux-<arch>.tar.gz is hosted) or pass --tarball FILE"
 		# 包与 .sha256 来自同一处：明文 http 下中间人能把两者一起换掉，校验就等于没有。file:// 是本机文件（测试用）。
 		case "$INSTALL_BASE_URL" in https://* | file://*) ;; *) die "INSTALL_BASE_URL must be an https:// URL" ;; esac
-		name="3s-ui-linux-$(detect_arch).tar.gz"
+		name="cantabox-linux-$(detect_arch).tar.gz"
 		log "downloading $INSTALL_BASE_URL/$name"
 		curl -fsSL --retry 3 -o "$work/$name" "$INSTALL_BASE_URL/$name"
 		curl -fsSL --retry 3 -o "$work/$name.sha256" "$INSTALL_BASE_URL/$name.sha256"
@@ -100,7 +100,7 @@ fetch_package() {
 		mv "$work/$name" "$work/pkg.tar.gz"
 	fi
 	tar -xzf "$work/pkg.tar.gz" -C "$work/pkg"
-	for f in 3s-ui sing-box 3s-ui.service; do
+	for f in cantabox sing-box cantabox.service; do
 		[ -f "$work/pkg/$f" ] || die "package is missing $f"
 	done
 }
@@ -114,11 +114,11 @@ ensure_user() {
 # 先写到同目录的临时名再 mv：运行中的二进制不能原地覆盖，同目录 mv 也保留目标目录的 SELinux 标签
 # （从 /tmp 直接 mv 过来会带着 tmp 的标签，Rocky 上 systemd 就会因为 Permission denied 起不来）。
 install_binary() {
-	install -m 0755 "$work/pkg/3s-ui" "$BIN_DIR/.3s-ui.new"
-	mv -f "$BIN_DIR/.3s-ui.new" "$BIN_DIR/3s-ui"
-	# 页面上自更新的二进制放在这里，启动时优先于 $BIN_DIR/3s-ui；留着它，这次装的就不会生效。
+	install -m 0755 "$work/pkg/cantabox" "$BIN_DIR/.cantabox.new"
+	mv -f "$BIN_DIR/.cantabox.new" "$BIN_DIR/cantabox"
+	# 页面上自更新的二进制放在这里，启动时优先于 $BIN_DIR/cantabox；留着它，这次装的就不会生效。
 	rm -rf "$STATE_DIR/selfupdate"
-	if command -v restorecon >/dev/null 2>&1; then restorecon "$BIN_DIR/3s-ui" "$UNIT_DIR/3s-ui.service" || true; fi
+	if command -v restorecon >/dev/null 2>&1; then restorecon "$BIN_DIR/cantabox" "$UNIT_DIR/cantabox.service" || true; fi
 }
 
 # 数据目录里还没有核心时才放进内置的那个；之后核心的升级与回滚只改数据目录（4.3），重跑脚本不该把它换回旧版本。
@@ -134,10 +134,10 @@ seed_state() {
 
 # 运行参数文件只在没有时创建：它是管理员改过的东西，升级不能覆盖。
 ensure_env_file() {
-	[ -e "$CONF_DIR/3s-ui.env" ] && return 0
+	[ -e "$CONF_DIR/cantabox.env" ] && return 0
 	install -d -m 0755 "$CONF_DIR"
-	cat >"$CONF_DIR/3s-ui.env" <<'ENV'
-# 3s-ui 的运行参数；改完执行 systemctl restart 3s-ui。
+	cat >"$CONF_DIR/cantabox.env" <<'ENV'
+# cantabox 的运行参数；改完执行 systemctl restart cantabox。
 # 面板监听地址：不设就监听所有地址，端口取面板设置页里的「面板端口」（缺省 9527，防火墙里放行它）。
 # 只想本机可达才设成 127.0.0.1:9527；设了之后设置页里的端口不再起作用。
 #PANEL_LISTEN=127.0.0.1:9527
@@ -152,11 +152,11 @@ ENV
 # 首次启动时面板把初始凭据写进日志，且只写这一次：从 journal 里捞出来给安装的人。
 report() {
 	i=0
-	until systemctl is-active --quiet 3s-ui; do
+	until systemctl is-active --quiet cantabox; do
 		i=$((i + 1))
 		if [ "$i" -gt 15 ]; then
-			journalctl -u 3s-ui -n 30 --no-pager >&2 || true
-			die "3s-ui did not start; see the log above"
+			journalctl -u cantabox -n 30 --no-pager >&2 || true
+			die "cantabox did not start; see the log above"
 		fi
 		sleep 1
 	done
@@ -164,18 +164,18 @@ report() {
 		i=0
 		creds=""
 		while [ -z "$creds" ] && [ "$i" -lt 10 ]; do
-			creds=$(journalctl -u 3s-ui -o cat --no-pager 2>/dev/null | grep 'initial admin created' || true)
+			creds=$(journalctl -u cantabox -o cat --no-pager 2>/dev/null | grep 'initial admin created' || true)
 			[ -n "$creds" ] || { i=$((i + 1)); sleep 1; }
 		done
 		log "installed. First-start credentials (shown only once, save them now):"
-		printf '%s\n' "${creds:-(not found in the journal; run: journalctl -u 3s-ui | grep 'initial admin')}"
+		printf '%s\n' "${creds:-(not found in the journal; run: journalctl -u cantabox | grep 'initial admin')}"
 	else
 		log "upgraded and restarted"
 	fi
 	cat <<MSG
 
-listen:       $(grep -E '^PANEL_LISTEN=' "$CONF_DIR/3s-ui.env" || echo "PANEL_LISTEN=(default)")   (edit $CONF_DIR/3s-ui.env, then: systemctl restart 3s-ui)
-lost access:  runuser -u $SERVICE_USER -- $BIN_DIR/3s-ui reset-admin -data $STATE_DIR
+listen:       $(grep -E '^PANEL_LISTEN=' "$CONF_DIR/cantabox.env" || echo "PANEL_LISTEN=(default)")   (edit $CONF_DIR/cantabox.env, then: systemctl restart cantabox)
+lost access:  runuser -u $SERVICE_USER -- $BIN_DIR/cantabox reset-admin -data $STATE_DIR
               (as the service user: running it as root would leave root-owned files in the data directory)
 MSG
 }
@@ -202,14 +202,14 @@ main() {
 	[ -e "$STATE_DIR/panel.db" ] && fresh=0
 	ensure_user
 	install -d -m 0755 "$BIN_DIR" "$UNIT_DIR"
-	install -m 0644 "$work/pkg/3s-ui.service" "$UNIT_DIR/3s-ui.service"
+	install -m 0644 "$work/pkg/cantabox.service" "$UNIT_DIR/cantabox.service"
 	install_binary
 	seed_state
 	ensure_env_file
 
 	systemctl daemon-reload
-	systemctl enable 3s-ui >/dev/null 2>&1
-	systemctl restart 3s-ui
+	systemctl enable cantabox >/dev/null 2>&1
+	systemctl restart cantabox
 	report
 }
 

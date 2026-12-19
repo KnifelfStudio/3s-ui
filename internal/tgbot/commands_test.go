@@ -12,9 +12,9 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"github.com/knifelf/3s-ui/internal/sysinfo"
-	"github.com/knifelf/3s-ui/internal/telegram"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/sysinfo"
+	"github.com/KnifelfStudio/cantabox/internal/telegram"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // 假数据里故意带着订阅令牌：回复里绝不能出现它（以及任何凭据样的东西）。
@@ -113,8 +113,8 @@ func TestParse(t *testing.T) {
 	}{
 		{"/status", "status", "", true},
 		{"  /Status  ", "status", "", true},
-		{"/status@my_3sui_bot", "status", "", true},
-		{"/traffic@my_3sui_bot   张 三  ", "traffic", "张 三", true},
+		{"/status@my_cbx_bot", "status", "", true},
+		{"/traffic@my_cbx_bot   张 三  ", "traffic", "张 三", true},
 		{"/disable\talice", "disable", "alice", true},
 		{"/disable  alice  bob ", "disable", "alice  bob", true},
 		{"/", "", "", true},

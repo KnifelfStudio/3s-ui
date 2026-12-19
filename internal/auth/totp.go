@@ -20,7 +20,7 @@ import (
 // 自己实现而不引入第三方库：算法本身只有 HOTP 的十几行，依赖标准库的 crypto/hmac，
 // 并且有 RFC 4226/6238 的官方测试向量兜底。
 const (
-	totpIssuer      = "3s-ui"
+	totpIssuer      = "cantabox"
 	totpDigits      = 6
 	totpPeriod      = 30 // 秒
 	totpSkew        = 1  // 接受当前时间步前后各 1 步，容忍手机与服务器之间的时钟误差

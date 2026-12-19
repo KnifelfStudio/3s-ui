@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 const (

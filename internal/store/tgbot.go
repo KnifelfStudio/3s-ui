@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/knifelf/3s-ui/internal/tgbot"
+	"github.com/KnifelfStudio/cantabox/internal/tgbot"
 )
 
 var _ tgbot.Store = (*TgBot)(nil)

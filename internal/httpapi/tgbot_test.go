@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/tgbot"
+	"github.com/KnifelfStudio/cantabox/internal/tgbot"
 )
 
 type noCore struct{}

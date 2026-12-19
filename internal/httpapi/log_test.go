@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/logbuf"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/logbuf"
 )
 
 // fakeLogs 用真实的缓冲区（规则在 logbuf 里测），级别的校验与 app 的实现一致，只是不碰数据库与核心。

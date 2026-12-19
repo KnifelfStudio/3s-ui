@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/route"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/route"
 )
 
 func TestDNSRoutesRequireAuth(t *testing.T) {

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/core"
 )
 
 // fakeSource 是不走网络的发行版来源，数调用次数（缓存）。
@@ -63,7 +63,7 @@ func newTestService(t *testing.T, cfg Config) *Service {
 }
 
 func rel(version string, pre bool) core.Release {
-	return core.Release{Version: version, Tag: "v" + version, Prerelease: pre, Asset: "3s-ui-linux-amd64.tar.gz", URL: "https://x/a", Size: 1 << 20, SHA256: strings.Repeat("a", 64)}
+	return core.Release{Version: version, Tag: "v" + version, Prerelease: pre, Asset: "cantabox-linux-amd64.tar.gz", URL: "https://x/a", Size: 1 << 20, SHA256: strings.Repeat("a", 64)}
 }
 
 func TestStatus(t *testing.T) {
@@ -230,7 +230,7 @@ func TestUpdateBeforeTheSwap(t *testing.T) {
 		{"success from the system binary", fakeRelease{pkg: good}, false, ""},
 		{"success from an updated binary", fakeRelease{pkg: good}, true, ""},
 		{"digest mismatch", fakeRelease{pkg: good, digest: "sha256:" + strings.Repeat("0", 64)}, false, "does not match the sha256"},
-		{"no 3s-ui in the package", fakeRelease{pkg: makePackage(t, map[string][]byte{"sing-box": []byte("#!/bin/sh\n")})}, false, "no 3s-ui in the package"},
+		{"no cantabox in the package", fakeRelease{pkg: makePackage(t, map[string][]byte{"sing-box": []byte("#!/bin/sh\n")})}, false, "no cantabox in the package"},
 		{"truncated package", fakeRelease{pkg: good[:len(good)/2]}, false, "damaged"},
 		{"binary reports another version", fakeRelease{pkg: panelPackage(t, "1.1.0", "wrongversion")}, false, "reports version 9.9.9"},
 		{"binary does not run", fakeRelease{pkg: panelPackage(t, "1.1.0", "noversion")}, false, "does not run here"},
@@ -288,7 +288,7 @@ func TestUpdateBeforeTheSwap(t *testing.T) {
 				t.Fatalf("restarts = %d, op %+v", restarts.Load(), v.Op)
 			}
 			if got := readFile(t, filepath.Join(dir, binName)); got != string(fakeBinary(t, "1.1.0", "ok")) {
-				t.Errorf("selfupdate/3s-ui = %q", got)
+				t.Errorf("selfupdate/cantabox = %q", got)
 			}
 			var p pending
 			if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, pendingName))), &p); err != nil {
@@ -298,7 +298,7 @@ func TestUpdateBeforeTheSwap(t *testing.T) {
 			if tt.managed {
 				wantPrev = prevManaged
 				if readFile(t, filepath.Join(dir, bakName)) != string(old) {
-					t.Error("3s-ui.bak is not the binary that was replaced")
+					t.Error("cantabox.bak is not the binary that was replaced")
 				}
 			}
 			if p.PID != os.Getpid() || p.From != "1.0.0" || p.To != "1.1.0" || p.Previous != wantPrev {
@@ -348,10 +348,10 @@ func TestDetectDeploy(t *testing.T) {
 func TestParseVersionLine(t *testing.T) {
 	tests := map[string]string{
 		VersionLine("0.7.0", runtime.GOOS, runtime.GOARCH): "0.7.0",
-		"3s-ui dev (linux/amd64)\n":                        "dev",
+		"cantabox dev (linux/amd64)\n":                     "dev",
 		"sing-box version 1.14.4\n":                        "",
 		"":                                                 "",
-		"3s-ui":                                            "",
+		"cantabox":                                         "",
 	}
 	for in, want := range tests {
 		if got := parseVersionLine(in); got != want {

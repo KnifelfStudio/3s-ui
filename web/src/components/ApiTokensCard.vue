@@ -72,7 +72,7 @@ async function confirmRevoke() {
 
 function describe(tok: ApiToken): string {
   const used = tok.last_used_at ? t('apiTokens.lastUsed', { time: formatDateTime(tok.last_used_at) }) : t('apiTokens.neverUsed')
-  return t('apiTokens.describe', { hint: `3sui_…${tok.hint}`, created: formatDateTime(tok.created_at), used })
+  return t('apiTokens.describe', { hint: `cbx_…${tok.hint}`, created: formatDateTime(tok.created_at), used })
 }
 </script>
 
@@ -155,6 +155,6 @@ function describe(tok: ApiToken): string {
     :confirm="confirmRevoke"
     @close="revokeTarget = null"
   >
-    {{ t('apiTokens.revokeText', { name: revokeTarget?.note || `3sui_…${revokeTarget?.hint}` }) }}
+    {{ t('apiTokens.revokeText', { name: revokeTarget?.note || `cbx_…${revokeTarget?.hint}` }) }}
   </ConfirmDeleteDialog>
 </template>

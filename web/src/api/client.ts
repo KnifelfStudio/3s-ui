@@ -80,7 +80,7 @@ async function send(method: string, path: string, body?: unknown, opts: RequestO
   const init: RequestInit = { method, headers: { Accept: 'application/json', ...opts.headers }, signal: opts.signal }
   if (body instanceof FormData) {
     init.body = body
-    ;(init.headers as Record<string, string>)['X-Requested-With'] = '3s-ui'
+    ;(init.headers as Record<string, string>)['X-Requested-With'] = 'cantabox'
   } else if (method !== 'GET' && method !== 'HEAD') {
     ;(init.headers as Record<string, string>)['Content-Type'] = 'application/json'
     init.body = JSON.stringify(body ?? {})

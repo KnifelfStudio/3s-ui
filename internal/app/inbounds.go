@@ -8,11 +8,11 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/portfwd"
-	"github.com/knifelf/3s-ui/internal/settings"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/portfwd"
+	"github.com/KnifelfStudio/cantabox/internal/settings"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // inboundTx 把入站 service 的"事务"接到真实的数据库和 sing-box 上：

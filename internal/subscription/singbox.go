@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/rules"
-	"github.com/knifelf/3s-ui/internal/share"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/share"
 )
 
 // singBox 渲染 sing-box 的完整客户端配置（官方图形客户端 SFI/SFA/SFM 与命令行通用），按面板核心的版本 1.14 的结构写：

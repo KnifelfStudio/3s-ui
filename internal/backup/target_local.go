@@ -15,7 +15,7 @@ func init() {
 		ID:   "local",
 		Name: "本地目录",
 		// 本机目录可以不加密（与数据目录本身同样是明文），但前端会提示：放在别的磁盘或挂载点上才防得住数据盘损坏。
-		Fields: []TargetField{{ID: "dir", Label: "目录（绝对路径）", Required: true, Hint: "/var/backups/3s-ui"}},
+		Fields: []TargetField{{ID: "dir", Label: "目录（绝对路径）", Required: true, Hint: "/var/backups/cantabox"}},
 		New: func(v map[string]string) (Target, error) {
 			dir := v["dir"]
 			if !filepath.IsAbs(dir) {
@@ -34,7 +34,7 @@ func (t localTarget) Put(_ context.Context, name string, r io.ReadSeeker, size i
 	if err := os.MkdirAll(t.dir, 0o700); err != nil {
 		return fmt.Errorf("create %s: %w", t.dir, err)
 	}
-	tmp, err := os.CreateTemp(t.dir, ".3s-ui-upload-*")
+	tmp, err := os.CreateTemp(t.dir, ".cantabox-upload-*")
 	if err != nil {
 		return err // 已带路径
 	}

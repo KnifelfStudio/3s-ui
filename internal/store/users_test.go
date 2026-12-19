@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 func sampleUser(name string) user.User {

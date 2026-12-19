@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/faillog"
+	"github.com/KnifelfStudio/cantabox/internal/faillog"
 )
 
 // UsageStore 是用户当前周期的流量累计：配额判定读它，重置日清零它。数据归流量模块所有，

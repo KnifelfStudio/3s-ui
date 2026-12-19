@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/knifelf/3s-ui/internal/notify"
+	"github.com/KnifelfStudio/cantabox/internal/notify"
 )
 
 var _ notify.Store = (*Notify)(nil)

@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/conns"
-	"github.com/knifelf/3s-ui/internal/store"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/conns"
+	"github.com/KnifelfStudio/cantabox/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // 行取自 1.14.4 的真实输出（去掉时间与级别前缀之后，即 parseLogLine 的结果）。

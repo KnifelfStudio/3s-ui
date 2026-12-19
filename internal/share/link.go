@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // Account 是用户在协议里的身份。Name 只有 Naive 用到（它没有 UUID，靠用户名 + 密码登录）。

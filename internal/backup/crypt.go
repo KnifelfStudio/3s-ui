@@ -17,7 +17,7 @@ import (
 // 加密格式（版本 1）：整个 tar.gz 用口令加密。口令经 argon2id 派生 AES-256 密钥，明文按 64 KiB 分块，
 // 每块单独用 AES-256-GCM 封装（与 age 的 STREAM 同一思路），所以解密可以流式进行，每块在交出之前都已通过认证。
 //
-//	头部（34 字节）：魔数 "3SUIBAK\n"(8) | 格式版本 1(1) | argon2id 的 time(4) | memory KiB(4) | threads(1) | 盐(16)，整数大端
+//	头部（34 字节）：魔数 "CANTABOX"(8) | 格式版本 1(1) | argon2id 的 time(4) | memory KiB(4) | threads(1) | 盐(16)，整数大端
 //	之后是若干块：每块是一段 GCM 密文（明文至多 64 KiB，另加 16 字节标签）；只有最后一块可以短于 64 KiB+16。
 //	nonce（12 字节）= 块序号（8 字节大端）| 0 0 0 | 末块标记（最后一块为 1，其余为 0）；每块的附加数据都是整个头部。
 //
@@ -28,7 +28,7 @@ const (
 	cryptVersion = 1
 	chunkSize    = 64 << 10
 	saltLen      = 16
-	magic        = "3SUIBAK\n"
+	magic        = "CANTABOX"
 	headerLen    = len(magic) + 1 + 4 + 4 + 1 + saltLen
 )
 
@@ -165,7 +165,7 @@ func newDecrypter(r io.Reader, passphrase string) (io.Reader, error) {
 		return nil, err
 	}
 	if !encrypted(hdr) {
-		return nil, invalid("not an encrypted 3s-ui backup")
+		return nil, invalid("not an encrypted cantabox backup")
 	}
 	rest := hdr[len(cryptMagic):]
 	switch v := rest[0]; {

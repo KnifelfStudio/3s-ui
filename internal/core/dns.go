@@ -4,9 +4,9 @@ import (
 	"context"
 	"slices"
 
-	"github.com/knifelf/3s-ui/internal/route"
-	"github.com/knifelf/3s-ui/internal/rules"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/route"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // dnsSection 是 sing-box 配置的 dns 一节，按 1.14 的新格式（服务器带 type，规则用 action）。

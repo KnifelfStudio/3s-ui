@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/cert"
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/rules"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/cert"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // panelCertDB 返回一个数据库：一张证书（状态与文件由参数给出）和一个绑定它的 Trojan 入站，外加一个不相干的入站。

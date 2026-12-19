@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
 )
 
 const step = 30 * time.Second // 一个 TOTP 时间步
@@ -76,8 +76,8 @@ func TestEnableTwoFactorLifecycle(t *testing.T) {
 	}
 	u, err := url.Parse(setup.URI)
 	if err != nil || u.Scheme != "otpauth" || u.Query().Get("secret") != setup.Secret ||
-		u.Query().Get("issuer") != "3s-ui" || !strings.Contains(u.Path, e.creds.Username) {
-		t.Errorf("setup URI %q (err %v) does not describe issuer 3s-ui, account %q and the secret", setup.URI, err, e.creds.Username)
+		u.Query().Get("issuer") != "cantabox" || !strings.Contains(u.Path, e.creds.Username) {
+		t.Errorf("setup URI %q (err %v) does not describe issuer cantabox, account %q and the secret", setup.URI, err, e.creds.Username)
 	}
 
 	// 待确认：不算开启，登录不要验证码。

@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/store"
-	"github.com/knifelf/3s-ui/internal/traffic"
+	"github.com/KnifelfStudio/cantabox/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/traffic"
 )
 
 // freePort 返回一个当前空闲的本机端口。

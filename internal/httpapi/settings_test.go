@@ -9,10 +9,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/settings"
-	"github.com/knifelf/3s-ui/internal/share"
-	"github.com/knifelf/3s-ui/internal/store"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/settings"
+	"github.com/KnifelfStudio/cantabox/internal/share"
+	"github.com/KnifelfStudio/cantabox/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // testSettingsTx 把设置的写入放进数据库事务，与 app 里的 settingsTx 一样。

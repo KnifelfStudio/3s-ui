@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 type fakeSource struct {

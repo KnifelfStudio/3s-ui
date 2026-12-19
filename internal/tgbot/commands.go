@@ -12,9 +12,9 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/knifelf/3s-ui/internal/sysinfo"
-	"github.com/knifelf/3s-ui/internal/telegram"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/sysinfo"
+	"github.com/KnifelfStudio/cantabox/internal/telegram"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // 命令的解析与回复。回复是纯文本（不设 parse_mode），用户名等外部数据原样放进去；只用到用户的名称、启用、状态、用量、
@@ -27,7 +27,7 @@ const (
 	listBudget = telegram.MaxText - 200
 )
 
-const helpText = `3s-ui 面板的 Telegram Bot。命令：
+const helpText = `cantabox 面板的 Telegram Bot。命令：
 
 /status 服务器与 sing-box 状态
 /core sing-box 核心状态

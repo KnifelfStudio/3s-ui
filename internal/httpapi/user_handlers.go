@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // UserService 是用户路由需要的能力，由 *user.Service 实现。

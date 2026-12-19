@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // fixture 把真实的 SQLite、真实的 Supervisor 与假核心接在一起；

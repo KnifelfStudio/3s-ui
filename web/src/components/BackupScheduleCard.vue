@@ -102,7 +102,7 @@ async function submitRun() {
     <div v-else class="flex flex-col gap-4">
       <!-- scope="global"：面板只有全局的 i18n，缺省的 parent 作用域找不到父级，开发模式会报警告 -->
       <i18n-t keypath="backupSchedule.intro" tag="p" scope="global" class="text-sm text-muted-foreground">
-        <template #cmd><code>3s-ui restore</code></template>
+        <template #cmd><code>cantabox restore</code></template>
       </i18n-t>
 
       <div v-if="saved.configured" class="flex flex-col gap-1 text-sm">

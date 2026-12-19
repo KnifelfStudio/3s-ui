@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/cert"
-	"github.com/knifelf/3s-ui/internal/diag"
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/logbuf"
-	"github.com/knifelf/3s-ui/internal/route"
-	"github.com/knifelf/3s-ui/internal/sysinfo"
+	"github.com/KnifelfStudio/cantabox/internal/cert"
+	"github.com/KnifelfStudio/cantabox/internal/diag"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/logbuf"
+	"github.com/KnifelfStudio/cantabox/internal/route"
+	"github.com/KnifelfStudio/cantabox/internal/sysinfo"
 )
 
 type fakePanel struct {

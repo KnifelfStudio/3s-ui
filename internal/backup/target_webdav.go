@@ -17,7 +17,7 @@ func init() {
 		Name:   "WebDAV",
 		Remote: true,
 		Fields: []TargetField{
-			{ID: "url", Label: "文件夹地址", Required: true, Hint: "https://dav.example.com/backups/3s-ui/"},
+			{ID: "url", Label: "文件夹地址", Required: true, Hint: "https://dav.example.com/backups/cantabox/"},
 			{ID: "username", Label: "用户名"},
 			{ID: "password", Label: "密码", Secret: true},
 		},

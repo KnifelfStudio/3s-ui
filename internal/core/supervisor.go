@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/logbuf"
+	"github.com/KnifelfStudio/cantabox/internal/logbuf"
 )
 
 // readyMarker 是 sing-box 完成启动后打印的日志行（INFO 级，无入站时也有；1.14.4 实测）。

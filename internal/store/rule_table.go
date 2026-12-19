@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/route"
+	"github.com/KnifelfStudio/cantabox/internal/route"
 )
 
 // ruleTable 是有序规则表（route_rules、dns_rules）共用的读写：两张表的列一样，只差"目标"列的名字

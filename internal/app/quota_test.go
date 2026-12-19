@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/store"
-	"github.com/knifelf/3s-ui/internal/traffic"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/traffic"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // 验收：超额或到期的用户被暂停，正在运行的 sing-box 配置随之更新（核心只重启一次）；

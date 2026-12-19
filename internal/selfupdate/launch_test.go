@@ -11,7 +11,7 @@ import (
 // updateScenario 搭一个数据目录：系统二进制（/usr/local/bin 那个）是 1.0.0，可选地已经有一个更新过的二进制；
 // 假 GitHub 上有 target 这个版本（行为是 mode）。触发一次更新，再像 systemd 那样运行到稳定。
 type updateScenario struct {
-	managed string // 已有的 selfupdate/3s-ui 的版本；空表示没有
+	managed string // 已有的 selfupdate/cantabox 的版本；空表示没有
 	target  string
 	mode    string
 }
@@ -20,7 +20,7 @@ func (sc updateScenario) run(t *testing.T) (dataDir, sysBin string) {
 	t.Helper()
 	root := t.TempDir()
 	dataDir = filepath.Join(root, "data")
-	sysBin = filepath.Join(root, "bin", "3s-ui")
+	sysBin = filepath.Join(root, "bin", "cantabox")
 	writeExecutable(t, sysBin, fakeBinary(t, "1.0.0", "ok"))
 	if sc.managed != "" {
 		writeExecutable(t, filepath.Join(dataDir, dirName, binName), fakeBinary(t, sc.managed, "ok"))
@@ -73,7 +73,7 @@ func TestUpdateConfirms(t *testing.T) {
 	}
 }
 
-// 已经更新过一次的部署再更新：确认之后上一个版本的二进制（3s-ui.bak）也要清掉。
+// 已经更新过一次的部署再更新：确认之后上一个版本的二进制（cantabox.bak）也要清掉。
 func TestUpdateConfirmsRemovesPreviousBinary(t *testing.T) {
 	dataDir, _ := updateScenario{managed: "1.1.0", target: "1.2.0", mode: "ok"}.run(t)
 	if exists(filepath.Join(dataDir, dirName, bakName)) {
@@ -86,13 +86,13 @@ func TestUpdateRollsBack(t *testing.T) {
 		name    string
 		sc      updateScenario
 		runs    []string
-		managed string // 回滚后的 selfupdate/3s-ui 的版本；空表示不该存在
+		managed string // 回滚后的 selfupdate/cantabox 的版本；空表示不该存在
 	}{
 		// 新版本改了库之后崩溃：systemd 拉起系统二进制，进程号变了，回滚，回到 /usr/local/bin 那个。
 		{"crash after an install from the system binary", updateScenario{target: "1.1.0", mode: "crash"}, []string{"1.0.0", "1.1.0", "1.0.0"}, ""},
 		// 卡住：看门狗让它退出，同样回滚。
 		{"hang", updateScenario{target: "1.1.0", mode: "hang"}, []string{"1.0.0", "1.1.0", "1.0.0"}, ""},
-		// 已经更新过一次：回到上一个 selfupdate/3s-ui（3s-ui.bak），而不是系统二进制。
+		// 已经更新过一次：回到上一个 selfupdate/cantabox（cantabox.bak），而不是系统二进制。
 		{"crash after an update from an updated binary", updateScenario{managed: "1.1.0", target: "1.2.0", mode: "crash"}, []string{"1.1.0", "1.2.0", "1.1.0"}, "1.1.0"},
 	}
 	for _, tt := range tests {
@@ -122,7 +122,7 @@ func TestUpdateRollsBack(t *testing.T) {
 			case tt.managed == "" && exists(managed):
 				t.Error("the failed binary is still in selfupdate/")
 			case tt.managed != "" && readFile(t, managed) != string(fakeBinary(t, tt.managed, "ok")):
-				t.Errorf("selfupdate/3s-ui is not %s after the rollback", tt.managed)
+				t.Errorf("selfupdate/cantabox is not %s after the rollback", tt.managed)
 			}
 		})
 	}

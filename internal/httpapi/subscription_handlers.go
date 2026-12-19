@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/subscription"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/subscription"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // SubscriptionService 是订阅端点与订阅地址需要的能力，由 *subscription.Service 实现。

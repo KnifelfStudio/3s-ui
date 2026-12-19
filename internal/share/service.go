@@ -7,8 +7,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // Source 是生成链接要读的数据。Bindings 含停用与被暂停用户的绑定：管理员要能把凭据发给暂时不可用的用户。

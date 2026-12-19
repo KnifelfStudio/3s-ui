@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/knifelf/3s-ui/internal/backup"
+	"github.com/KnifelfStudio/cantabox/internal/backup"
 )
 
 var _ backup.Database = (*DB)(nil)
@@ -51,7 +51,7 @@ func (db *DB) checkRestore(ctx context.Context) error {
 	}
 	var n int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'settings'").Scan(&n); err != nil || n == 0 {
-		return &backup.InvalidError{Msg: "panel.db is not a 3s-ui database"}
+		return &backup.InvalidError{Msg: "panel.db is not a cantabox database"}
 	}
 	return nil
 }
@@ -66,7 +66,7 @@ func (db *DB) PrepareRestore(ctx context.Context, certsFrom, certsTo string) (st
 			return &backup.InvalidError{Msg: "panel.db has no administrator"}
 		}
 		if err != nil {
-			return &backup.InvalidError{Msg: "panel.db is not a 3s-ui database"}
+			return &backup.InvalidError{Msg: "panel.db is not a cantabox database"}
 		}
 		if _, err := q.ExecContext(ctx, "DELETE FROM sessions"); err != nil {
 			return fmt.Errorf("clear sessions: %w", err)

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/cert"
+	"github.com/KnifelfStudio/cantabox/internal/cert"
 )
 
 var _ cert.Store = (*Certs)(nil)

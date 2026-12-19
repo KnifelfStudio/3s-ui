@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/knifelf/3s-ui/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
 )
 
 // contentSecurityPolicy 只放行面板自己的资源，外加登录页的 Cloudflare Turnstile（脚本、iframe 与它的网络请求）。

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/health"
+	"github.com/KnifelfStudio/cantabox/internal/health"
 )
 
 type fakeHealth struct {

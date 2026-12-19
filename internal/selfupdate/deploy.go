@@ -16,7 +16,7 @@ const (
 	DeployOther   Deploy = "other"   // 手动运行、开发机：只提示
 )
 
-// DockerCommand 是 Docker 部署下更新面板的命令。仓库自带的 compose.yaml 从源码构建镜像（image 是 3s-ui:local），
+// DockerCommand 是 Docker 部署下更新面板的命令。仓库自带的 compose.yaml 从源码构建镜像（image 是 cantabox:local），
 // 所以是拉代码再重建；改用发布的镜像的，前端另外说明用 docker compose pull。
 const DockerCommand = "git pull && docker compose up -d --build"
 
@@ -44,16 +44,16 @@ func DetectDeploy(getenv func(string) string, exists func(string) bool) Deploy {
 	return DeployOther
 }
 
-// VersionLine 是 `3s-ui version` 的输出。更新时运行新二进制的 version，按这个格式认出它的版本号。
+// VersionLine 是 `cantabox version` 的输出。更新时运行新二进制的 version，按这个格式认出它的版本号。
 func VersionLine(version, goos, goarch string) string {
-	return fmt.Sprintf("3s-ui %s (%s/%s)", version, goos, goarch)
+	return fmt.Sprintf("cantabox %s (%s/%s)", version, goos, goarch)
 }
 
 // parseVersionLine 从 version 的输出里取出版本号；不像面板的输出时返回空串。
 func parseVersionLine(out string) string {
 	line, _, _ := strings.Cut(out, "\n")
 	f := strings.Fields(line)
-	if len(f) < 2 || f[0] != "3s-ui" {
+	if len(f) < 2 || f[0] != "cantabox" {
 		return ""
 	}
 	return f[1]

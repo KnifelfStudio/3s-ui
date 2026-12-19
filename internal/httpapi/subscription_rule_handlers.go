@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
 )
 
 // SubscriptionRuleService 是订阅分流表的管理能力，由 *rules.Service 实现。目录（可添加的规则集）是固定的数据，不经 service。

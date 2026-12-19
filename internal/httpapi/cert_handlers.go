@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/cert"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/cert"
 )
 
 // CertService 是证书路由需要的能力，由 *cert.Service 实现。

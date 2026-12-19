@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/route"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/route"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 func newDNS(t *testing.T) (*route.Service, *route.RuleService, *route.DNSService, *txRunner) {

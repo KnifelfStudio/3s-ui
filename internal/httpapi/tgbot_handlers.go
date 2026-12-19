@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/tgbot"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/tgbot"
 )
 
 // TgBotService 是 Telegram Bot 设置路由需要的能力，由 *tgbot.Service 实现。

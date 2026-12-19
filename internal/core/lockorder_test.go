@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // 这组测试守住 manager.go 开头写明的加锁顺序（SQLite 写锁 → sem）。

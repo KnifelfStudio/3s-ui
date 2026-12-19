@@ -1,4 +1,4 @@
-module github.com/knifelf/3s-ui
+module github.com/KnifelfStudio/cantabox
 
 go 1.27.4
 

@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/core"
 )
 
 // CoreVersionService 是核心版本管理路由需要的能力，由 *core.Versions 实现。

@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/cert"
-	"github.com/knifelf/3s-ui/internal/settings"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/cert"
+	"github.com/KnifelfStudio/cantabox/internal/settings"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // 面板在前置代理之后、要求 PROXY protocol 时，面板端口上不论明文还是 TLS，都先剥 PROXY 头再嗅探与握手，

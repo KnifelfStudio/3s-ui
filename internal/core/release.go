@@ -92,7 +92,7 @@ const (
 	listTimeout      = 15 * time.Second
 	downloadTimeout  = 10 * time.Minute
 	maxReleasesBytes = 16 << 20
-	userAgent        = "3s-ui"
+	userAgent        = "cantabox"
 )
 
 // NewGitHub 返回生产用的来源：下载与重定向都只许 https（资产会 302 到 GitHub 的对象存储）。

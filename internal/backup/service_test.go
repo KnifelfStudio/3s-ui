@@ -95,7 +95,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 		t.Run("passphrase="+passphrase, func(t *testing.T) {
 			src := newTestService(t, sourceData(t), fakeDB{"source db"})
 			b, name := exportBytes(t, src, passphrase)
-			if wantSuffix := map[bool]string{false: ".tar.gz", true: ".tar.gz.enc"}[passphrase != ""]; !strings.HasPrefix(name, "3s-ui-backup-20260304-") || !strings.HasSuffix(name, wantSuffix) {
+			if wantSuffix := map[bool]string{false: ".tar.gz", true: ".tar.gz.enc"}[passphrase != ""]; !strings.HasPrefix(name, "cantabox-backup-20260304-") || !strings.HasSuffix(name, wantSuffix) {
 				t.Errorf("name = %q", name)
 			}
 			if encrypted(b) != (passphrase != "") {

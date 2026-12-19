@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/cert"
-	"github.com/knifelf/3s-ui/internal/config"
-	"github.com/knifelf/3s-ui/internal/secret"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/cert"
+	"github.com/KnifelfStudio/cantabox/internal/config"
+	"github.com/KnifelfStudio/cantabox/internal/secret"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // 证书目录在数据目录下、只有面板用户可访问；入站保留的验证端口取自设置，没保存过用缺省。

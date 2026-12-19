@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // liveUsers 读取正在生效的 config.json，返回每个入站（按 sing-box 标签）下的用户条目。

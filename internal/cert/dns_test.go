@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/secret"
+	"github.com/KnifelfStudio/cantabox/internal/secret"
 	"github.com/libdns/libdns"
 )
 

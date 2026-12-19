@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/panelhttps"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/panelhttps"
 )
 
 // PanelHTTPSService 是设置页要显示的面板 HTTPS 状态，由 *panelhttps.Service 实现。

@@ -35,7 +35,7 @@ const STATE_COLORS: Record<StreamState, string> = { connecting: 'secondary', liv
 const text = computed(() => logText(lines.value))
 
 function download() {
-  downloadText(text.value + '\n', `3s-ui-${source.value}-${new Date().toISOString().replace(/[:.]/g, '-')}.log`)
+  downloadText(text.value + '\n', `cantabox-${source.value}-${new Date().toISOString().replace(/[:.]/g, '-')}.log`)
 }
 </script>
 

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/agent"
+	"github.com/KnifelfStudio/cantabox/internal/agent"
 )
 
 type fakeAgent struct {

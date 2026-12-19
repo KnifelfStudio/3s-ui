@@ -8,10 +8,10 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/notify"
-	"github.com/knifelf/3s-ui/internal/secret"
-	"github.com/knifelf/3s-ui/internal/sysinfo"
-	"github.com/knifelf/3s-ui/internal/tgbot"
+	"github.com/KnifelfStudio/cantabox/internal/notify"
+	"github.com/KnifelfStudio/cantabox/internal/secret"
+	"github.com/KnifelfStudio/cantabox/internal/sysinfo"
+	"github.com/KnifelfStudio/cantabox/internal/tgbot"
 )
 
 // Bot 的 Token 就是通知通道保存的那一个：没保存时打不开 Bot，保存之后 Bot 拿到同一个值（不另存一份）。

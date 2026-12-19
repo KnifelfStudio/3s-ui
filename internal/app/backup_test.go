@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/backup"
-	"github.com/knifelf/3s-ui/internal/config"
-	"github.com/knifelf/3s-ui/internal/secret"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/backup"
+	"github.com/KnifelfStudio/cantabox/internal/config"
+	"github.com/KnifelfStudio/cantabox/internal/secret"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // startedPanel 是一个启动过的面板数据目录（有面板路径与管理员、一个会话、主密钥、一张上传的证书），返回打开的库与面板路径。

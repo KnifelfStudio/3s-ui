@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/route"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/route"
 )
 
 // RouteRuleService 是路由规则与兜底出站需要的能力，由 *route.RuleService 实现。

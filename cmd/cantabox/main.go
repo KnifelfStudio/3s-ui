@@ -11,9 +11,9 @@ import (
 	"runtime"
 	"syscall"
 
-	"github.com/knifelf/3s-ui/internal/app"
-	"github.com/knifelf/3s-ui/internal/config"
-	"github.com/knifelf/3s-ui/internal/selfupdate"
+	"github.com/KnifelfStudio/cantabox/internal/app"
+	"github.com/KnifelfStudio/cantabox/internal/config"
+	"github.com/KnifelfStudio/cantabox/internal/selfupdate"
 )
 
 // 子命令：reset-admin 是丢失密码后的恢复手段，restore 是从备份恢复（面板停着、或起不来时也能用）；
@@ -52,7 +52,7 @@ func main() {
 	}
 	// 多出来的位置参数多半是子命令写错了（reset_admin）：不能当成"启动面板"，否则会在真实的数据目录上跑完整的启动流程。
 	if cmd == "" && len(cfg.Args) > 0 {
-		log.Error("unknown command", "command", cfg.Args[0], "usage", "3s-ui [flags] | reset-admin | restore ARCHIVE | version")
+		log.Error("unknown command", "command", cfg.Args[0], "usage", "cantabox [flags] | reset-admin | restore ARCHIVE | version")
 		os.Exit(2)
 	}
 

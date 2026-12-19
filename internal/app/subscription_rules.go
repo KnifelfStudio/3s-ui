@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/knifelf/3s-ui/internal/rules"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // subRuleTx 在一个数据库事务里给 rules.Service 一个 RowStore。分流表只影响之后拉取的订阅，不碰 sing-box 核心，所以没有 Apply。

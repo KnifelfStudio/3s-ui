@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/cert"
-	"github.com/knifelf/3s-ui/internal/health"
-	"github.com/knifelf/3s-ui/internal/notify"
-	"github.com/knifelf/3s-ui/internal/secret"
-	"github.com/knifelf/3s-ui/internal/store"
-	"github.com/knifelf/3s-ui/internal/sysinfo"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/cert"
+	"github.com/KnifelfStudio/cantabox/internal/health"
+	"github.com/KnifelfStudio/cantabox/internal/notify"
+	"github.com/KnifelfStudio/cantabox/internal/secret"
+	"github.com/KnifelfStudio/cantabox/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/sysinfo"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // 通知（4.4）的事件源都接在这里：notify 只认识事件与通道，各模块只给出很小的回调（core 的 OnExit、cert 的 Alert、

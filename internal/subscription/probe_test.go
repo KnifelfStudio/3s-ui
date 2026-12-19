@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
 )
 
 // 端口跳跃的节点按监听端口测：本机发出的包不经 nft 的 prerouting，连跳跃端口段一定失败。

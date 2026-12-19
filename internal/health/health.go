@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/faillog"
+	"github.com/KnifelfStudio/cantabox/internal/faillog"
 )
 
 // State 是一个入站端口的检查结果。

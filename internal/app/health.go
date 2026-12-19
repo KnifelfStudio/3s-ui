@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/health"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/health"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // newHealth 组装入站端口的健康检查（6.3）：要检查的入站来自库，核心状态来自 Manager，告警经 onChange 交给通知。

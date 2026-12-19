@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/knifelf/3s-ui/internal/hostname"
+	"github.com/KnifelfStudio/cantabox/internal/hostname"
 )
 
 const (

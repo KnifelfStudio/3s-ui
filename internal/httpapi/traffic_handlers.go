@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/traffic"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/traffic"
 )
 
 // TrafficService 是流量路由需要的能力，由 *traffic.Service 实现。

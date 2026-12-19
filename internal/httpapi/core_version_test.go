@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/core"
 )
 
 // fakeVersions 记录调用；err 模拟 service 的检查失败。

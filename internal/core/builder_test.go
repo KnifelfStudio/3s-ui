@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/logbuf"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/logbuf"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // newBuilderDB 返回一个全新的、建好表的临时数据库，供 Builder 读取。

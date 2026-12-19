@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/logbuf"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/logbuf"
 )
 
 // LogService 是日志页需要的能力，由 app 实现：两个缓冲区在 app 里组装，改级别要同时碰设置、核心与面板的 LevelVar。

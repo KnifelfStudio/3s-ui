@@ -12,7 +12,7 @@ export default {
     portLockedHint: '端口由启动参数 -listen 或环境变量 PANEL_LISTEN 指定，这里改不了；改那里并重启面板',
     url: '面板访问地址',
     panelPath: '面板路径',
-    panelPathHint: '面板网址里的路径段，1–64 个字母、数字、- 或 _（sub 留给订阅）。重启面板后生效，旧地址随即失效；忘了可以在服务器上运行 3s-ui reset-admin 查看',
+    panelPathHint: '面板网址里的路径段，1–64 个字母、数字、- 或 _（sub 留给订阅）。重启面板后生效，旧地址随即失效；忘了可以在服务器上运行 cantabox reset-admin 查看',
     saveHint: '修改后需保存才生效',
     saved: '已保存。',
     pending: '保存的端口或面板路径还没生效，重启面板后生效。',

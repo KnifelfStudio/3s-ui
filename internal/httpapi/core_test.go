@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/core"
 )
 
 // fakeCore 记录被调用的操作；HTTP 层只关心"调用了什么、错误怎么映射"，核心本身的行为在 core 包里测。

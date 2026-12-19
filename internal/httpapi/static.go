@@ -47,7 +47,7 @@ func spa(static fs.FS, base string) http.Handler {
 
 // serveIndex 送出注入了 <base href> 的 index.html。
 //
-// 面板路径可变（缺省 3s-ui，可在设置里改），前端构建产物用相对路径引用资源（Vite base: './'），
+// 面板路径可变（缺省 cantabox，可在设置里改），前端构建产物用相对路径引用资源（Vite base: './'），
 // 而 history 模式下 /<路径>/inbounds/3 这样的深层地址会让相对路径解析错位。
 // <base href="/<路径>/"> 让所有相对 URL 都以面板根为基准；前端的路由基路径和 API 地址
 // 也由 document.baseURI 推出，因此同一份构建产物可以挂在任意前缀下。

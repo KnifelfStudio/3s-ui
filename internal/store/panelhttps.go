@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/cert"
-	"github.com/knifelf/3s-ui/internal/panelhttps"
+	"github.com/KnifelfStudio/cantabox/internal/cert"
+	"github.com/KnifelfStudio/cantabox/internal/panelhttps"
 )
 
 var _ panelhttps.Store = (*PanelHTTPS)(nil)

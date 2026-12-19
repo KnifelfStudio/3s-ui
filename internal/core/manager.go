@@ -28,7 +28,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // SettingBinaryPath 是 settings 里核心二进制路径的键：管理员指定的二进制，版本管理不接管；空或缺失时由版本管理决定（见 managedBinary）。

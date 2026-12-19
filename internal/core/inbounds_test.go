@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/store"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // selfSignedCert 在 dir 里写一对自签证书，供需要 TLS 的入站在真实 sing-box 的 check 里加载。

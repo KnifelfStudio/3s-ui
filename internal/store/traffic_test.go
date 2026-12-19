@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/traffic"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/traffic"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 func d(id, up, down int64) traffic.Delta {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"regexp"
 
-	"github.com/knifelf/3s-ui/internal/telegram"
+	"github.com/KnifelfStudio/cantabox/internal/telegram"
 )
 
 // TelegramID 是 Telegram 通道的 id。Telegram Bot（tgbot）复用这个通道保存的 Bot Token，按它找。

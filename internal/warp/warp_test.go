@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/route"
+	"github.com/KnifelfStudio/cantabox/internal/route"
 )
 
 const pubKey = "LusiDhPVXTGWcXdfcFL4WznZxhdjmNeS/YPAeDT2Lno="

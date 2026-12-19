@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"net/netip"
 
-	"github.com/knifelf/3s-ui/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
 )
 
 const sessionCookieName = "panel_session"

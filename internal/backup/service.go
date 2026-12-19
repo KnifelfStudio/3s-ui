@@ -146,7 +146,7 @@ func (s *Service) Export(ctx context.Context, passphrase string) (*Archive, erro
 
 // export 把归档（passphrase 非空时加密）写进 f 并回到开头。网页导出与定时备份共用它。
 func (s *Service) export(ctx context.Context, f *os.File, passphrase string, now time.Time) (*Archive, error) {
-	name := "3s-ui-backup-" + now.Format(stampLayout) + ".tar.gz"
+	name := "cantabox-backup-" + now.Format(stampLayout) + ".tar.gz"
 	var w io.Writer = f
 	var enc io.WriteCloser
 	if passphrase != "" {

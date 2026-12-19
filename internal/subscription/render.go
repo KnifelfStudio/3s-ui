@@ -3,8 +3,8 @@ package subscription
 import (
 	"fmt"
 
-	"github.com/knifelf/3s-ui/internal/rules"
-	"github.com/knifelf/3s-ui/internal/share"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/share"
 )
 
 // Renderer 把一个用户的订阅渲染成一种客户端的格式。每种格式一个实现，都在本包里（renderers 表）。

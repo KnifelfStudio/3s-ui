@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/selfupdate"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/selfupdate"
 )
 
 // PanelUpdateService 是面板版本与自更新路由需要的能力，由 *selfupdate.Service 实现。

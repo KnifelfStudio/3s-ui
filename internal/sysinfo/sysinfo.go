@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/faillog"
+	"github.com/KnifelfStudio/cantabox/internal/faillog"
 )
 
 var (

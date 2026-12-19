@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/knifelf/3s-ui/internal/backup"
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/selfupdate"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/backup"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/selfupdate"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // newPanelUpdate 组装面板的版本检查与自更新（6.5）：发行版从 GitHub 取（与核心的安装同一个客户端），

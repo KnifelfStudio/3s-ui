@@ -15,10 +15,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/rules"
-	"github.com/knifelf/3s-ui/internal/share"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/share"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // Store 是订阅要读写的数据，由 app 用 store 实现。

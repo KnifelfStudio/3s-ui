@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/diag"
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/store"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/diag"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 func newDiagSource(t *testing.T, s *inboundStack) diagSource {

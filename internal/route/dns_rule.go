@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
 )
 
 // DNSRule 是一条 DNS 规则：自上而下匹配，第一条命中的决定这次查询交给哪个服务器（或拒绝）；都没命中的交给兜底服务器。

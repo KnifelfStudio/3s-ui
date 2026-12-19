@@ -1,16 +1,16 @@
 openapi: 3.0.3
 info:
-  title: 3s-ui 面板 API
+  title: cantabox 面板 API
   version: 1.0.0
   description: |
-    3s-ui（sing-box 服务端管理面板）的 HTTP API。这份文档是手写的，由 `internal/httpapi/openapi_test.go` 与实际注册的路由逐条核对：
+    cantabox（sing-box 服务端管理面板）的 HTTP API。这份文档是手写的，由 `internal/httpapi/openapi_test.go` 与实际注册的路由逐条核对：
     路由没有文档、文档里有而路由没有，测试都会失败。面板也在 `GET /api/v1/openapi.yaml` 提供它（会话与令牌都可读）。
 
     ## 地址
 
-    整个面板（前端与 API）都在一个**面板路径**下（缺省 `3s-ui`），其余路径一律 404。所以所有 `/api/v1/...` 的完整地址是
+    整个面板（前端与 API）都在一个**面板路径**下（缺省 `cantabox`），其余路径一律 404。所以所有 `/api/v1/...` 的完整地址是
     `https://<域名>/<面板路径>/api/v1/...`，面板路径用 servers 变量 `{panelPath}` 表示（首次启动时打印在日志里，
-    `3s-ui reset-admin` 也会打印）。唯一的例外是订阅端点 `/sub/<令牌>`，它在面板路径**之外**（见 tag「订阅」）。
+    `cantabox reset-admin` 也会打印）。唯一的例外是订阅端点 `/sub/<令牌>`，它在面板路径**之外**（见 tag「订阅」）。
     不存在的 API 路径返回 404 `not_found`。
 
     ## 鉴权
@@ -18,7 +18,7 @@ info:
     两种身份，请求带其中一种即可：
 
     - **登录会话**：`POST /auth/login` 之后的 cookie `panel_session`（经 HTTPS 访问时是带 Secure 的 `__Secure-panel_session`；HttpOnly、SameSite=Strict、作用域在面板路径下）。
-    - **API Token**：在安全页创建，请求头 `Authorization: Bearer 3sui_…`。只有 Bearer 方案才被当作令牌；令牌无效、已撤销或格式不对
+    - **API Token**：在安全页创建，请求头 `Authorization: Bearer cbx_…`。只有 Bearer 方案才被当作令牌；令牌无效、已撤销或格式不对
       一律 401，不会退回去看 cookie；其他方案的 `Authorization`（如反向代理的 Basic）被忽略。
 
     文档里每个操作的 `security` 标明它接受哪种身份：同时列出 `sessionCookie` 与 `bearerToken` 的，两者都行；只列
@@ -59,7 +59,7 @@ info:
 
     ```sh
     BASE=https://panel.example.com/<面板路径>
-    TOKEN=3sui_…        # 安全页创建
+    TOKEN=cbx_…        # 安全页创建
     curl -sS -H "Authorization: Bearer $TOKEN" $BASE/api/v1/core
     curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{}' $BASE/api/v1/core/restart
     curl -sS -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"enabled":false}' $BASE/api/v1/inbounds/1
@@ -73,7 +73,7 @@ servers:
         description: 面板的域名（可含端口）
       panelPath:
         default: panelpath
-        description: 面板路径，1–64 个字符的 `[A-Za-z0-9_-]`；缺省 `3s-ui`（`3s-ui reset-admin` 会打印）
+        description: 面板路径，1–64 个字符的 `[A-Za-z0-9_-]`；缺省 `cantabox`（`cantabox reset-admin` 会打印）
 security:
   - sessionCookie: []
   - bearerToken: []
@@ -365,7 +365,7 @@ paths:
         `secret` 留空表示沿用已保存的秘密密钥（只改站点密钥时不必重填）；还没有已保存的则 400。
         **开启的前提**：面板自己已启用 TLS（面板 HTTPS 在监听），并且设置了带域名的面板对外地址（主机不能是 IP：Turnstile 的 Widget 绑定域名）。
         缺哪个，409 `turnstile_prerequisites`（`GET` 的 `missing` 列出缺的条件），什么也不保存。前提只在保存时检查：已经开启的，之后关掉 TLS 或改了域名不会把登录页锁死，也不影响关闭。
-        站点密钥是否与秘密密钥配对无从验证：写错了登录页的组件加载不出来，那时在服务器上运行 `3s-ui reset-admin` 会关掉人机验证。
+        站点密钥是否与秘密密钥配对无从验证：写错了登录页的组件加载不出来，那时在服务器上运行 `cantabox reset-admin` 会关掉人机验证。
       security:
         - sessionCookie: []
       x-session-only: true
@@ -2796,7 +2796,7 @@ paths:
       description: |
         响应是 tar.gz 二进制（`Content-Disposition: attachment`、`Content-Length`、`no-store`），里面有全部私钥、主密钥与凭据，
         所以可以用 `passphrase`（至少 8 个字符）加密成 `.tar.gz.enc`；空表示不加密。
-        文件名 `3s-ui-backup-<时间>.tar.gz[.enc]`。含 `manifest.json`、`panel.db`、`secret.key`、`certs/`，**不含**核心二进制、规则集缓存与 `backups/`。
+        文件名 `cantabox-backup-<时间>.tar.gz[.enc]`。含 `manifest.json`、`panel.db`、`secret.key`、`certs/`，**不含**核心二进制、规则集缓存与 `backups/`。
       security:
         - sessionCookie: []
       x-session-only: true
@@ -2810,7 +2810,7 @@ paths:
           description: 备份文件
           headers:
             Content-Disposition:
-              description: '`attachment; filename=3s-ui-backup-….tar.gz[.enc]`'
+              description: '`attachment; filename=cantabox-backup-….tar.gz[.enc]`'
               schema: { type: string }
             Content-Length:
               description: 文件大小（字节）
@@ -3263,7 +3263,7 @@ components:
     bearerToken:
       type: http
       scheme: bearer
-      description: 'API Token（`3sui_…`），在安全页创建。只能访问普通 API；标有 `x-session-only` 的操作令牌一律 403 `session_required`。'
+      description: 'API Token（`cbx_…`），在安全页创建。只能访问普通 API；标有 `x-session-only` 的操作令牌一律 403 `session_required`。'
 
   parameters:
     Id:
@@ -3537,7 +3537,7 @@ components:
         - type: object
           required: [token]
           properties:
-            token: { type: string, description: '明文令牌（`3sui_…`）。**只在创建时出现这一次**，库里只有 SHA-256' }
+            token: { type: string, description: '明文令牌（`cbx_…`）。**只在创建时出现这一次**，库里只有 SHA-256' }
 
     CoreStatus:
       type: object
@@ -4002,7 +4002,7 @@ components:
         node_address: { type: string, description: '节点地址：分享链接与订阅里的节点主机名或 IP，不带端口与协议；空则取面板基础域名，再取请求的 Host' }
         domain: { type: string, description: '面板基础域名：用户访问面板用的域名（也可以是 IP），不带协议与端口，存时转小写。订阅地址的前缀是它加面板端口（面板在用证书时是 https），面板 HTTPS 的证书按它从证书页里找；空表示没设置' }
         port: { type: integer, description: '保存的面板端口，缺省 9527。重启面板后生效；被 `-listen` / `PANEL_LISTEN` 指定时（`port_locked`）不起作用' }
-        panel_path: { type: string, description: '面板路径段（不带斜杠）：1–64 个字母、数字、`-`、`_`，不能是 `sub`；存时去掉前后斜杠。重启面板后生效，旧路径随即 404；忘了用 `3s-ui reset-admin` 查看' }
+        panel_path: { type: string, description: '面板路径段（不带斜杠）：1–64 个字母、数字、`-`、`_`，不能是 `sub`；存时去掉前后斜杠。重启面板后生效，旧路径随即 404；忘了用 `cantabox reset-admin` 查看' }
         active_port: { type: integer, description: '这次启动时面板实际监听的端口' }
         port_locked: { type: boolean, description: '端口由 `-listen` / `PANEL_LISTEN` 指定，设置里改不了' }
         restart_required: { type: boolean, description: '保存的端口与这次启动用的不同，重启面板后生效' }

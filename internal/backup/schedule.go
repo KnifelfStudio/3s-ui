@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/faillog"
+	"github.com/KnifelfStudio/cantabox/internal/faillog"
 )
 
 // 定时备份（4.2）：按计划把与网页导出相同的归档上传到一个目标（本地目录、WebDAV、S3），按保留份数清理旧的。

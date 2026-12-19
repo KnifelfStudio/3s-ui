@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/traffic"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/traffic"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 var _ traffic.Store = (*Traffic)(nil)

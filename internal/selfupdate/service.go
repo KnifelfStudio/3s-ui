@@ -18,19 +18,19 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // SettingRepo 是 settings 里发行仓库的键（owner/repo）；没设置过就是 DefaultRepo。
 const SettingRepo = "panel.release_repo"
 
 // DefaultRepo 是本项目的仓库（git remote）。自己发布的分支可以在面板里改成自己的仓库。
-const DefaultRepo = "KnifelfStudio/3s-ui"
+const DefaultRepo = "KnifelfStudio/cantabox"
 
 const (
 	// assetTemplate 与 `make release` 的产物同名。
-	assetTemplate   = "3s-ui-{os}-{arch}.tar.gz"
+	assetTemplate   = "cantabox-{os}-{arch}.tar.gz"
 	releasesTTL     = 10 * time.Minute
 	releasesErrTTL  = time.Minute
 	maxPackageBytes = 200 << 20 // 包里还有 sing-box
@@ -422,7 +422,7 @@ func (s *Service) download(ctx context.Context, rel Release, path string) (*os.F
 	return f, nil
 }
 
-// extract 只取出包里的 3s-ui（包里还有 sing-box 与 unit：核心另有版本管理，unit 改不了，都不碰）。
+// extract 只取出包里的 cantabox（包里还有 sing-box 与 unit：核心另有版本管理，unit 改不了，都不碰）。
 func extract(pkg io.Reader, bin string) (err error) {
 	f, err := os.OpenFile(bin, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
 	if err != nil {
@@ -449,11 +449,11 @@ func selfCheck(ctx context.Context, bin, want string) error {
 	defer cancel()
 	out, err := exec.CommandContext(ctx, bin, "version").Output()
 	if err != nil {
-		return invalid("the new binary does not run here (`3s-ui version`: %v)", err)
+		return invalid("the new binary does not run here (`cantabox version`: %v)", err)
 	}
 	got, err := core.NormalizeVersion(parseVersionLine(string(out)))
 	if err != nil {
-		return invalid("the new binary does not look like 3s-ui (unexpected output of version)")
+		return invalid("the new binary does not look like cantabox (unexpected output of version)")
 	}
 	if got != want {
 		return invalid("the new binary reports version %s, but the release is %s", got, want)
@@ -463,9 +463,9 @@ func selfCheck(ctx context.Context, bin, want string) error {
 
 // swap 换上新二进制。顺序是为了任何一步之后崩溃，下次启动都能回到一致的状态（见 launch.go）：
 //  1. 数据库快照（回滚时连库一起回）；
-//  2. 原来的 selfupdate/3s-ui 硬链接成 3s-ui.bak（先于 pending：pending 一出现，回滚就可能用到它，不能是更早的版本）；
+//  2. 原来的 selfupdate/cantabox 硬链接成 cantabox.bak（先于 pending：pending 一出现，回滚就可能用到它，不能是更早的版本）；
 //  3. 写 pending（带本进程的进程号）；
-//  4. 新文件改名成 selfupdate/3s-ui（原子）。
+//  4. 新文件改名成 selfupdate/cantabox（原子）。
 func (s *Service) swap(ctx context.Context, bin, version string) error {
 	snap := filepath.Join(s.dir, dbBakName)
 	if err := os.Remove(snap); err != nil && !errors.Is(err, os.ErrNotExist) {

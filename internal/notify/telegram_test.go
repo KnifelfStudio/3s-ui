@@ -11,7 +11,7 @@ import (
 	"testing"
 	"unicode/utf16"
 
-	"github.com/knifelf/3s-ui/internal/telegram"
+	"github.com/KnifelfStudio/cantabox/internal/telegram"
 )
 
 const testToken = "123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"

@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/cert"
-	"github.com/knifelf/3s-ui/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/cert"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
 )
 
 // Panel 是面板自身要检查的部分。HTTPS 是 off、no_cert、on 或 error（同 panelhttps.State）。

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
-	"github.com/knifelf/3s-ui/internal/share"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/share"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // v2ray：每个节点一行分享链接，与 share.Build 逐字相同，整体 base64；Snell 跳过；没有节点时是空的。

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/route"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/route"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // 每种出站类型都要有渲染规则，反之亦然：加类型要两边一起加。

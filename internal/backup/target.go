@@ -125,10 +125,10 @@ func (s TargetSpec) split(values map[string]string) (config, secrets map[string]
 // 保留策略只认这个格式，绝不碰目标位置里的其他文件（包括手动放进去的网页导出）。时间戳定长，字典序就是时间顺序。
 const scheduledStamp = "20060102-150405"
 
-var scheduledNameRe = regexp.MustCompile(`^3s-ui-backup-[0-9]{8}-[0-9]{6}Z\.tar\.gz(\.enc)?$`)
+var scheduledNameRe = regexp.MustCompile(`^cantabox-backup-[0-9]{8}-[0-9]{6}Z\.tar\.gz(\.enc)?$`)
 
 func scheduledName(t time.Time, encrypted bool) string {
-	name := "3s-ui-backup-" + t.UTC().Format(scheduledStamp) + "Z.tar.gz"
+	name := "cantabox-backup-" + t.UTC().Format(scheduledStamp) + "Z.tar.gz"
 	if encrypted {
 		name += ".enc"
 	}

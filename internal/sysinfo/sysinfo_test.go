@@ -426,7 +426,7 @@ func TestHostSource(t *testing.T) {
 
 // 受限环境里常常只有个别接口读不到：这里用一个不存在的数据目录让"磁盘"读不出来，其余照常。
 func TestHostSourcePartialFailure(t *testing.T) {
-	r, err := HostSource{DataDir: "/nonexistent/3s-ui-sysinfo-test"}.Read(context.Background())
+	r, err := HostSource{DataDir: "/nonexistent/cantabox-sysinfo-test"}.Read(context.Background())
 	if err != nil {
 		t.Fatalf("Read must not fail as a whole when only one metric is unreadable: %v", err)
 	}

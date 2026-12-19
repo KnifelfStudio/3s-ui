@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
 )
 
 type twoFactorStatusResponse struct {

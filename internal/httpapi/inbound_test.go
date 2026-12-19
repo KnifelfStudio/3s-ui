@@ -9,8 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
 )
 
 // fakeInbounds 记录收到的调用；入站的业务规则在 inbound 包里测，这里只关心 HTTP 层怎么转发、怎么映射错误。

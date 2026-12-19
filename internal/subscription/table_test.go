@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
 )
 
 func routeRuleList(t *testing.T, cfg map[string]any) []map[string]any {

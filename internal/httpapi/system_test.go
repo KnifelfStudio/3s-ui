@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/sysinfo"
+	"github.com/KnifelfStudio/cantabox/internal/sysinfo"
 )
 
 type fakeSystem struct {

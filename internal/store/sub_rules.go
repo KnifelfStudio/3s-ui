@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/knifelf/3s-ui/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
 )
 
 var _ rules.RowStore = (*SubRules)(nil)

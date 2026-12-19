@@ -3,7 +3,7 @@ package subscription
 import (
 	"encoding/json"
 
-	"github.com/knifelf/3s-ui/internal/share"
+	"github.com/KnifelfStudio/cantabox/internal/share"
 )
 
 // ProbeTag 是连通测试配置里节点出站的 tag。

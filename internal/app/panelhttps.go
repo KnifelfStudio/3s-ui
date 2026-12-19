@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/knifelf/3s-ui/internal/panelhttps"
-	"github.com/knifelf/3s-ui/internal/settings"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/panelhttps"
+	"github.com/KnifelfStudio/cantabox/internal/settings"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // newPanelHTTPS 组装面板自身的 HTTPS：证书按设置里的面板基础域名从证书表里现找，每次握手与重定向都现读，

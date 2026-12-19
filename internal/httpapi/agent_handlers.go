@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/agent"
-	"github.com/knifelf/3s-ui/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/agent"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
 )
 
 // AgentService 是诊断助手的 AI 设置、记忆与对话，由 *agent.Service 实现。

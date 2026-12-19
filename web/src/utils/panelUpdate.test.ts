@@ -6,8 +6,8 @@ import { RESTART_TIMEOUT_MS, bannerVisible, loadDismissed, reasonText, resultTex
 const view = (over: Partial<PanelVersion>): PanelVersion => ({
   version: '1.0.0',
   deploy: 'systemd',
-  repo: 'KnifelfStudio/3s-ui',
-  latest: { version: '1.1.0', tag: 'v1.1.0', published_at: '', asset: '3s-ui-linux-amd64.tar.gz', size: 1, has_digest: true },
+  repo: 'KnifelfStudio/cantabox',
+  latest: { version: '1.1.0', tag: 'v1.1.0', published_at: '', asset: 'cantabox-linux-amd64.tar.gz', size: 1, has_digest: true },
   newer: true,
   can_update: true,
   reason: '',

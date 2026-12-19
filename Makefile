@@ -1,4 +1,4 @@
-BIN := bin/3s-ui
+BIN := bin/cantabox
 GO_FILES := cmd internal web/embed.go docs/embed.go
 
 # 面板要求的 sing-box 核心：官方发行版没有编译 V2Ray API（with_v2ray_api），而按用户统计流量只能靠它，
@@ -17,7 +17,7 @@ PANEL_LDFLAGS := -s -w -X main.version=$(VERSION)
 
 # 先构建前端（产物内嵌进二进制），再编译单个静态二进制。
 build: frontend
-	CGO_ENABLED=0 go build -trimpath -ldflags="$(PANEL_LDFLAGS)" -o $(BIN) ./cmd/3s-ui
+	CGO_ENABLED=0 go build -trimpath -ldflags="$(PANEL_LDFLAGS)" -o $(BIN) ./cmd/cantabox
 
 frontend: web/node_modules
 	cd web && npm run build
@@ -31,7 +31,7 @@ dev: web/node_modules
 	$(MAKE) -j2 dev-server dev-web
 
 dev-server:
-	go run ./cmd/3s-ui
+	go run ./cmd/cantabox
 
 dev-web:
 	cd web && npm run dev
@@ -60,9 +60,9 @@ core:
 
 # 镜像里的核心版本与 tag 取自上面的变量，免得与 `make core` 的产物不一致。
 docker:
-	docker build --build-arg PANEL_VERSION=$(VERSION) --build-arg SING_BOX_VERSION=$(SING_BOX_VERSION) --build-arg SING_BOX_TAGS=$(SING_BOX_TAGS) -t 3s-ui:local .
+	docker build --build-arg PANEL_VERSION=$(VERSION) --build-arg SING_BOX_VERSION=$(SING_BOX_VERSION) --build-arg SING_BOX_TAGS=$(SING_BOX_TAGS) -t cantabox:local .
 
-# 非 Docker 安装包：dist/3s-ui-linux-<架构>.tar.gz 及其 .sha256，里面是面板、自编译核心和 systemd 单元，
+# 非 Docker 安装包：dist/cantabox-linux-<架构>.tar.gz 及其 .sha256，里面是面板、自编译核心和 systemd 单元，
 # 由 scripts/install.sh 安装（INSTALL_BASE_URL 指向放这些文件的地方，或用 --tarball 指定本地文件）。
 # 把两个 tar.gz 传到 GitHub 仓库对应标签的 Release 上，已安装的面板就能在页面上检查并一键更新（6.5，取 GitHub 给的 sha256）。
 # 核心要交叉编译，go install 在 GOBIN 有值时不允许这样做，所以清掉它。产物位置因构建机而异：交叉编译在
@@ -75,16 +75,16 @@ release: frontend
 	mkdir -p dist
 	set -e; for arch in $(RELEASE_ARCHS); do \
 		stage=dist/stage-$$arch; mkdir -p $$stage; \
-		GOOS=linux GOARCH=$$arch CGO_ENABLED=0 go build -trimpath -ldflags="$(PANEL_LDFLAGS)" -o $$stage/3s-ui ./cmd/3s-ui; \
+		GOOS=linux GOARCH=$$arch CGO_ENABLED=0 go build -trimpath -ldflags="$(PANEL_LDFLAGS)" -o $$stage/cantabox ./cmd/cantabox; \
 		GOPATH=$(CURDIR)/$$stage/gopath GOMODCACHE="$$(go env GOMODCACHE)" GOBIN= GOOS=linux GOARCH=$$arch CGO_ENABLED=0 \
 			go install -trimpath -tags $(SING_BOX_TAGS) \
 			-ldflags "-s -w -buildid= -X github.com/sagernet/sing-box/constant.Version=$(SING_BOX_VERSION)" \
 			github.com/sagernet/sing-box/cmd/sing-box@v$(SING_BOX_VERSION); \
 		find $$stage/gopath/bin -name sing-box -type f -exec mv {} $$stage/sing-box \; ; \
 		test -f $$stage/sing-box || { echo "sing-box for $$arch not found under $$stage/gopath/bin"; exit 1; }; \
-		cp scripts/3s-ui.service $$stage/; \
-		tar -czf dist/3s-ui-linux-$$arch.tar.gz -C $$stage 3s-ui sing-box 3s-ui.service; \
-		(cd dist && shasum -a 256 3s-ui-linux-$$arch.tar.gz > 3s-ui-linux-$$arch.tar.gz.sha256); \
+		cp scripts/cantabox.service $$stage/; \
+		tar -czf dist/cantabox-linux-$$arch.tar.gz -C $$stage cantabox sing-box cantabox.service; \
+		(cd dist && shasum -a 256 cantabox-linux-$$arch.tar.gz > cantabox-linux-$$arch.tar.gz.sha256); \
 		rm -rf $$stage; \
 	done
 	@ls -l dist

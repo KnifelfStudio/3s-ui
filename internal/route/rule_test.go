@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
 )
 
 // 每个条件 id 都必须是 Match 的 json 键：前端按 id 读写规则的字段。路由规则与 DNS 规则合起来要覆盖 Match 的全部字段。

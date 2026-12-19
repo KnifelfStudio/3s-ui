@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
 )
 
 // credentialKind 说明一种协议的用户用什么登录。byPassword 表示服务端靠密码认出是谁（Trojan、Hysteria2、AnyTLS）：

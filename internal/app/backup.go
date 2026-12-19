@@ -10,14 +10,14 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/knifelf/3s-ui/internal/backup"
-	"github.com/knifelf/3s-ui/internal/config"
-	"github.com/knifelf/3s-ui/internal/secret"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/backup"
+	"github.com/KnifelfStudio/cantabox/internal/config"
+	"github.com/KnifelfStudio/cantabox/internal/secret"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // ErrRestart 表示面板要重启自己：导入的备份已就绪（要在下次启动、打开数据库之前换上）、换上了新版本，或设置页要求重启。
-// Run 返回它时已经优雅地停掉了一切，调用方应当重新执行本程序（见 cmd/3s-ui）。
+// Run 返回它时已经优雅地停掉了一切，调用方应当重新执行本程序（见 cmd/cantabox）。
 var ErrRestart = errors.New("panel restart requested")
 
 // newBackupService 组装备份模块。db 为 nil 表示没有当前数据库（命令行恢复到空的数据目录）。
@@ -69,12 +69,12 @@ func prepareRestore(ctx context.Context, path, certsFrom, certsTo string) (backu
 	return backup.DBInfo{PanelPath: panelPath, Username: username}, nil
 }
 
-// Restore 是命令行 restore 的实现：`3s-ui restore [-data DIR] [-passphrase-file FILE] ARCHIVE`。
+// Restore 是命令行 restore 的实现：`cantabox restore [-data DIR] [-passphrase-file FILE] ARCHIVE`。
 // 它与面板里的导入走同一条路（校验、改写、先另存当前数据），只是不重启：备份在面板下次启动时换上。
 // 所以面板停着时可以用（迁到新服务器的空实例、面板起不来时），运行中用也安全（重启面板后生效）。
 func Restore(ctx context.Context, cfg config.Config, log *slog.Logger, out io.Writer) error {
 	if len(cfg.Args) != 1 {
-		return errors.New("usage: 3s-ui restore [-data DIR] [-passphrase-file FILE] ARCHIVE")
+		return errors.New("usage: cantabox restore [-data DIR] [-passphrase-file FILE] ARCHIVE")
 	}
 	passphrase, err := readPassphrase(cfg.PassphraseFile)
 	if err != nil {

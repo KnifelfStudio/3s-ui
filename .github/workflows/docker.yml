@@ -45,8 +45,8 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          # 镜像名 = Docker Hub 用户名/3s-ui；workflow 级 env 取不到 secrets，所以直接写在这里。
-          images: ${{ secrets.DOCKERHUB_USERNAME }}/3s-ui
+          # 镜像名 = Docker Hub 用户名/cantabox；workflow 级 env 取不到 secrets，所以直接写在这里。
+          images: ${{ secrets.DOCKERHUB_USERNAME }}/cantabox
           tags: |
             type=semver,pattern={{version}},value=${{ inputs.version }}
             type=raw,value=latest,enable={{is_default_branch}}

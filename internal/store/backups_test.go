@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/backup"
+	"github.com/KnifelfStudio/cantabox/internal/backup"
 )
 
 func TestBackupScheduleRoundTrip(t *testing.T) {

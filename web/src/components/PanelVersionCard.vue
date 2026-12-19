@@ -89,8 +89,8 @@ async function submitRepo() {
         <Notice v-else-if="outcome === 'timeout'" tone="warning" closable @close="clearOutcome">
           <!-- scope="global"：面板只有全局的 i18n，缺省的 parent 作用域找不到父级，开发模式会报警告 -->
           <i18n-t keypath="panelVersion.timeout" tag="span" scope="global">
-            <template #status><code>systemctl status 3s-ui</code></template>
-            <template #journal><code>journalctl -u 3s-ui</code></template>
+            <template #status><code>systemctl status cantabox</code></template>
+            <template #journal><code>journalctl -u cantabox</code></template>
           </i18n-t>
         </Notice>
         <Notice v-if="last" :tone="last.ok ? 'success' : 'error'" closable @close="dismissed = last.at">

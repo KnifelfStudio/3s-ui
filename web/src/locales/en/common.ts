@@ -86,7 +86,7 @@ export default {
     label: 'Language',
   },
   login: {
-    title: 'Log in to 3s-ui',
+    title: 'Log in to cantabox',
     subtitle: 'sing-box server management panel',
     submit: 'Log in',
     totpPrompt: 'Two-factor authentication is on for this account. Enter the 6-digit code from your authenticator app.',

@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/conns"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/conns"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // ConnService 是在线连接路由需要的能力，由 *conns.Service 实现。

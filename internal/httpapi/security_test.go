@@ -175,7 +175,7 @@ func TestBearerAuthentication(t *testing.T) {
 			name    string
 			headers []string
 		}{
-			{"unknown token", []string{"Bearer 3sui_" + strings.Repeat("A", 43)}},
+			{"unknown token", []string{"Bearer cbx_" + strings.Repeat("A", 43)}},
 			{"garbage", []string{"Bearer garbage"}},
 			{"a session token used as a bearer", []string{"Bearer " + cookie.Value}},
 			{"revoked token", []string{"Bearer " + revoked}},
@@ -287,7 +287,7 @@ func TestTokenManagementOverHTTP(t *testing.T) {
 		t.Fatalf("create = %d (Cache-Control %q) body %s", rec.Code, rec.Header().Get("Cache-Control"), rec.Body)
 	}
 	created := decodeBody[createdTokenResponse](t, rec)
-	if !strings.HasPrefix(created.Token, "3sui_") || created.Note != "nightly backup" || created.LastUsedAt != nil || created.ID == 0 {
+	if !strings.HasPrefix(created.Token, "cbx_") || created.Note != "nightly backup" || created.LastUsedAt != nil || created.ID == 0 {
 		t.Errorf("created = %+v", created)
 	}
 

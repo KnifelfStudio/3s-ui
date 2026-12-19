@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/faillog"
+	"github.com/KnifelfStudio/cantabox/internal/faillog"
 )
 
 // GeoIPUpstream 是 geoip 规则集的来源：Loyalsoldier/geoip 的 release 分支，srs 目录里每个国家或服务一份（cn、telegram…）。

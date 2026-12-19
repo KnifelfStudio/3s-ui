@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/logbuf"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/logbuf"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // 日志页的两个缓冲区（面板、核心）各保存最近 logLines 行（单行至多 logbuf.MaxLineBytes，所以合计至多约 16 MiB），

@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"net/netip"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/settings"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/settings"
 )
 
 // AuthService 是 HTTP 层需要的认证能力，由 *auth.Service 实现。

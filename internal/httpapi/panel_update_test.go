@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/selfupdate"
+	"github.com/KnifelfStudio/cantabox/internal/selfupdate"
 )
 
 // fakePanelUpdate 记下更新请求。
@@ -49,7 +49,7 @@ func TestPanelVersionRoutes(t *testing.T) {
 
 	// 令牌可以读；Docker 部署时带上更新命令。
 	hn.pupd.view = selfupdate.View{Version: "0.6.0", Deploy: selfupdate.DeployDocker, Repo: "o/r", Reason: selfupdate.ReasonDocker,
-		Latest: &selfupdate.Release{Version: "0.7.0", Tag: "v0.7.0", Asset: "3s-ui-linux-amd64.tar.gz", SHA256: "ab"}, Newer: true}
+		Latest: &selfupdate.Release{Version: "0.7.0", Tag: "v0.7.0", Asset: "cantabox-linux-amd64.tar.gz", SHA256: "ab"}, Newer: true}
 	rec := hn.do("GET", apiPath+"/panel/version", "", withBearer(token))
 	var got panelVersionResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 {

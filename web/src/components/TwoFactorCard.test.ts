@@ -22,7 +22,7 @@ async function mount() {
 }
 beforeEach(() => {
   api.getTwoFactorStatus.mockReset().mockResolvedValue({ enabled: false })
-  api.setupTwoFactor.mockReset().mockResolvedValue({ secret: SECRET, uri: `otpauth://totp/3s-ui?secret=${SECRET}` })
+  api.setupTwoFactor.mockReset().mockResolvedValue({ secret: SECRET, uri: `otpauth://totp/cantabox?secret=${SECRET}` })
   api.enableTwoFactor.mockReset().mockResolvedValue(undefined)
 })
 afterEach(() => {

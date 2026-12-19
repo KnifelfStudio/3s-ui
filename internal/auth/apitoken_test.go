@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
 )
 
 // spyTokens 包住 TokenStore，数 Touch 的次数并可让它失败：

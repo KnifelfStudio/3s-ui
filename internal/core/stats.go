@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/knifelf/3s-ui/internal/store"
-	"github.com/knifelf/3s-ui/internal/traffic"
+	"github.com/KnifelfStudio/cantabox/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/traffic"
 )
 
 // SettingStatsPort 是核心 V2Ray API 监听的本机端口（settings 键）。由面板在首次启动时选定并保存

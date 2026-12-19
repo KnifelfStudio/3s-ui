@@ -1,14 +1,14 @@
 package selfupdate
 
-// 启动、确认与回滚。新二进制放在 <数据目录>/selfupdate/3s-ui：服务用户写不了 root 的 /usr/local/bin，
-// ProtectSystem=strict 下 /usr 也是只读的。systemd 照旧启动 /usr/local/bin/3s-ui，由它 exec 数据目录里的那一个（Launch）。
+// 启动、确认与回滚。新二进制放在 <数据目录>/selfupdate/cantabox：服务用户写不了 root 的 /usr/local/bin，
+// ProtectSystem=strict 下 /usr 也是只读的。systemd 照旧启动 /usr/local/bin/cantabox，由它 exec 数据目录里的那一个（Launch）。
 //
 // 一次更新的状态全在 selfupdate/ 里，每一步都可以重做：
 //   - panel.db.bak：更新之前的数据库快照（新版本可能已经改过库结构，所以回滚要连库一起回）；
 //   - pending.json：待确认的更新，存在即"还没确认"。里面记着写它的进程号：旧进程写下它之后 exec 新二进制，进程号不变，
 //     新进程据此认出"我就是这次更新的那次启动"；进程号变了，说明那次启动之后进程退出过、被 systemd 或管理员重新拉起，
 //     也就是新版本没能确认，回滚；
-//   - 3s-ui.bak：上一个 selfupdate/3s-ui（没有就说明上一个是 /usr/local/bin 里的那个）；
+//   - cantabox.bak：上一个 selfupdate/cantabox（没有就说明上一个是 /usr/local/bin 里的那个）；
 //   - result.json：最近一次更新的结果，回滚发生在另一个进程里，只放内存的话页面看不到。
 
 import (
@@ -28,8 +28,8 @@ import (
 
 const (
 	dirName       = "selfupdate"
-	binName       = "3s-ui"
-	bakName       = "3s-ui.bak"
+	binName       = "cantabox"
+	bakName       = "cantabox.bak"
 	pendingName   = "pending.json"
 	resultName    = "result.json"
 	dbBakName     = "panel.db.bak"
@@ -46,7 +46,7 @@ const (
 	confirmRetry          = 5 * time.Second
 )
 
-// 回滚时怎么回：把 3s-ui.bak 改名回去（managed），还是删掉 selfupdate/3s-ui、回到 /usr/local/bin 那个（system）。
+// 回滚时怎么回：把 cantabox.bak 改名回去（managed），还是删掉 selfupdate/cantabox、回到 /usr/local/bin 那个（system）。
 const (
 	prevManaged = "managed"
 	prevSystem  = "system"

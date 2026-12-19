@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/faillog"
+	"github.com/KnifelfStudio/cantabox/internal/faillog"
 )
 
 // baseline 是上一次成功入账时各用户的累计值：下一次读取减去它就是增量。

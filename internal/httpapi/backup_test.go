@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/backup"
+	"github.com/KnifelfStudio/cantabox/internal/backup"
 )
 
 // fakeBackup 记下收到的东西。
@@ -36,7 +36,7 @@ func (f *fakeBackup) Export(_ context.Context, passphrase string) (*backup.Archi
 	_ = os.Remove(file.Name())
 	n, _ := file.WriteString("archive bytes")
 	_, _ = file.Seek(0, io.SeekStart)
-	return &backup.Archive{File: file, Name: "3s-ui-backup-20260101-000000.tar.gz.enc", Size: int64(n)}, nil
+	return &backup.Archive{File: file, Name: "cantabox-backup-20260101-000000.tar.gz.enc", Size: int64(n)}, nil
 }
 
 func (f *fakeBackup) Import(_ context.Context, r io.Reader, passphrase string) (backup.Restored, error) {
@@ -129,7 +129,7 @@ func TestExportBackup(t *testing.T) {
 	h := rec.Header()
 	for k, want := range map[string]string{
 		"Content-Type":        "application/octet-stream",
-		"Content-Disposition": "attachment; filename=3s-ui-backup-20260101-000000.tar.gz.enc",
+		"Content-Disposition": "attachment; filename=cantabox-backup-20260101-000000.tar.gz.enc",
 		"Content-Length":      "13",
 		"Cache-Control":       "no-store",
 	} {

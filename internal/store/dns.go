@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/route"
+	"github.com/KnifelfStudio/cantabox/internal/route"
 )
 
 var _ route.DNSStore = (*DNS)(nil)

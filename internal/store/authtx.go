@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/knifelf/3s-ui/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
 )
 
 var _ auth.TxRunner = (*AuthTx)(nil)

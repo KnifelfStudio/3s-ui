@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/cert"
-	"github.com/knifelf/3s-ui/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/cert"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
 )
 
 var testNow = time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)

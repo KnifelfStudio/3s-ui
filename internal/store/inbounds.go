@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/cert"
-	"github.com/knifelf/3s-ui/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/cert"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
 )
 
 var _ inbound.Store = (*Inbounds)(nil)

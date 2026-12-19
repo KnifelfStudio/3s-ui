@@ -3,8 +3,8 @@ package httpapi
 import (
 	"net/http"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/sysinfo"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/sysinfo"
 )
 
 // SystemService 是服务器状态路由需要的能力，由 *sysinfo.Sampler 实现。

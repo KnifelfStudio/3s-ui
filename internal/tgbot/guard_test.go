@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/telegram"
+	"github.com/KnifelfStudio/cantabox/internal/telegram"
 )
 
 var t0 = time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)

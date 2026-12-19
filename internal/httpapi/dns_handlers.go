@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/route"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/route"
 )
 
 // DNSService 是 sing-box 服务端 DNS 的能力（服务器、规则、全局设置、推荐默认值），由 *route.DNSService 实现。

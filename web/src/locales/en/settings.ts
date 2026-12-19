@@ -13,7 +13,7 @@ export default {
     portLockedHint: 'The port is fixed by the -listen flag or the PANEL_LISTEN environment variable and cannot be changed here; change that and restart the panel',
     url: 'Panel URL',
     panelPath: 'Panel path',
-    panelPathHint: 'The path segment in the panel URL: 1-64 letters, digits, - or _ ("sub" is reserved for subscriptions). Takes effect after a panel restart, and the old URL stops working; if you forget it, run 3s-ui reset-admin on the server to see it',
+    panelPathHint: 'The path segment in the panel URL: 1-64 letters, digits, - or _ ("sub" is reserved for subscriptions). Takes effect after a panel restart, and the old URL stops working; if you forget it, run cantabox reset-admin on the server to see it',
     saveHint: 'Changes take effect after saving',
     saved: 'Saved.',
     pending: 'The saved panel port or path is not in effect yet; restart the panel to apply it.',

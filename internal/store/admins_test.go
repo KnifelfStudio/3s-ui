@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
 )
 
 func newAdmins(t *testing.T) *Admins {

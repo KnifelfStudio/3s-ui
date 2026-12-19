@@ -17,11 +17,11 @@
 
 ## 第一次登录
 
-1. 打开 `http://<服务器>:9527/3s-ui/`（面板路径缺省 `/3s-ui/`，路径之外一律 404），用 `admin` / `admin` 登录。
+1. 打开 `http://<服务器>:9527/cantabox/`（面板路径缺省 `/cantabox/`，路径之外一律 404），用 `admin` / `admin` 登录。
 2. 账号还是默认凭据时，面板只允许修改账号：用户名和密码都必须换掉（密码至少 8 位）才能使用其他功能。
 3. 建议随后到「面板设置 → 通用」把面板路径改成不易猜到的值，并在「安全」里开启两步验证。
 
-忘了密码或面板路径，在服务器上运行 `3s-ui reset-admin`（Docker 是 `docker compose exec 3s-ui 3s-ui reset-admin`），详见 README。
+忘了密码或面板路径，在服务器上运行 `cantabox reset-admin`（Docker 是 `docker compose exec cantabox cantabox reset-admin`），详见 README。
 
 ## 推荐的上手顺序
 
@@ -55,7 +55,7 @@
 - **导入**：用备份**替换全部数据**，包括管理员账号与面板路径。当前数据先自动备份到数据目录的 `backups/`，然后面板自动重启，之后用备份里的账号登录。
 - **定时备份**：每隔 N 小时把同样的备份上传到目标，保留最近 N 份（清理只认定时备份生成的文件名，不动目标里的其他文件）。目标可以是本地目录、WebDAV 或 S3 兼容存储（如 Cloudflare R2）。上传到远端时必须设置加密口令。可以点「立即备份」验证目标配置。
 
-面板起不来、或要迁移到一台新服务器时，可以用命令行 `3s-ui restore` 恢复，见 README。
+面板起不来、或要迁移到一台新服务器时，可以用命令行 `cantabox restore` 恢复，见 README。
 
 ### 核心版本
 
@@ -67,7 +67,7 @@
 
 ### 面板更新
 
-检查设置里发行版仓库（缺省 `KnifelfStudio/3s-ui`）的最新正式版。
+检查设置里发行版仓库（缺省 `KnifelfStudio/cantabox`）的最新正式版。
 
 - **安装脚本（systemd）部署**：一键更新。面板下载发布包、校验 sha256、先试运行一次再换上并重启；新版本没能正常启动会自动回到原版本，数据库恢复到更新前的快照。
 - **Docker 部署**：只显示要在宿主机上执行的命令（镜像就是版本）。
@@ -313,7 +313,7 @@ PROXY protocol 不在设置页里：面板在会发 PROXY protocol 的前置代�
 
 - **账号设置**：修改用户名与密码。改密码会让其他设备退出登录，并撤销所有 API Token。
 - **两步验证**：用验证器 App（Google Authenticator、1Password、Authy 等）扫码启用，登录时需要 6 位验证码。
-- **人机验证**：在登录页加一道 Cloudflare Turnstile。需要先让面板用上 HTTPS（设置里「面板基础域名」是域名而不是 IP，并且证书页里有覆盖它的已签发证书）；到 Cloudflare 控制台 → Turnstile 添加 Widget，把站点密钥与秘密密钥填进来。写错了进不去登录页时，用 `3s-ui reset-admin` 关掉它。
+- **人机验证**：在登录页加一道 Cloudflare Turnstile。需要先让面板用上 HTTPS（设置里「面板基础域名」是域名而不是 IP，并且证书页里有覆盖它的已签发证书）；到 Cloudflare 控制台 → Turnstile 添加 Widget，把站点密钥与秘密密钥填进来。写错了进不去登录页时，用 `cantabox reset-admin` 关掉它。
 - **API Token**：供脚本调用 API，明文只在创建时显示一次。Token 不能修改账号、两步验证与 Token 本身。
 
 登录失败次数过多时，来源 IP 会被暂时封禁（IPv6 按 /64 计）。

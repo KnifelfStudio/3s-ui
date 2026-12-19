@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/backup"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/backup"
 )
 
 // BackupService 是备份路由需要的能力，由 *backup.Service 实现。

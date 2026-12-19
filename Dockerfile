@@ -40,7 +40,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist web/dist
-RUN GOOS=$TARGETOS GOARCH=$TARGETARCH GOARM=${TARGETVARIANT#v} CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$PANEL_VERSION" -o /out/3s-ui ./cmd/3s-ui
+RUN GOOS=$TARGETOS GOARCH=$TARGETARCH GOARM=${TARGETVARIANT#v} CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$PANEL_VERSION" -o /out/cantabox ./cmd/cantabox
 
 FROM alpine:3.22
 # tzdata：配额的重置日按 TZ 的本地零点算；ca-certificates：核心与后续的证书/更新请求要校验对端；
@@ -48,9 +48,9 @@ FROM alpine:3.22
 # tor：Tor 出站由核心拉起它（核心里没有内置 Tor，只认 PATH 里的 tor 命令）。
 RUN apk add --no-cache ca-certificates tzdata nftables tor \
     && install -d -m 0700 /data
-COPY --from=panel /out/3s-ui /usr/local/bin/3s-ui
+COPY --from=panel /out/cantabox /usr/local/bin/cantabox
 # 内置核心只是"初始版本"：入口脚本在数据卷里还没有核心时才复制，之后的升级与回滚只动数据卷。
-COPY --from=core /out/sing-box /usr/local/share/3s-ui/sing-box
+COPY --from=core /out/sing-box /usr/local/share/cantabox/sing-box
 COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
 
 # 面板与核心以容器里的 root 运行：证书的 HTTP-01 验证要监听 80 端口，入站也可能用 1024 以下的端口。
@@ -58,4 +58,4 @@ COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
 ENV PANEL_DATA_DIR=/data PANEL_DEPLOY=docker
 VOLUME /data
 ENTRYPOINT ["entrypoint.sh"]
-CMD ["3s-ui"]
+CMD ["cantabox"]

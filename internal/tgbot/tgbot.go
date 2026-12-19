@@ -14,10 +14,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/faillog"
-	"github.com/knifelf/3s-ui/internal/sysinfo"
-	"github.com/knifelf/3s-ui/internal/telegram"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/faillog"
+	"github.com/KnifelfStudio/cantabox/internal/sysinfo"
+	"github.com/KnifelfStudio/cantabox/internal/telegram"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // Store 读写设置，由 store.TgBot 实现。

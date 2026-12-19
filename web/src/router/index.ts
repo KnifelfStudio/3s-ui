@@ -67,5 +67,5 @@ router.beforeEach(async (to) => {
 router.afterEach((to) => {
   const key = to.name === 'routeRules' ? 'routing' : String(to.name ?? '')
   const page = tOr(`nav.${key}`, '')
-  document.title = page ? `${page} · 3s-ui` : '3s-ui'
+  document.title = page ? `${page} · cantabox` : 'cantabox'
 })

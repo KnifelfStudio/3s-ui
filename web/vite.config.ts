@@ -6,7 +6,7 @@ import { defineConfig, loadEnv } from 'vite'
 
 export default defineConfig(({ mode }) => {
   // 仅开发用：面板路径可在设置里改，Vite 开发服务器需要知道它才能把 /api 转发到后端。
-  // 先单独跑一次后端（make dev-server），从首次启动日志抄下路径（新库默认是 3s-ui），再 PANEL_PATH=<路径> make dev。
+  // 先单独跑一次后端（make dev-server），从首次启动日志抄下路径（新库默认是 cantabox），再 PANEL_PATH=<路径> make dev。
   const env = loadEnv(mode, '.', 'PANEL_')
   const panelPath = env.PANEL_PATH
   const backend = `http://${env.PANEL_LISTEN || '127.0.0.1:9527'}`

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/logbuf"
+	"github.com/KnifelfStudio/cantabox/internal/logbuf"
 )
 
 // fakeClock 让重启退避不真的等待：Sleep 只记录请求的时长并推进假时间，

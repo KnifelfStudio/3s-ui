@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/faillog"
+	"github.com/KnifelfStudio/cantabox/internal/faillog"
 )
 
 // Store 是 Service 需要的持久化能力，由 store.Certs 实现。

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
 )
 
 // RuleService 是路由规则与兜底出站的管理。与出站一样，每次写操作都在同一个事务里"改库并应用到 sing-box"，失败整体回滚；

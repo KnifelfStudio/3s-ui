@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/route"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/route"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // testOutboundTx 与 app 里的 outboundTx 一样用真实的数据库事务，只是"应用配置"返回 *err（nil 即 sing-box 接受）。

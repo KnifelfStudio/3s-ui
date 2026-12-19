@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/inbound"
+	"github.com/KnifelfStudio/cantabox/internal/inbound"
 )
 
 func TestCDNFindings(t *testing.T) {

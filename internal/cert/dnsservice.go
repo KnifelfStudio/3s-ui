@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/knifelf/3s-ui/internal/secret"
+	"github.com/KnifelfStudio/cantabox/internal/secret"
 )
 
 // DNS 提供商凭据的存取：全局一份（多张证书共用，证书只引用提供商 id），加密后存库，明文只在内存里短暂出现。

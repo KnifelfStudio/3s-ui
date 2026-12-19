@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // fakeUsers 记录收到的调用；用户的业务规则在 user 包里测，这里只关心 HTTP 层怎么转发、怎么映射错误。

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/backup"
+	"github.com/KnifelfStudio/cantabox/internal/backup"
 )
 
 func migratedDB(t *testing.T, path string) *DB {

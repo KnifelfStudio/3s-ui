@@ -1,21 +1,21 @@
 [Unit]
-Description=3s-ui (sing-box panel)
+Description=cantabox (sing-box panel)
 Wants=network-online.target
 After=network-online.target
 
 [Service]
-User=3s-ui
-Group=3s-ui
-# 运行参数在 /etc/3s-ui/3s-ui.env（PANEL_LISTEN、PANEL_PROXY_PROTOCOL、TZ 等），升级脚本不会覆盖它。
-EnvironmentFile=-/etc/3s-ui/3s-ui.env
-# 数据目录 /var/lib/3s-ui：数据库、证书、sing-box 二进制和备份都在里面，属于 3s-ui 用户且为 0700。
-StateDirectory=3s-ui
+User=cantabox
+Group=cantabox
+# 运行参数在 /etc/cantabox/cantabox.env（PANEL_LISTEN、PANEL_PROXY_PROTOCOL、TZ 等），升级脚本不会覆盖它。
+EnvironmentFile=-/etc/cantabox/cantabox.env
+# 数据目录 /var/lib/cantabox：数据库、证书、sing-box 二进制和备份都在里面，属于 cantabox 用户且为 0700。
+StateDirectory=cantabox
 StateDirectoryMode=0700
-Environment=PANEL_DATA_DIR=%S/3s-ui
+Environment=PANEL_DATA_DIR=%S/cantabox
 # 面板据此（加上 systemd 设置的 INVOCATION_ID）允许在页面上一键更新：新二进制放在数据目录的 selfupdate/ 里，
-# 由下面的 /usr/local/bin/3s-ui 在启动时 exec 过去；新版本起不来时靠 Restart=on-failure 重新拉起、自动回滚（6.5）。
+# 由下面的 /usr/local/bin/cantabox 在启动时 exec 过去；新版本起不来时靠 Restart=on-failure 重新拉起、自动回滚（6.5）。
 Environment=PANEL_DEPLOY=systemd
-ExecStart=/usr/local/bin/3s-ui
+ExecStart=/usr/local/bin/cantabox
 Restart=on-failure
 RestartSec=3
 # mixed：停止时只向主进程（面板）发 SIGTERM，由面板自己停掉它的 sing-box 子进程；

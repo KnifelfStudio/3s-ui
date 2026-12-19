@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/knifelf/3s-ui/internal/hostname"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/hostname"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // settings 表里这几项的键。

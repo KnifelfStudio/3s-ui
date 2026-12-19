@@ -21,8 +21,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/cert"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/cert"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // testActivePort 是 harness 里面板这次启动监听的端口；busyPort 是设置服务的端口检查认为已被占用的端口。

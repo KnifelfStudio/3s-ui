@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // updateIntervalHours 是 Profile-Update-Interval（单位小时）：客户端据此决定多久重新拉一次订阅。

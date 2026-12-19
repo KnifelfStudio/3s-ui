@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/traffic"
+	"github.com/KnifelfStudio/cantabox/internal/traffic"
 )
 
 type fakeTraffic struct {

@@ -6,7 +6,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/knifelf/3s-ui/internal/faillog"
+	"github.com/KnifelfStudio/cantabox/internal/faillog"
 )
 
 // keyPair 是磁盘上的一对证书/私钥文件，以及最近一次成功读出的证书。每次新握手先 stat 两个文件，

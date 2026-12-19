@@ -28,7 +28,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // 版本管理在 settings 里的键：值是 versions/ 下的目录名（id），空或缺失表示没有。
@@ -282,7 +282,7 @@ func readPackage(r io.Reader, w io.Writer, limit int64) error {
 
 // ExtractTarGz 只取出名为 name 的普通文件（在包的根目录或第一层目录里）写到 w，别的条目不落盘，也不运行任何东西。
 // 链接、多个同名文件、带 .. 或绝对路径的名字一律拒绝：内容只写到调用方给的 w，本不会穿越，
-// 但这样的包本身就可疑，不值得冒险去猜它想装哪一个。面板自更新（selfupdate）取包里的 3s-ui 也用它。
+// 但这样的包本身就可疑，不值得冒险去猜它想装哪一个。面板自更新（selfupdate）取包里的 cantabox 也用它。
 func ExtractTarGz(r io.Reader, name string, w io.Writer, limit int64) error {
 	zr, err := gzip.NewReader(r)
 	if err != nil {

@@ -1,7 +1,7 @@
 package selfupdate
 
 // 测试里的"面板二进制"是一个 sh 脚本：它带着自己的版本号与行为 exec 测试二进制本身（TestMain 认出 SELFUPDATE_FAKE），
-// 由 fakePanel 扮演 cmd/3s-ui 的 main：version 子命令、Launch、确认、以及作为旧版本执行一次真实的 Service.Update
+// 由 fakePanel 扮演 cmd/cantabox 的 main：version 子命令、Launch、确认、以及作为旧版本执行一次真实的 Service.Update
 // （下载自 httptest 的 TLS 假 GitHub）后像 main.reexec 那样 exec 自己。脚本才是磁盘上被换来换去的文件，所以 Launch 的
 // exec、改名、回滚走的都是真实的进程与文件路径；测试函数扮演 systemd：进程以非零码退出就重新拉起"系统二进制"。
 
@@ -32,8 +32,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 const (
@@ -196,7 +196,7 @@ type fakeRelease struct {
 func fakeGitHub(t *testing.T, releases ...fakeRelease) (*httptest.Server, string) {
 	t.Helper()
 	var srv *httptest.Server
-	asset := fmt.Sprintf("3s-ui-%s-%s.tar.gz", runtime.GOOS, runtime.GOARCH)
+	asset := fmt.Sprintf("cantabox-%s-%s.tar.gz", runtime.GOOS, runtime.GOARCH)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /repos/o/r/releases", func(w http.ResponseWriter, r *http.Request) {
 		var out []map[string]any
@@ -242,13 +242,13 @@ func fakeBinary(t *testing.T, version, mode string) []byte {
 	return fmt.Appendf(nil, "#!/bin/sh\nexec env %s=1 %s=%s %s=%s %s=\"$0\" '%s' \"$@\"\n", envFake, envFakeVersion, version, envFakeMode, mode, envFakeExe, self)
 }
 
-// makePackage 照 `make release` 的样子打包：3s-ui、sing-box、unit 都在包的根目录。
+// makePackage 照 `make release` 的样子打包：cantabox、sing-box、unit 都在包的根目录。
 func makePackage(t *testing.T, entries map[string][]byte) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	zw := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(zw)
-	for _, name := range []string{"3s-ui", "sing-box", "3s-ui.service"} {
+	for _, name := range []string{"cantabox", "sing-box", "cantabox.service"} {
 		body, ok := entries[name]
 		if !ok {
 			continue
@@ -268,7 +268,7 @@ func makePackage(t *testing.T, entries map[string][]byte) []byte {
 }
 
 func panelPackage(t *testing.T, version, mode string) []byte {
-	return makePackage(t, map[string][]byte{"3s-ui": fakeBinary(t, version, mode), "sing-box": []byte("#!/bin/sh\n"), "3s-ui.service": []byte("[Service]\n")})
+	return makePackage(t, map[string][]byte{"cantabox": fakeBinary(t, version, mode), "sing-box": []byte("#!/bin/sh\n"), "cantabox.service": []byte("[Service]\n")})
 }
 
 func writeExecutable(t *testing.T, path string, body []byte) {

@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/knifelf/3s-ui/internal/backup"
+	"github.com/KnifelfStudio/cantabox/internal/backup"
 )
 
 var _ backup.ScheduleStore = (*BackupSchedule)(nil)

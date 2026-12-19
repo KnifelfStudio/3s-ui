@@ -9,9 +9,9 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/store"
-	"github.com/knifelf/3s-ui/internal/traffic"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/traffic"
 )
 
 // 自动选的端口（统计端口、Clash API 端口）与入站的自动分配取同一段：高于常用服务，低于 Linux 的临时端口段（32768 起），

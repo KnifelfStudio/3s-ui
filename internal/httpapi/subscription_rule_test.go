@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/rules"
-	"github.com/knifelf/3s-ui/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/store"
 )
 
 // testSubRuleTx 在真实数据库的事务里给 rules.Service 一个 RowStore。

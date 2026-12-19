@@ -9,7 +9,7 @@ export function useBackup() {
   /** 导出并交给浏览器保存，返回文件名。文件只经过内存里的对象 URL，保存后即释放。 */
   async function exportNow(passphrase: string): Promise<string> {
     const { blob, disposition } = await api.exportBackup(passphrase)
-    const name = dispositionFilename(disposition, passphrase ? '3s-ui-backup.tar.gz.enc' : '3s-ui-backup.tar.gz')
+    const name = dispositionFilename(disposition, passphrase ? 'cantabox-backup.tar.gz.enc' : 'cantabox-backup.tar.gz')
     downloadBlob(blob, name)
     return name
   }

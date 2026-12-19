@@ -7,8 +7,8 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/auth"
-	"github.com/knifelf/3s-ui/internal/turnstile"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/turnstile"
 )
 
 // turnstileHeader 带浏览器里 Turnstile 组件给出的一次性令牌。放在请求头而不是登录的 JSON 里：

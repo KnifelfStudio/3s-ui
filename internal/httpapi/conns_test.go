@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/conns"
+	"github.com/KnifelfStudio/cantabox/internal/conns"
 )
 
 type fakeConns struct {

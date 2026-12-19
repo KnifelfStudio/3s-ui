@@ -28,7 +28,7 @@ func init() {
 			{ID: "endpoint", Label: "Endpoint", Required: true, Hint: "https://s3.us-east-1.amazonaws.com"},
 			{ID: "region", Label: "Region", Hint: "us-east-1（Cloudflare R2 填 auto）"},
 			{ID: "bucket", Label: "Bucket", Required: true},
-			{ID: "prefix", Label: "目录前缀", Hint: "3s-ui/"},
+			{ID: "prefix", Label: "目录前缀", Hint: "cantabox/"},
 			{ID: "access_key_id", Label: "Access Key ID", Required: true},
 			{ID: "secret_access_key", Label: "Secret Access Key", Secret: true, Required: true},
 			// path：<endpoint>/<bucket>/<key>，MinIO 等自建服务的缺省；virtual-host：<bucket>.<endpoint 的主机>/<key>，AWS 推荐。

@@ -23,7 +23,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/route"
+	"github.com/KnifelfStudio/cantabox/internal/route"
 )
 
 // API 是注册接口的官方基址；测试与本机联调（PANEL_WARP_API，只认回环地址）换成假服务。

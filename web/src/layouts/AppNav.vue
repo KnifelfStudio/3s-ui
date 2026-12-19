@@ -46,7 +46,7 @@ const activeClass =
   'relative data-active:bg-primary/10 data-active:text-primary before:absolute before:top-1/2 before:left-1 before:h-4 before:w-0.75 before:-translate-y-1/2 before:rounded-full data-active:before:bg-primary group-data-[collapsible=icon]:before:hidden'
 
 // 「关于」是外部链接（项目主页），不是路由，所以不进 nav 清单（菜单高亮与命令面板都只认路由）。
-const aboutUrl = 'https://github.com/KnifelfStudio/3s-ui'
+const aboutUrl = 'https://github.com/KnifelfStudio/cantabox'
 
 // 手机上侧栏是抽屉，点了菜单项就收起来。
 const close = () => setOpenMobile(false)

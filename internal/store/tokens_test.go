@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
 )
 
 func seedTokens(t *testing.T, tokens *Tokens, n int) {

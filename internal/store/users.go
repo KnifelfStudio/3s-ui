@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 var _ user.Store = (*Users)(nil)

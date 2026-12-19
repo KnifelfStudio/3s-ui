@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/knifelf/3s-ui/internal/core"
-	"github.com/knifelf/3s-ui/internal/store"
-	"github.com/knifelf/3s-ui/internal/user"
+	"github.com/KnifelfStudio/cantabox/internal/core"
+	"github.com/KnifelfStudio/cantabox/internal/store"
+	"github.com/KnifelfStudio/cantabox/internal/user"
 )
 
 // userTx 与 inboundTx 同理：用户的启停和绑定会改变配置里的用户列表，所以改库与应用配置在同一个事务里。

@@ -8,7 +8,7 @@ import ApiTokensCard from './ApiTokensCard.vue'
 const api = vi.hoisted(() => ({ listTokens: vi.fn(), createToken: vi.fn(), revokeToken: vi.fn() }))
 vi.mock('../api/tokens', () => api)
 
-const PLAINTEXT = '3sui_PLAINTEXT-ab12'
+const PLAINTEXT = 'cbx_PLAINTEXT-ab12'
 const meta = { id: 7, hint: 'ab12', note: 'ci', created_at: '2026-01-01T00:00:00Z', last_used_at: null }
 
 // 对话框内容传送到 body，所以都从 document.body 里找；setupState 只用来确认明文没有留在响应式状态里（组件不暴露它）。
@@ -73,7 +73,7 @@ describe('ApiTokensCard create flow', () => {
   it('lists the token by its hint only, never the plaintext', async () => {
     const { el } = await mount()
     await createOne()
-    expect(el.textContent).toContain('3sui_…ab12')
+    expect(el.textContent).toContain('cbx_…ab12')
     expect(el.textContent).not.toContain(PLAINTEXT)
   })
 

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
 )
 
 var _ rules.Compiler = (*Manager)(nil)
@@ -26,7 +26,7 @@ func (m *Manager) Compile(ctx context.Context, source []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	dir, err := os.MkdirTemp("", "3s-ui-ruleset-")
+	dir, err := os.MkdirTemp("", "cantabox-ruleset-")
 	if err != nil {
 		return nil, fmt.Errorf("compile rule set: %w", err)
 	}

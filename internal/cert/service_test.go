@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/secret"
+	"github.com/KnifelfStudio/cantabox/internal/secret"
 )
 
 // fakeStore 是内存里的 Store。

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/knifelf/3s-ui/internal/telegram"
+	"github.com/KnifelfStudio/cantabox/internal/telegram"
 )
 
 // 这个文件是"谁能让 Bot 做什么"的全部规则，都是纯逻辑：白名单与消息种类（screen）、限频（limiter）、二次确认（confirms）。

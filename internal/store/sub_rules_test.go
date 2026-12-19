@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/knifelf/3s-ui/internal/rules"
+	"github.com/KnifelfStudio/cantabox/internal/rules"
 )
 
 // 默认行用 SQL 灌进库（schema.sql 与 upgrade/2.sql 各一份），内容必须等于 rules.Table()：

@@ -4,7 +4,7 @@ import (
 	_ "embed"
 	"net/http"
 
-	"github.com/knifelf/3s-ui/internal/auth"
+	"github.com/KnifelfStudio/cantabox/internal/auth"
 )
 
 // openAPISpec 是 API 的 OpenAPI 描述，手写、随二进制发布。它就放在 Go 包里（而不是 docs/）：go:embed 只能取包目录下的文件，
