@@ -20,6 +20,8 @@ type SubscriptionService interface {
 	Render(ctx context.Context, req subscription.Request) (subscription.Result, error)
 	// Info 是订阅详情页上的用量与状态；令牌无效、用户停用是 subscription.ErrNotFound。
 	Info(ctx context.Context, token string) (subscription.Info, error)
+	// Valid 只验令牌（详情页的资源文件用），不能用是 subscription.ErrNotFound。
+	Valid(ctx context.Context, token string) error
 	RuleSet(ctx context.Context, token, file string) (subscription.RuleSetFile, error)
 	URLs(ctx context.Context, path string) (map[int64]string, error)
 	Reset(ctx context.Context, userID int64) error
@@ -151,7 +153,7 @@ func (s *server) handleSubscriptionAsset(w http.ResponseWriter, r *http.Request)
 		http.NotFound(w, r)
 		return
 	}
-	_, err := s.cfg.Subscriptions.Info(r.Context(), r.PathValue("token"))
+	err := s.cfg.Subscriptions.Valid(r.Context(), r.PathValue("token"))
 	switch {
 	case errors.Is(err, subscription.ErrNotFound):
 		http.NotFound(w, r)

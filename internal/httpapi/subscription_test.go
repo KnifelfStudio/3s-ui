@@ -24,6 +24,7 @@ type fakeSubscriptions struct {
 	mu        sync.Mutex
 	renders   []subscription.Request
 	renderErr error
+	infos     int // Info 被调用的次数：资源文件只该验令牌，不该读用量
 	urlPaths  []string
 	resets    []int64
 	resetErr  error
@@ -59,10 +60,20 @@ func (f *fakeSubscriptions) Render(_ context.Context, req subscription.Request) 
 const fakeInfoName = "a</script><b>\"x"
 
 func (f *fakeSubscriptions) Info(_ context.Context, token string) (subscription.Info, error) {
+	f.mu.Lock()
+	f.infos++
+	f.mu.Unlock()
 	if token != "good" {
 		return subscription.Info{}, subscription.ErrNotFound
 	}
 	return subscription.Info{Name: fakeInfoName, State: user.StateActive, Up: 1, Down: 2, QuotaBytes: 3}, nil
+}
+
+func (f *fakeSubscriptions) Valid(_ context.Context, token string) error {
+	if token != "good" {
+		return subscription.ErrNotFound
+	}
+	return nil
 }
 
 func (f *fakeSubscriptions) RuleSet(_ context.Context, token, file string) (subscription.RuleSetFile, error) {
@@ -270,6 +281,9 @@ func TestSubscriptionAssets(t *testing.T) {
 	}
 	if rec := hn.do("HEAD", path, ""); rec.Code != http.StatusOK {
 		t.Errorf("HEAD = %d", rec.Code)
+	}
+	if hn.subs.infos != 0 {
+		t.Errorf("asset requests read the usage %d times, want only the token checked", hn.subs.infos)
 	}
 	other := hn.do("GET", "/nothing-here", "")
 	for _, tc := range []struct{ method, target string }{

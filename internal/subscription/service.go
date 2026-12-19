@@ -218,6 +218,13 @@ func (s *Service) Info(ctx context.Context, token string) (Info, error) {
 	return info(u, p, s.cfg.Now(), s.cfg.Loc), nil
 }
 
+// Valid 判断令牌此刻能不能用（与 Render、Info 同一个判定），不能用是 ErrNotFound。详情页的每个资源文件都凭它给，
+// 所以只查用户、不读用量：打开一次页面要取十几个文件。
+func (s *Service) Valid(ctx context.Context, token string) error {
+	_, err := s.user(ctx, token)
+	return err
+}
+
 // user 按令牌找到可以拿订阅的用户：令牌不存在与用户被管理员停用都是 ErrNotFound。
 func (s *Service) user(ctx context.Context, token string) (user.User, error) {
 	if token == "" {

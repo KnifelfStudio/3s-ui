@@ -331,6 +331,20 @@ func TestInfo(t *testing.T) {
 	}
 }
 
+// Valid 只回答令牌能不能用（详情页的每个资源文件都要问一次），与 Render、Info 的判定一致。
+func TestValid(t *testing.T) {
+	svc := newService(t, newStore(), fakeSettings{})
+	for _, tc := range []struct {
+		token string
+		ok    bool
+	}{{"tok-alice", true}, {"tok-carol", true}, {"tok-bob", false}, {"nope", false}, {"", false}} {
+		err := svc.Valid(context.Background(), tc.token)
+		if tc.ok && err != nil || !tc.ok && !errors.Is(err, ErrNotFound) {
+			t.Errorf("Valid(%q) = %v, want ok=%v", tc.token, err, tc.ok)
+		}
+	}
+}
+
 // 配置名进响应头前要保证安全：换行、引号、分号、非 ASCII 都不能让头被截断或注入新头。
 func TestHeaderProfileName(t *testing.T) {
 	tests := []struct {
