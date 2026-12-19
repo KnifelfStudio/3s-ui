@@ -150,11 +150,11 @@ func TestTOTPURI(t *testing.T) {
 	if u.Scheme != "otpauth" || u.Host != "totp" {
 		t.Errorf("uri = %s, want otpauth://totp/...", got)
 	}
-	if label, _ := url.PathUnescape(strings.TrimPrefix(u.EscapedPath(), "/")); label != "cantabox:a b@c" {
+	if label, _ := url.PathUnescape(strings.TrimPrefix(u.EscapedPath(), "/")); label != "CantaBox:a b@c" {
 		t.Errorf("label = %q, want issuer:account", label)
 	}
 	for k, want := range map[string]string{
-		"secret": "JBSWY3DPEHPK3PXP", "issuer": "cantabox", "algorithm": "SHA1", "digits": "6", "period": "30",
+		"secret": "JBSWY3DPEHPK3PXP", "issuer": "CantaBox", "algorithm": "SHA1", "digits": "6", "period": "30",
 	} {
 		if q.Get(k) != want {
 			t.Errorf("%s = %q, want %q (uri %s)", k, q.Get(k), want, got)
@@ -170,7 +170,7 @@ func TestTOTPURIEscapesAccount(t *testing.T) {
 			t.Fatalf("%q: %v", account, err)
 		}
 		label, _ := url.PathUnescape(strings.TrimPrefix(u.EscapedPath(), "/"))
-		if want := "cantabox:" + account; label != want || u.Query().Get("secret") != "SECRET" {
+		if want := "CantaBox:" + account; label != want || u.Query().Get("secret") != "SECRET" {
 			t.Errorf("account %q: label = %q (query %v), want %q", account, label, u.Query(), want)
 		}
 	}

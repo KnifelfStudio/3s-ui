@@ -501,7 +501,7 @@ func (s *Service) Test(ctx context.Context) error {
 	s.mu.Unlock()
 	if err == nil {
 		sendCtx, cancel := context.WithTimeout(ctx, sendTimeout)
-		err = ch.Send(sendCtx, Message{Title: "【测试】cantabox 通知", Body: "收到这条消息，说明通知通道配置正确。\n\n" + now.In(s.cfg.Loc).Format("2006-01-02 15:04:05")})
+		err = ch.Send(sendCtx, Message{Title: "【测试】CantaBox 通知", Body: "收到这条消息，说明通知通道配置正确。\n\n" + now.In(s.cfg.Loc).Format("2006-01-02 15:04:05")})
 		cancel()
 	}
 	s.record(err)

@@ -76,8 +76,8 @@ func TestEnableTwoFactorLifecycle(t *testing.T) {
 	}
 	u, err := url.Parse(setup.URI)
 	if err != nil || u.Scheme != "otpauth" || u.Query().Get("secret") != setup.Secret ||
-		u.Query().Get("issuer") != "cantabox" || !strings.Contains(u.Path, e.creds.Username) {
-		t.Errorf("setup URI %q (err %v) does not describe issuer cantabox, account %q and the secret", setup.URI, err, e.creds.Username)
+		u.Query().Get("issuer") != "CantaBox" || !strings.Contains(u.Path, e.creds.Username) {
+		t.Errorf("setup URI %q (err %v) does not describe issuer CantaBox, account %q and the secret", setup.URI, err, e.creds.Username)
 	}
 
 	// 待确认：不算开启，登录不要验证码。

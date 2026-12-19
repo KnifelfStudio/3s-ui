@@ -27,7 +27,7 @@ const (
 	listBudget = telegram.MaxText - 200
 )
 
-const helpText = `cantabox 面板的 Telegram Bot。命令：
+const helpText = `CantaBox 面板的 Telegram Bot。命令：
 
 /status 服务器与 sing-box 状态
 /core sing-box 核心状态

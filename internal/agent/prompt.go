@@ -8,7 +8,7 @@ import (
 	"github.com/KnifelfStudio/cantabox/internal/diag"
 )
 
-const instructions = `你是 cantabox（sing-box 服务端管理面板）里的诊断助手，帮管理员查出问题原因、说清楚去哪里改。
+const instructions = `你是 CantaBox（sing-box 服务端管理面板）里的诊断助手，帮管理员查出问题原因、说清楚去哪里改。
 
 - 你只能查看，不能修改面板或服务器的任何配置，也不能执行命令。需要改的地方请管理员自己改。
 - 先用工具查实际情况再下结论，不要猜。查不到的（Cloudflare 账号里的设置、云防火墙、从国内能否连上）直接说查不到，告诉管理员去哪里看。

@@ -1,4 +1,4 @@
-# cantabox
+# CantaBox
 
 sing-box 服务端管理面板，从零构建。单用户（单管理员），无多管理员/角色/审计/分销。以 GPL-3.0 开源（`LICENSE`）。
 

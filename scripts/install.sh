@@ -1,5 +1,5 @@
 #!/bin/sh
-# cantabox 的非 Docker 安装脚本：Rocky Linux 9（dnf）与 Debian 系（apt），以 systemd 运行。
+# CantaBox 的非 Docker 安装脚本：Rocky Linux 9（dnf）与 Debian 系（apt），以 systemd 运行。
 # 可重复执行：再跑一遍就是升级（换面板二进制与 unit、重启；数据、/etc/cantabox/cantabox.env 与数据卷里的核心都不动；
 # 面板在页面上自更新留下的 $STATE_DIR/selfupdate/ 会删掉，以这次装的二进制为准）。
 #
@@ -137,7 +137,7 @@ ensure_env_file() {
 	[ -e "$CONF_DIR/cantabox.env" ] && return 0
 	install -d -m 0755 "$CONF_DIR"
 	cat >"$CONF_DIR/cantabox.env" <<'ENV'
-# cantabox 的运行参数；改完执行 systemctl restart cantabox。
+# CantaBox 的运行参数；改完执行 systemctl restart cantabox。
 # 面板监听地址：不设就监听所有地址，端口取面板设置页里的「面板端口」（缺省 9527，防火墙里放行它）。
 # 只想本机可达才设成 127.0.0.1:9527；设了之后设置页里的端口不再起作用。
 #PANEL_LISTEN=127.0.0.1:9527

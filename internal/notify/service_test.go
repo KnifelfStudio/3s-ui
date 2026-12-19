@@ -391,7 +391,7 @@ func TestTestMessage(t *testing.T) {
 	if err := f.svc.Test(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.ch.titles(); len(got) != 1 || got[0] != "【测试】cantabox 通知" {
+	if got := f.ch.titles(); len(got) != 1 || got[0] != "【测试】CantaBox 通知" {
 		t.Errorf("sent %v", got)
 	}
 	var soon *TooSoonError

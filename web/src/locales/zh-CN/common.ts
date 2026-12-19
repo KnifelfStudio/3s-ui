@@ -85,7 +85,7 @@ export default {
     label: '界面语言',
   },
   login: {
-    title: '登录 cantabox',
+    title: '登录 CantaBox',
     subtitle: 'sing-box 服务端管理面板',
     submit: '登录',
     totpPrompt: '该账号已开启两步验证，请输入验证器 App 里的 6 位验证码。',

@@ -1,5 +1,5 @@
 [Unit]
-Description=cantabox (sing-box panel)
+Description=CantaBox (sing-box panel)
 Wants=network-online.target
 After=network-online.target
 
