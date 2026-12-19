@@ -8,6 +8,4 @@ import { pageSubscriptionUrl, readSubPageData } from './data'
 import SubscriptionPage from './SubscriptionPage.vue'
 
 applyThemeMode(loadThemeMode())
-const data = readSubPageData(document)
-if (data) document.title = data.name
-createApp(SubscriptionPage, { data, url: pageSubscriptionUrl(document.baseURI) }).use(i18n).mount('#app')
+createApp(SubscriptionPage, { data: readSubPageData(document), url: pageSubscriptionUrl(document.baseURI) }).use(i18n).mount('#app')

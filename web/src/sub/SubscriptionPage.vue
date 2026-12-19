@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 订阅详情页：订阅者用浏览器打开自己的订阅地址时看到的（后端 httpapi.serveSubscriptionPage 注入数据）。
 // 只有订阅者本来就拿得到的东西：用量与到期（订阅响应头里也有）、他手里的订阅地址。不放节点凭据。
-import { computed, ref } from 'vue'
+import { computed, ref, watchEffect } from 'vue'
 import { Progress } from '@/components/ui/progress'
 import { Toaster } from '@/components/ui/sonner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -35,6 +35,11 @@ function pick(v: unknown) {
   if (typeof v === 'string' && v) format.value = v
 }
 
+// 标签页标题是用户名（没有数据时是"不可用"）。sub.html 里的静态标题留空：写面板的名字等于告诉每个订阅者这是什么面板。
+watchEffect(() => {
+  document.title = props.data?.name ?? t('subPage.unavailable')
+})
+
 const bar = computed(() => (props.data ? usageBar(props.data) : null))
 const tag = computed(() => (props.data ? stateTag(props.data.state) : null))
 const validity = computed(() => (props.data ? [expiryText(props.data), resetText(props.data)].filter(Boolean).join(' · ') : ''))
@@ -45,7 +50,8 @@ const validity = computed(() => (props.data ? [expiryText(props.data), resetText
     <div class="min-h-svh bg-background p-4 md:p-6">
       <div class="mx-auto flex max-w-xl flex-col gap-4">
         <header class="flex items-center gap-2">
-          <h1 v-if="data" class="min-w-0 truncate text-xl font-semibold">{{ data.name }}</h1>
+          <!-- 没有数据时标题就是"不可用"：页面总有一个标题，读屏软件按它导航 -->
+          <h1 class="min-w-0 truncate text-xl font-semibold" :class="!data && 'text-muted-foreground'">{{ data ? data.name : t('subPage.unavailable') }}</h1>
           <StatusTag v-if="tag" :tone="tag.color">{{ tag.text }}</StatusTag>
           <div class="ml-auto flex items-center">
             <LocaleMenu />
@@ -53,8 +59,7 @@ const validity = computed(() => (props.data ? [expiryText(props.data), resetText
           </div>
         </header>
 
-        <p v-if="!data" class="text-muted-foreground">{{ t('subPage.unavailable') }}</p>
-        <template v-else>
+        <template v-if="data">
           <SectionCard :title="t('subPage.traffic')">
             <div class="flex flex-col gap-3">
               <span class="tabular-nums">{{ usageText(data) }}</span>
