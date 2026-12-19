@@ -5,6 +5,7 @@ import { getLoginOptions } from '../api/auth'
 import { ApiError } from '../api/client'
 import { errorText } from '../api/errors'
 import FormField from '../components/FormField.vue'
+import LoginBackdrop from '../components/LoginBackdrop.vue'
 import LocaleMenu from '../components/LocaleMenu.vue'
 import Notice from '../components/Notice.vue'
 import PasswordInput from '../components/PasswordInput.vue'
@@ -45,20 +46,8 @@ const turnstile = ref<InstanceType<typeof TurnstileWidget> | null>(null)
 /** 登录选项还没取回来之前不让提交：否则开着人机验证的面板会在组件出现之前收到一次不带令牌的登录。 */
 const optionsReady = ref(false)
 
-// 鼠标光斑：把指针位置写进舞台的 --mx/--my（globals.css 里注册成长度，所以带缓动）；没动过鼠标时停在中心。
-// 偏好减弱动效的用户不跟随，光斑就停在中心。
-const stage = ref<HTMLElement | null>(null)
-const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-function followPointer(e: PointerEvent) {
-  if (reduceMotion) return
-  stage.value?.style.setProperty('--mx', `${e.clientX}px`)
-  stage.value?.style.setProperty('--my', `${e.clientY}px`)
-}
-
 // 进入页面就把光标放在用户名上。
 onMounted(() => {
-  stage.value?.style.setProperty('--mx', `${window.innerWidth / 2}px`)
-  stage.value?.style.setProperty('--my', `${window.innerHeight / 2}px`)
   usernameInput.value?.$el.focus()
   getLoginOptions()
     .then((o) => (siteKey.value = o.turnstile_site_key))
@@ -107,19 +96,14 @@ async function submit() {
 </script>
 
 <template>
-  <div ref="stage" class="relative flex min-h-dvh items-center justify-center overflow-hidden bg-background p-4 [transition:--mx_700ms_ease-out,--my_700ms_ease-out]" @pointermove="followPointer">
-    <!-- 背景：光团围着卡片公转（玻璃才有东西可糊）、鼠标处有一团跟随的光斑、网格向边缘渐隐；
-         纯 CSS、不加载任何资源；aria-hidden 让读屏器跳过 -->
+  <div class="relative flex min-h-dvh items-center justify-center overflow-hidden bg-background p-4">
+    <!-- 背景：节点网络（画布）、边缘暗角把视线收向中间、卡片后面一团缓缓呼吸的光让玻璃有东西可透；aria-hidden 让读屏器跳过 -->
     <div aria-hidden="true" class="pointer-events-none absolute inset-0">
-      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,var(--aurora-a)_0%,transparent_55%)] opacity-15 dark:opacity-20" />
-      <div class="absolute top-1/2 left-1/2 size-0">
-        <div class="absolute -m-52 size-[26rem] rounded-full bg-aurora-a opacity-70 blur-[90px] [--r:230px] motion-safe:animate-[aurora-orbit_26s_linear_infinite]" />
-        <div class="absolute -m-48 size-[24rem] rounded-full bg-aurora-b opacity-60 blur-[90px] [--r:270px] motion-safe:animate-[aurora-orbit_34s_linear_infinite_reverse]" />
-        <div class="absolute -m-32 size-[16rem] rounded-full bg-aurora-c opacity-50 blur-[80px] [--r:150px] motion-safe:animate-[aurora-orbit_19s_linear_infinite]" />
-        <div class="absolute -m-40 size-[20rem] rounded-full bg-aurora-a opacity-30 blur-[100px] [--r:420px] motion-safe:animate-[aurora-orbit_48s_linear_infinite_reverse]" />
+      <LoginBackdrop />
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,var(--background)_105%)]" />
+      <div class="absolute top-1/2 left-1/2 size-[40rem] -translate-1/2 rounded-full bg-aurora-a opacity-25 blur-[120px] dark:opacity-30">
+        <div class="size-full rounded-full bg-aurora-b motion-safe:animate-[breathe_8s_ease-in-out_infinite]" />
       </div>
-      <div class="absolute inset-0 bg-[radial-gradient(420px_circle_at_var(--mx)_var(--my),var(--aurora-c),transparent_70%)] opacity-25 dark:opacity-20" />
-      <div class="absolute inset-0 bg-[linear-gradient(to_right,var(--foreground)_1px,transparent_1px),linear-gradient(to_bottom,var(--foreground)_1px,transparent_1px)] bg-[size:64px_64px] opacity-[0.04] [mask-image:radial-gradient(ellipse_60%_60%_at_50%_50%,black,transparent)]" />
     </div>
 
     <div class="absolute top-2 right-4 z-10 flex items-center gap-1">
