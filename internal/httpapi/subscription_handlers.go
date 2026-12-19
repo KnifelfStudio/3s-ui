@@ -52,8 +52,6 @@ func (s *server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	// 同一个地址按 Accept 给详情页或订阅，缓存要按它区分。
-	w.Header().Add("Vary", "Accept")
 	token := r.PathValue("token")
 	if wantsPage(r) && s.serveSubscriptionPage(w, r, token) {
 		return
@@ -76,6 +74,9 @@ func (s *server) handleSubscription(w http.ResponseWriter, r *http.Request) {
 	for k, v := range res.Headers {
 		w.Header().Set(k, v)
 	}
+	// 同一个地址按 Accept 给详情页或订阅，缓存要按它区分。只在成功时带：无效令牌的 404 必须与面板之外
+	// 不存在的路径一字不差，多一个头就能被认出这里有端点。
+	w.Header().Add("Vary", "Accept")
 	w.Header().Set("Content-Type", res.ContentType)
 	w.Header().Set("Cache-Control", "no-store") // 内容里是用户的凭据
 	_, _ = w.Write(res.Body)
@@ -136,6 +137,7 @@ func (s *server) serveSubscriptionPage(w http.ResponseWriter, r *http.Request, t
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store") // 页面里有用户的用量与订阅地址
+	w.Header().Add("Vary", "Accept")            // 同 handleSubscription：只在成功时带
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(page)
 	}

@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -87,6 +90,13 @@ func (f *fakeSubscriptions) Reset(_ context.Context, id int64) error {
 	return f.resetErr
 }
 
+// sameNotFound 要求 rec 与面板之外不存在的路径（other）是同一个 404：状态、正文与整份响应头都相同，
+// 多一个头（如 Vary、Allow）都能让扫描的人认出这里有端点。
+func sameNotFound(rec, other *httptest.ResponseRecorder) bool {
+	return rec.Code == http.StatusNotFound && rec.Body.String() == other.Body.String() &&
+		maps.EqualFunc(rec.Header(), other.Header(), slices.Equal)
+}
+
 // subPath 在面板路径（/testpanel/）之外：订阅地址不能透露面板入口。
 const subPath = "/sub/"
 
@@ -125,8 +135,7 @@ func TestSubscriptionEndpoint(t *testing.T) {
 	other := hn.do("GET", "/nothing-here", "")
 	for _, tc := range []struct{ method, token string }{{"GET", "bad"}, {"POST", "good"}, {"PUT", "good"}, {"DELETE", "good"}, {"OPTIONS", "good"}} {
 		rec := hn.do(tc.method, subPath+tc.token, "")
-		if rec.Code != http.StatusNotFound || rec.Body.String() != other.Body.String() ||
-			rec.Header().Get("Content-Type") != other.Header().Get("Content-Type") || rec.Header().Get("Allow") != "" {
+		if !sameNotFound(rec, other) {
 			t.Errorf("%s %s = %d %q %v, want the same 404 as an unknown path (%d %q)", tc.method, tc.token, rec.Code, rec.Body, rec.Header(), other.Code, other.Body)
 		}
 	}
@@ -178,7 +187,7 @@ func TestRuleSetEndpoint(t *testing.T) {
 		{"DELETE", path},
 	} {
 		rec := hn.do(tc.method, tc.target, "")
-		if rec.Code != http.StatusNotFound || rec.Body.String() != other.Body.String() || rec.Header().Get("Allow") != "" {
+		if !sameNotFound(rec, other) {
 			t.Errorf("%s %s = %d %q, want the same 404 as an unknown path", tc.method, tc.target, rec.Code, rec.Body)
 		}
 	}
@@ -241,8 +250,8 @@ func TestSubscriptionPage(t *testing.T) {
 	}
 
 	other := hn.do("GET", "/nothing-here", "")
-	if rec := hn.do("GET", subPath+"bad", "", withHeader("Accept", browserAccept)); rec.Code != http.StatusNotFound || rec.Body.String() != other.Body.String() {
-		t.Errorf("bad token page = %d %q, want the default 404", rec.Code, rec.Body)
+	if rec := hn.do("GET", subPath+"bad", "", withHeader("Accept", browserAccept)); !sameNotFound(rec, other) {
+		t.Errorf("bad token page = %d %q %v, want the default 404 %v", rec.Code, rec.Body, rec.Header(), other.Header())
 	}
 
 	// 没构建前端时浏览器拿到的是订阅本身，不是错误。
@@ -272,7 +281,7 @@ func TestSubscriptionAssets(t *testing.T) {
 		{"POST", path},
 	} {
 		rec := hn.do(tc.method, tc.target, "")
-		if rec.Code != http.StatusNotFound || rec.Body.String() != other.Body.String() || rec.Header().Get("Allow") != "" {
+		if !sameNotFound(rec, other) {
 			t.Errorf("%s %s = %d %q, want the same 404 as an unknown path", tc.method, tc.target, rec.Code, rec.Body)
 		}
 	}
