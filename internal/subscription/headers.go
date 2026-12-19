@@ -14,27 +14,44 @@ import (
 // updateIntervalHours 是 Profile-Update-Interval（单位小时）：客户端据此决定多久重新拉一次订阅。
 const updateIntervalHours = 24
 
+// Info 是订阅者自己可以看的（订阅详情页）：用户名、状态与本周期用量。它与 Subscription-Userinfo 同一个口径，
+// 页面上的数字与客户端显示的剩余流量对得上；里面没有客户端从响应头拿不到的东西。
+type Info struct {
+	Name       string
+	State      user.State
+	Up, Down   int64      // 本周期，已到重置日但还没被清零的累计按零
+	QuotaBytes int64      // 0 表示不限
+	ExpiresAt  *time.Time // nil 表示永不过期
+	ResetDay   int        // 0 表示不重置
+}
+
+// info 按 now 判定用户 u 在周期 p 里的用量与状态。
+func info(u user.User, p user.Period, now time.Time, loc *time.Location) Info {
+	v := user.Evaluate(u, p, now, loc)
+	i := Info{Name: u.Name, State: v.State, Up: p.Up, Down: p.Down, QuotaBytes: u.QuotaBytes, ExpiresAt: u.ExpiresAt, ResetDay: u.ResetDay}
+	if v.Reset {
+		i.Up, i.Down = 0, 0
+	}
+	return i
+}
+
 // responseHeaders 是订阅响应里与内容格式无关的那几个头，三种客户端读法相同。
 //
 //   - Subscription-Userinfo：事实标准，`upload/download/total` 单位字节，`expire` 是 Unix 秒。
 //     不限量、不过期都写 0（3x-ui、Marzban 同此，Clash Verge、mihomo、Loon 把 0 当作"无限"）；四个键总是都写，
-//     免得个别客户端因缺键而不显示。已用量按本周期算，已到重置日但还没被清零的累计按零报。
+//     免得个别客户端因缺键而不显示。已用量按本周期算（见 info）。
 //   - Profile-Update-Interval：小时。
 //   - Profile-Title 与 Content-Disposition：配置名（用户名）。前者 sing-box 系/Hiddify 读，后者 Clash Verge、mihomo 读。
-func responseHeaders(u user.User, p user.Period, now time.Time, loc *time.Location) map[string]string {
-	up, down := p.Up, p.Down
-	if user.Evaluate(u, p, now, loc).Reset {
-		up, down = 0, 0
-	}
+func responseHeaders(i Info) map[string]string {
 	var expire int64
-	if u.ExpiresAt != nil {
-		expire = u.ExpiresAt.Unix()
+	if i.ExpiresAt != nil {
+		expire = i.ExpiresAt.Unix()
 	}
 	return map[string]string{
-		"Subscription-Userinfo":   "upload=" + i64(up) + "; download=" + i64(down) + "; total=" + i64(u.QuotaBytes) + "; expire=" + i64(expire),
+		"Subscription-Userinfo":   "upload=" + i64(i.Up) + "; download=" + i64(i.Down) + "; total=" + i64(i.QuotaBytes) + "; expire=" + i64(expire),
 		"Profile-Update-Interval": strconv.Itoa(updateIntervalHours),
-		"Profile-Title":           profileTitle(u.Name),
-		"Content-Disposition":     "attachment; filename*=UTF-8''" + rfc5987(u.Name),
+		"Profile-Title":           profileTitle(i.Name),
+		"Content-Disposition":     "attachment; filename*=UTF-8''" + rfc5987(i.Name),
 	}
 }
 

@@ -290,6 +290,47 @@ func TestRenderHeaders(t *testing.T) {
 	}
 }
 
+// 详情页的用量与状态和 Subscription-Userinfo 同一个口径；停用与不存在的令牌一样拿不到。
+func TestInfo(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	expires := time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC)
+	st := newStore()
+	st.users[0].QuotaBytes, st.users[0].ExpiresAt, st.users[0].ResetDay = 100<<30, &expires, 1
+	st.users[2].QuotaBytes = 1000
+	st.periods = map[int64]user.Period{
+		1: {Used: 5, Up: 2, Down: 3, Since: now.Add(-time.Hour)},
+		3: {Used: 1500, Up: 500, Down: 1000, Since: now.Add(-48 * time.Hour)},
+	}
+	svc, err := NewService(Config{Store: st, Settings: fakeSettings{}, RuleSets: rules.Cache{Dir: t.TempDir()},
+		Now: func() time.Time { return now }, Loc: time.UTC})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(token string, want Info) {
+		t.Helper()
+		got, err := svc.Info(context.Background(), token)
+		if err != nil {
+			t.Fatalf("%s: %v", token, err)
+		}
+		gotExp, wantExp := got.ExpiresAt, want.ExpiresAt
+		got.ExpiresAt, want.ExpiresAt = nil, nil
+		if got != want || (gotExp == nil) != (wantExp == nil) || (gotExp != nil && !gotExp.Equal(*wantExp)) {
+			t.Errorf("%s: Info = %+v (expires %v), want %+v (expires %v)", token, got, gotExp, want, wantExp)
+		}
+	}
+	check("tok-alice", Info{Name: "alice", State: user.StateActive, Up: 2, Down: 3, QuotaBytes: 100 << 30, ExpiresAt: &expires, ResetDay: 1})
+	check("tok-carol", Info{Name: "carol", State: user.StateExhausted, Up: 500, Down: 1000, QuotaBytes: 1000})
+	// 累计的起点早于最近一次重置日（11 月 1 日）：清零还没跑，按零报。
+	st.periods[1] = user.Period{Used: 5, Up: 2, Down: 3, Since: time.Date(2026, 10, 15, 0, 0, 0, 0, time.UTC)}
+	check("tok-alice", Info{Name: "alice", State: user.StateActive, QuotaBytes: 100 << 30, ExpiresAt: &expires, ResetDay: 1})
+
+	for _, token := range []string{"tok-bob", "nope", ""} {
+		if _, err := svc.Info(context.Background(), token); !errors.Is(err, ErrNotFound) {
+			t.Errorf("Info(%q) err = %v, want ErrNotFound", token, err)
+		}
+	}
+}
+
 // 配置名进响应头前要保证安全：换行、引号、分号、非 ASCII 都不能让头被截断或注入新头。
 func TestHeaderProfileName(t *testing.T) {
 	tests := []struct {
@@ -304,7 +345,7 @@ func TestHeaderProfileName(t *testing.T) {
 		{"bad\xffutf8", "base64:" + base64.StdEncoding.EncodeToString([]byte("bad\xffutf8")), "attachment; filename*=UTF-8''bad%EF%BF%BDutf8"},
 	}
 	for _, tt := range tests {
-		h := responseHeaders(user.User{Name: tt.name}, user.Period{}, time.Now(), time.UTC)
+		h := responseHeaders(Info{Name: tt.name})
 		if h["Profile-Title"] != tt.title || h["Content-Disposition"] != tt.disposition {
 			t.Errorf("name %q: title %q, disposition %q; want %q, %q", tt.name, h["Profile-Title"], h["Content-Disposition"], tt.title, tt.disposition)
 		}

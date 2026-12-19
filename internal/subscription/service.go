@@ -201,7 +201,21 @@ func (s *Service) Render(ctx context.Context, req Request) (Result, error) {
 			return Result{}, err
 		}
 	}
-	return Result{ContentType: r.ContentType(), Body: body, Headers: responseHeaders(u, period, s.cfg.Now(), s.cfg.Loc)}, nil
+	return Result{ContentType: r.ContentType(), Body: body, Headers: responseHeaders(info(u, period, s.cfg.Now(), s.cfg.Loc))}, nil
+}
+
+// Info 返回令牌对应用户自己的用量与状态（订阅详情页用）。令牌无效、用户被停用与 Render 一样是 ErrNotFound；
+// 被配额判定暂停的照常返回，状态里写着原因。
+func (s *Service) Info(ctx context.Context, token string) (Info, error) {
+	u, err := s.user(ctx, token)
+	if err != nil {
+		return Info{}, err
+	}
+	p, err := s.cfg.Store.Period(ctx, u.ID)
+	if err != nil {
+		return Info{}, err
+	}
+	return info(u, p, s.cfg.Now(), s.cfg.Loc), nil
 }
 
 // user 按令牌找到可以拿订阅的用户：令牌不存在与用户被管理员停用都是 ErrNotFound。
