@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { SERIES_MAX, sparkPaths } from '../utils/series'
 
 /**
@@ -17,14 +17,22 @@ const props = withDefaults(
   { yMax: undefined, slots: SERIES_MAX },
 )
 
+const uid = useId()
 const top = computed(() => props.yMax ?? Math.max(...props.lines.flatMap((l) => l.values), 0))
 const drawn = computed(() => props.lines.map((l) => ({ color: l.color, ...sparkPaths(l.values, props.slots, top.value) })))
 </script>
 
 <template>
   <svg class="spark" :viewBox="`0 0 ${slots - 1} 100`" preserveAspectRatio="none" aria-hidden="true">
+    <!-- 面积用上浓下淡的渐变：曲线有分量，底下又不压数据。id 每个实例各一份，页面上有好几张曲线 -->
+    <defs>
+      <linearGradient v-for="(l, i) in drawn" :id="`${uid}-${i}`" :key="i" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" :style="{ stopColor: l.color, stopOpacity: 0.32 }" />
+        <stop offset="1" :style="{ stopColor: l.color, stopOpacity: 0 }" />
+      </linearGradient>
+    </defs>
     <template v-for="(l, i) in drawn" :key="i">
-      <polygon v-if="l.area" class="spark__area" :points="l.area" :style="{ fill: l.color }" />
+      <polygon v-if="l.area" :points="l.area" :fill="`url(#${uid}-${i})`" />
       <polyline v-if="l.line" class="spark__line" :points="l.line" :style="{ stroke: l.color }" />
     </template>
   </svg>
@@ -43,8 +51,5 @@ const drawn = computed(() => props.lines.map((l) => ({ color: l.color, ...sparkP
   stroke-linejoin: round;
   /* 横向被拉伸时线宽不变形 */
   vector-effect: non-scaling-stroke;
-}
-.spark__area {
-  opacity: 0.12;
 }
 </style>

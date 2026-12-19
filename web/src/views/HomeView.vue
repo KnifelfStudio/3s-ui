@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Cpu, HardDrive, MemoryStick } from '@lucide/vue'
 import { computed, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -50,14 +51,14 @@ const close = (visible: boolean) => !visible && (open.value = null)
 /** 后端读不出来的指标：磁贴显示"读取失败"，它的 0 不是读数。 */
 const unavailable = computed(() => new Set(server.value?.unavailable ?? []))
 
-const tiles = computed<{ key: Metric; label: string; percent: number; detail: string; series: number[] }[]>(() => {
+const tiles = computed<{ key: Metric; label: string; icon: Component; percent: number; detail: string; series: number[] }[]>(() => {
   const s = server.value
   if (!s) return []
   const usage = (u: { used_bytes: number; total_bytes: number }) => `${formatBytes(u.used_bytes)} / ${formatBytes(u.total_bytes)}`
   return [
-    { key: 'cpu', label: 'CPU', percent: s.cpu_percent, detail: '', series: series.value.cpu },
-    { key: 'memory', label: t('server.memory'), percent: percentOf(s.memory.used_bytes, s.memory.total_bytes), detail: usage(s.memory), series: series.value.memory },
-    { key: 'disk', label: t('server.disk'), percent: percentOf(s.disk.used_bytes, s.disk.total_bytes), detail: usage(s.disk), series: series.value.disk },
+    { key: 'cpu', label: 'CPU', icon: Cpu, percent: s.cpu_percent, detail: '', series: series.value.cpu },
+    { key: 'memory', label: t('server.memory'), icon: MemoryStick, percent: percentOf(s.memory.used_bytes, s.memory.total_bytes), detail: usage(s.memory), series: series.value.memory },
+    { key: 'disk', label: t('server.disk'), icon: HardDrive, percent: percentOf(s.disk.used_bytes, s.disk.total_bytes), detail: usage(s.disk), series: series.value.disk },
   ]
 })
 </script>
@@ -78,11 +79,11 @@ const tiles = computed<{ key: Metric; label: string; percent: number; detail: st
 
     <!-- 最近一次刷新失败时，服务器的数字是上一次的：调暗，别让人当成当前值。 -->
     <div v-if="server" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" :class="serverError && 'opacity-50'">
-      <VitalTile v-for="tile in tiles" :key="tile.key" :label="tile.label" :percent="tile.percent" :detail="tile.detail" :series="tile.series" :failed="unavailable.has(tile.key)" />
+      <VitalTile v-for="tile in tiles" :key="tile.key" :label="tile.label" :icon="tile.icon" :percent="tile.percent" :detail="tile.detail" :series="tile.series" :failed="unavailable.has(tile.key)" />
     </div>
     <!-- 骨架的格子数与高度跟磁贴一致，数据回来时页面不跳 -->
     <div v-else-if="!serverError" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <Skeleton v-for="i in 3" :key="i" class="h-43 rounded-xl" />
+      <Skeleton v-for="i in 3" :key="i" class="h-51 rounded-4xl" />
     </div>
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <ThroughputCard :class="serverError && 'opacity-50'" :network="server?.network ?? null" :failed="unavailable.has('network')" :tx="series.tx" :rx="series.rx" />

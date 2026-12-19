@@ -269,7 +269,8 @@ web/src/
                 表单件 FormField、FormDialog、NumberInput、PasswordInput、OptionalSelect、SwitchField，提示 Notice 与卡片 SectionCard、PageHeader，各类对话框与设置卡片
     ui/         shadcn-vue CLI 生成的官方组件（不手改，个别文件头带「改动」说明的是例外）
   layouts/      外壳：AppLayout（官方 Sidebar 加顶栏，窄屏侧栏是抽屉）、AppSidebar（可收成图标栏）、AppNav 与 SidebarSearch；
-                nav.ts 是菜单与命令面板共用的导航清单（新增菜单项与命令面板的动作只改这里）；RoutingLayout 是「路由」页（路由规则与 DNS）的标题与页内标签
+                nav.ts 是菜单、命令面板与顶栏页名共用的导航清单（分「运行 / 代理 / 系统」三段，新增菜单项与命令面板的动作只改这里），
+                useActiveNav 给出当前页对应的菜单项（侧栏高亮与顶栏页名共用）；内容区顶部铺登录页同一张节点网络（NetworkBackdrop 的 calm 模式）；RoutingLayout 是「路由」页（路由规则与 DNS）的标题与页内标签
   utils/        纯逻辑（草稿往返、摘要、列表的筛选与统计、引用说明、错误文案、菜单高亮、命令面板的匹配 ...），配 vitest 单元测试
   views/        页面，一个路由一个文件：HomeView（总览）、InboundsView、UsersView、ConnectionsView、OutboundsView、RouteRulesView、DnsView、CertsView、SettingsView（五个标签：通用、安全与账号、通知、订阅规则管理、订阅模板）、LoginView
   styles/       globals.css：Tailwind 入口与配色令牌（偏紫的 zinc 灰阶，primary 是登录页 aurora 的蓝；CSS 变量，亮色在 :root、暗色在 .dark；组件风格 shadcn Luma 写在 components/ui 的类名里，不在这里）
@@ -279,7 +280,7 @@ web/src/
   router/
 ```
 
-菜单（侧栏）是出站与路由各占一项，以及可展开的「面板设置」；日志、备份与恢复、核心版本、面板更新不是菜单项，在总览顶部的操作栏里以弹窗打开。列表页（用户、入站、出站、DNS）统一为"统计带（可选）→ 工具栏 → 表格卡"，宽屏是带表头的多列 `DataTable`，手机宽度是名称加说明、操作换到下面的单列。弹窗与命令面板的动作用路由 query 寻址（总览的 `?open=`、用户与入站页的 `?new=1`、设置页的 `?tab=`），页面处理后自己去掉参数，页面不需要认识命令面板。
+菜单（侧栏）分「运行 / 代理 / 系统」三组，出站与路由各占一项，以及可展开的「面板设置」；日志、备份与恢复、核心版本、面板更新不是菜单项，在总览顶部的操作栏里以弹窗打开。列表页（用户、入站、出站、DNS）统一为"统计带（可选）→ 工具栏 → 表格卡"，宽屏是带表头的多列 `DataTable`，手机宽度是名称加说明、操作换到下面的单列。弹窗与命令面板的动作用路由 query 寻址（总览的 `?open=`、用户与入站页的 `?new=1`、设置页的 `?tab=`），页面处理后自己去掉参数，页面不需要认识命令面板。
 
 页面只通过 `api/` 和 composable 取数据；样式只用 Tailwind 工具类和官方令牌（`bg-background`、`text-muted-foreground`……），不写硬编码颜色和间距，状态色只经 `utils/tone.ts`；界面文案一律经 `t()` 取自 `locales/`，源码里不写中文（`locales/hardcoded.test.ts` 盯着）。
 

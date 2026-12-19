@@ -49,30 +49,63 @@ const settingsIcons: Record<SettingsTab, Component> = {
   template: Code,
 }
 
-/** 导航清单只有这一份：侧栏菜单与命令面板都读它，新增菜单项只改这里。 */
-export const nav: NavItem[] = [
-  { name: 'home', icon: House },
-  { name: 'inbounds', icon: ArrowDownToLine },
-  { name: 'users', icon: Users },
-  { name: 'connections', icon: Zap },
-  { name: 'outbounds', icon: ArrowUpFromLine },
-  // 路由规则是缺省页；DNS 在页内标签里（路由名 dns），不占菜单位置。
-  { name: 'routing', icon: Compass, tabs: [{ name: 'dns', icon: Database }] },
-  { name: 'certs', icon: IdCard },
+/** 侧栏里的一段菜单，带小标题（文案取 nav.section.<key>）。 */
+export interface NavSection {
+  key: 'run' | 'proxy' | 'system'
+  items: NavItem[]
+}
+
+/** 导航清单只有这一份：侧栏菜单、命令面板与顶栏的页名都读它，新增菜单项只改这里。 */
+export const navSections: NavSection[] = [
   {
-    name: 'settingsGroup',
-    label: 'settings',
-    icon: Settings,
-    // 子项就是设置页的各个标签：键是标签名，不是路由名（路由都是 settings）。
-    children: SETTINGS_TABS.map((tab) => ({ name: tab, icon: settingsIcons[tab], to: settingsTabRoute(tab) })),
+    key: 'run',
+    items: [
+      { name: 'home', icon: House },
+      { name: 'connections', icon: Zap },
+    ],
+  },
+  {
+    key: 'proxy',
+    items: [
+      { name: 'inbounds', icon: ArrowDownToLine },
+      { name: 'users', icon: Users },
+      { name: 'outbounds', icon: ArrowUpFromLine },
+      // 路由规则是缺省页；DNS 在页内标签里（路由名 dns），不占菜单位置。
+      { name: 'routing', icon: Compass, tabs: [{ name: 'dns', icon: Database }] },
+    ],
+  },
+  {
+    key: 'system',
+    items: [
+      { name: 'certs', icon: IdCard },
+      {
+        name: 'settingsGroup',
+        label: 'settings',
+        icon: Settings,
+        // 子项就是设置页的各个标签：键是标签名，不是路由名（路由都是 settings）。
+        children: SETTINGS_TABS.map((tab) => ({ name: tab, icon: settingsIcons[tab], to: settingsTabRoute(tab) })),
+      },
+    ],
   },
 ]
+
+export const nav: NavItem[] = navSections.flatMap((s) => s.items)
 
 /** 摊平成可以跳转的叶子项（分组本身不是页面）。 */
 export const flattenNav = (items: NavItem[]): NavItem[] => items.flatMap((n) => (n.children ? flattenNav(n.children) : [n]))
 
 export const navLabelKey = (n: NavItem) => `nav.${n.label ?? n.name}`
 export const navTarget = (n: NavItem): RouteLocationRaw => n.to ?? { name: n.name }
+
+/** 叶子项连同它所在的分组（「面板设置 / 通用」）；不在菜单里的名称是空数组。 */
+export function navTrail(name: string | undefined): NavItem[] {
+  for (const n of nav) {
+    if (n.name === name) return [n]
+    const child = n.children?.find((c) => c.name === name)
+    if (child) return [n, child]
+  }
+  return []
+}
 
 const pageItem = (n: NavItem, group?: NavItem): PaletteItem => ({
   key: n.name,

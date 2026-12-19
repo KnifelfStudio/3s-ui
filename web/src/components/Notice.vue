@@ -19,7 +19,12 @@ const ICONS = { error: CircleX, warning: TriangleAlert, info: Info, success: Cir
 <template>
   <!-- 右侧只有一个关闭小按钮时，不必留出 Alert 为文字按钮预留的宽度。 -->
   <!-- data-tone：给 FormDialog 认「错误」用——只有错误色的提示条才会被它滚进可视范围，信息、警告不会。 -->
-  <Alert :data-tone="tone" :class="[toneSurfaceClass(tone), !$slots.action && 'has-data-[slot=alert-action]:pr-10']">
+  <!-- 实底：语义色的浅底（10%）原本是半透明的，后台内容区顶部铺着节点网络，透过去字就压在线上了。
+       改成卡片色打底、同样 10% 的语义色（取文字色 currentColor）作为图层叠在上面：卡片与弹窗里看起来和原来一样。 -->
+  <Alert
+    :data-tone="tone"
+    :class="[toneSurfaceClass(tone), 'bg-card bg-linear-to-r from-current/10 to-current/10', !$slots.action && 'has-data-[slot=alert-action]:pr-10']"
+  >
     <component :is="ICONS[tone]" />
     <AlertTitle v-if="title">{{ title }}</AlertTitle>
     <!-- AlertDescription 默认是弱化的灰字；提示条的正文要跟着语义色走。 -->

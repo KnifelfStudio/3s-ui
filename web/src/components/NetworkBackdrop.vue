@@ -1,9 +1,12 @@
 <script setup lang="ts">
-// 登录页背景：一张缓慢漂移的节点网络（对应"一堆代理节点"）。
+// 节点网络背景：一张缓慢漂移的节点网络（对应"一堆代理节点"），登录页铺满全屏，后台外壳铺在内容区顶部。
 // 距离近的节点连线、线随距离渐隐；不时有光点沿连线跑过（对应流量）；鼠标是一个会和附近节点连线的节点。
+// calm：只漂移，没有光点与鼠标连线——后台是干活的地方，背景不该跟着鼠标动、也不该抢数据的眼。
 // 颜色取自主题令牌（--aurora-*、--foreground），切换亮暗主题时重新读取。
 // 偏好减弱动效时只画一帧静态图。
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+
+const props = defineProps<{ calm?: boolean }>()
 
 interface Node {
   x: number
@@ -89,7 +92,7 @@ function run(el: HTMLCanvasElement, ctx: CanvasRenderingContext2D): () => void {
       else if (n.y > h + 20) n.y = -20
     }
     spawnIn -= dt
-    if (spawnIn <= 0 && links.length > 0) {
+    if (!props.calm && spawnIn <= 0 && links.length > 0) {
       const [from, to] = links[Math.floor(Math.random() * links.length)]
       pulses.push({ from, to, t: 0 })
       spawnIn = 0.35 + Math.random() * 0.5
@@ -191,8 +194,11 @@ function run(el: HTMLCanvasElement, ctx: CanvasRenderingContext2D): () => void {
   ro?.observe(el)
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
   if (!reduceMotion) {
-    window.addEventListener('pointermove', onMove)
-    document.addEventListener('pointerleave', onLeave)
+    // 鼠标坐标直接当画布坐标用：只有铺满视口的登录页才对得上，calm 本来也不要鼠标。
+    if (!props.calm) {
+      window.addEventListener('pointermove', onMove)
+      document.addEventListener('pointerleave', onLeave)
+    }
     last = performance.now()
     raf = requestAnimationFrame(frame)
   }

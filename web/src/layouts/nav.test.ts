@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { RouteLocationRaw } from 'vue-router'
 import { router } from '../router'
 import { activeNavName } from '../utils/settingsTabs'
-import { flattenNav, nav, navPaletteItems, navTarget, paletteActions } from './nav'
+import { flattenNav, nav, navLabelKey, navPaletteItems, navTarget, navTrail, paletteActions } from './nav'
 
 // 菜单、命令面板与路由表是三份各写各的清单：这里用真实的路由表核对它们对得上（高亮、书签、面板条目）。
 const leaves = flattenNav(nav).map((n) => n.name)
@@ -80,5 +80,19 @@ describe('命令面板的页面条目', () => {
 
   it('出站与路由各有一条', () => {
     expect(navPaletteItems.filter((i) => ['outbounds', 'routing'].includes(i.key)).map((i) => i.to)).toEqual([{ name: 'outbounds' }, { name: 'routing' }])
+  })
+})
+
+describe('顶栏页名', () => {
+  it.each([
+    [{ name: 'inbounds' }, ['nav.inbounds']],
+    [{ name: 'dns' }, ['nav.routing']],
+    [{ name: 'settings', query: { tab: 'notify' } }, ['nav.settings', 'nav.notify']],
+  ])('%o -> %o', (to, want) => {
+    expect(navTrail(activeAt(to)).map(navLabelKey)).toEqual(want)
+  })
+
+  it('不在菜单里的页面没有页名', () => {
+    expect(navTrail(undefined)).toEqual([])
   })
 })

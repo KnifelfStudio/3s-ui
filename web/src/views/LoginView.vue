@@ -5,7 +5,7 @@ import { getLoginOptions } from '../api/auth'
 import { ApiError } from '../api/client'
 import { errorText } from '../api/errors'
 import FormField from '../components/FormField.vue'
-import LoginBackdrop from '../components/LoginBackdrop.vue'
+import NetworkBackdrop from '../components/NetworkBackdrop.vue'
 import LocaleMenu from '../components/LocaleMenu.vue'
 import Notice from '../components/Notice.vue'
 import PasswordInput from '../components/PasswordInput.vue'
@@ -99,7 +99,7 @@ async function submit() {
   <div class="relative flex min-h-dvh items-center justify-center overflow-hidden bg-background p-4">
     <!-- 背景：节点网络（画布）、边缘暗角把视线收向中间、卡片后面一团缓缓呼吸的光让玻璃有东西可透；aria-hidden 让读屏器跳过 -->
     <div aria-hidden="true" class="pointer-events-none absolute inset-0">
-      <LoginBackdrop />
+      <NetworkBackdrop />
       <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,var(--background)_105%)]" />
       <div class="absolute top-1/2 left-1/2 size-[40rem] -translate-1/2 rounded-full bg-aurora-a opacity-25 blur-[120px] dark:opacity-30">
         <div class="size-full rounded-full bg-aurora-b motion-safe:animate-[breathe_8s_ease-in-out_infinite]" />

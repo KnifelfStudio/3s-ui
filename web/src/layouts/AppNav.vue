@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { Check, ChevronRight, Info } from '@lucide/vue'
 import { computed, reactive, watch } from 'vue'
-import { useRoute } from 'vue-router'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import {
   SidebarGroup,
+  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -15,22 +15,12 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { t } from '../i18n'
-import { activeNavName } from '../utils/settingsTabs'
-import { flattenNav, nav, navLabelKey, navTarget, type NavItem } from './nav'
+import { nav, navLabelKey, navSections, navTarget, type NavItem } from './nav'
+import { useActiveNav } from './useActiveNav'
 
-const route = useRoute()
 const { state, isMobile, setOpenMobile } = useSidebar()
 
-const leaves = flattenNav(nav)
-
-// 当前页所属的菜单项：路由规则与 DNS 都算「路由」（出站自己一项），设置页看 ?tab=。
-const active = computed(() =>
-  activeNavName(
-    route.matched.map((r) => r.name),
-    route.query,
-    leaves.map((n) => n.name),
-  ),
-)
+const active = useActiveNav()
 // aria-current 自己给：RouterLink 比较时不看 query，设置页的五个标签会同时标成当前页。
 const current = (n: NavItem) => (n.name === active.value ? 'page' : undefined)
 const holdsActive = (group: NavItem) => group.children?.some((c) => c.name === active.value) ?? false
@@ -63,10 +53,12 @@ const close = () => setOpenMobile(false)
 </script>
 
 <template>
-  <SidebarGroup>
-    <nav :aria-label="t('nav.menu')">
+  <!-- 分三段（运行 / 代理 / 系统），每段一个带小标题的 SidebarGroup；小标题在图标栏里由官方组件自己藏起来 -->
+  <nav :aria-label="t('nav.menu')">
+    <SidebarGroup v-for="s in navSections" :key="s.key">
+      <SidebarGroupLabel>{{ t(`nav.section.${s.key}`) }}</SidebarGroupLabel>
       <SidebarMenu>
-        <template v-for="n in nav" :key="n.name">
+        <template v-for="n in s.items" :key="n.name">
           <SidebarMenuItem v-if="n.children && rail">
             <DropdownMenu>
               <DropdownMenuTrigger as-child>
@@ -119,7 +111,7 @@ const close = () => setOpenMobile(false)
             </SidebarMenuButton>
           </SidebarMenuItem>
         </template>
-        <SidebarMenuItem>
+        <SidebarMenuItem v-if="s.key === 'system'">
           <SidebarMenuButton as-child :tooltip="t('nav.about')">
             <a :href="aboutUrl" target="_blank" rel="noopener noreferrer" @click="close">
               <Info />
@@ -128,6 +120,6 @@ const close = () => setOpenMobile(false)
           </SidebarMenuButton>
         </SidebarMenuItem>
       </SidebarMenu>
-    </nav>
-  </SidebarGroup>
+    </SidebarGroup>
+  </nav>
 </template>

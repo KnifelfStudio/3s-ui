@@ -44,6 +44,7 @@ export default {
   },
   nav: {
     menu: '导航菜单',
+    section: { run: '运行', proxy: '代理', system: '系统' },
     home: '总览',
     inbounds: '入站管理',
     users: '用户管理',

@@ -153,6 +153,28 @@
   animation: beam-spin 7s linear infinite;
 }
 
+/* 后台内容区的卡片：仍是实底（不做半透明，数据背后不透东西），只补做工——
+   顶部微微提亮、顶边 1px 内高光，再加一道 aurora 渐变细线，接上登录页的品牌色。
+   只认外壳内容区（sidebar-inset）里的卡片：登录卡有自己的光带，弹窗传送到 body 下，都不受影响。
+   写在 components 层：只用到生成组件没设的属性（background-image、--tw-inset-shadow 会并进它 shadow-md 的 box-shadow），
+   某张卡片真要去掉时工具类仍能盖过。亮色下白底上的提亮与高光看不出来，只剩那道细线。 */
+@layer components {
+  [data-slot='sidebar-inset'] [data-slot='card'] {
+    position: relative;
+    background-image: linear-gradient(to bottom, oklch(1 0 0 / 3%), transparent 6rem);
+    --tw-inset-shadow: inset 0 1px 0 0 oklch(1 0 0 / 6%);
+  }
+  [data-slot='sidebar-inset'] [data-slot='card']::before {
+    content: '';
+    position: absolute;
+    inset: 0 1.5rem auto;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--aurora-a), var(--aurora-b), transparent);
+    opacity: 0.7;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

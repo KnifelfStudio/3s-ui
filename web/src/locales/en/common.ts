@@ -45,6 +45,7 @@ export default {
   },
   nav: {
     menu: 'Navigation menu',
+    section: { run: 'Monitor', proxy: 'Proxy', system: 'System' },
     home: 'Overview',
     inbounds: 'Inbounds',
     users: 'Users',
