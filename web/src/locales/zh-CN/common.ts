@@ -85,6 +85,7 @@ export default {
   },
   login: {
     title: '登录 3s-ui',
+    subtitle: 'sing-box 服务端管理面板',
     submit: '登录',
     totpPrompt: '该账号已开启两步验证，请输入验证器 App 里的 6 位验证码。',
     badCode: '验证码不正确或已使用，请输入验证器里当前显示的 6 位数字',

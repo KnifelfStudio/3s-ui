@@ -11,7 +11,8 @@ import PasswordInput from '../components/PasswordInput.vue'
 import ThemeToggle from '../components/ThemeToggle.vue'
 import TurnstileWidget from '../components/TurnstileWidget.vue'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { ShieldCheck } from '@lucide/vue'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { FieldGroup } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
@@ -94,16 +95,27 @@ async function submit() {
 </script>
 
 <template>
-  <div class="relative flex min-h-dvh items-center justify-center bg-background p-4">
-    <div class="absolute top-2 right-4 flex items-center gap-1">
+  <div class="relative flex min-h-dvh items-center justify-center overflow-hidden bg-background p-4">
+    <!-- 背景：两团模糊光晕加一层淡网格，纯 CSS、不加载任何资源；aria-hidden 让读屏器跳过 -->
+    <div aria-hidden="true" class="pointer-events-none absolute inset-0">
+      <div class="absolute -top-1/4 -left-1/4 size-[60vmax] rounded-full bg-aurora-a opacity-50 blur-3xl motion-safe:animate-[aurora-drift_18s_ease-in-out_infinite]" />
+      <div class="absolute -right-1/4 -bottom-1/4 size-[55vmax] rounded-full bg-aurora-b opacity-50 blur-3xl motion-safe:animate-[aurora-drift_24s_ease-in-out_infinite_reverse]" />
+      <div class="absolute inset-0 bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_70%)]" />
+    </div>
+
+    <div class="absolute top-2 right-4 z-10 flex items-center gap-1">
       <LocaleMenu />
       <ThemeToggle />
     </div>
 
-    <Card class="w-full max-w-sm">
-      <CardHeader>
+    <Card class="relative w-full max-w-sm border-white/20 bg-card/60 shadow-2xl backdrop-blur-xl motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-4 motion-safe:duration-500 dark:border-white/10">
+      <CardHeader class="items-center text-center">
+        <div class="mb-2 flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg">
+          <ShieldCheck class="size-6" aria-hidden="true" />
+        </div>
         <!-- CardTitle 是 div（沿用卡片标题的样式）；页面要有 h1，用 role 表达 -->
         <CardTitle role="heading" aria-level="1" class="text-xl">{{ t('login.title') }}</CardTitle>
+        <CardDescription>{{ t('login.subtitle') }}</CardDescription>
       </CardHeader>
       <CardContent>
         <form @submit.prevent="submit">

@@ -86,6 +86,7 @@ export default {
   },
   login: {
     title: 'Log in to 3s-ui',
+    subtitle: 'sing-box server management panel',
     submit: 'Log in',
     totpPrompt: 'Two-factor authentication is on for this account. Enter the 6-digit code from your authenticator app.',
     badCode: 'The code is wrong or already used. Enter the 6 digits your authenticator shows now',
