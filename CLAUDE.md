@@ -13,7 +13,7 @@ sing-box 服务端管理面板，从零构建。单用户（单管理员），�
 ## 技术栈（已定）
 
 - 后端：Go，单二进制，前端构建产物内嵌，SQLite 存储
-- 前端：Vue 3 + TypeScript + shadcn-vue（reka-ui）+ Tailwind CSS v4，官方 neutral 主题（令牌是 `web/src/styles/globals.css` 里的 CSS 变量），暗色（缺省，`html.dark`）与亮色可切换；外壳是官方 shadcn Sidebar 左侧栏加顶栏；图标用 `@lucide/vue`，toast 用 `vue-sonner`
+- 前端：Vue 3 + TypeScript + shadcn-vue（reka-ui）+ Tailwind CSS v4，shadcn Luma 风格（`reka-luma`）、zinc 底色（令牌是 `web/src/styles/globals.css` 里的 CSS 变量），暗色（缺省，`html.dark`）与亮色可切换；外壳是官方 shadcn Sidebar 左侧栏加顶栏；图标用 `@lucide/vue`，toast 用 `vue-sonner`
 - sing-box：作为子进程由面板管理，不编进面板，以便面板内升级/回滚核心
 - 配置：数据库是唯一真相来源；面板生成 `config.json`，应用前先 `sing-box check`，失败自动回滚到上一份可用配置
 - 证书：在面板里直接引用 Caddy 的 certmagic 库（Caddy 自动 HTTPS 的同一套机制），不运行 Caddy 本体。证书落盘到数据目录，续签事件触发后更新 sing-box 使用的证书并重载。验证方式：HTTP-01（80 端口）和 DNS-01（libdns 提供商，支持泛域名）；不用 TLS-ALPN-01，因为 443 被 sing-box 占用
@@ -45,7 +45,7 @@ sing-box 服务端管理面板，从零构建。单用户（单管理员），�
   - 子项目按功能模块分包（如 inbound、user、traffic、cert、subscription），模块之间只通过明确的接口交互，不互相引用内部细节
   - 抽象要有真实理由（多个实现、需要隔离外部系统如 sing-box 进程、便于测试），不为抽象而抽象
   - Go 风格：遵循 Effective Go 与标准库惯例，`gofmt`/`go vet` 必须通过，错误显式返回并加上下文（`%w`），`context` 贯穿调用链，避免全局可变状态，命名简短准确
-  - 前端：Vue 3 组合式 API + TypeScript，按功能拆分组件和 composable；颜色与间距只用 Tailwind 工具类和官方令牌（`bg-background`、`text-muted-foreground`、`border`…），不写硬编码颜色，状态色只经 `utils/tone.ts`；`components/ui/` 由 shadcn-vue CLI 生成，不手改（文件头注明原因的几处除外）；界面文案一律经 `t()` 取自 `web/src/locales`，不在源码里写中文（有测试盯着：`web/src/locales/hardcoded.test.ts`）
+  - 前端：Vue 3 组合式 API + TypeScript，按功能拆分组件和 composable；颜色与间距只用 Tailwind 工具类和官方令牌（`bg-background`、`text-muted-foreground`、`border`…），不写硬编码颜色，状态色只经 `utils/tone.ts`；`components/ui/` 由 shadcn-vue CLI 生成，不手改（文件头注明原因的几处除外；`shadcn-vue apply`/`add --overwrite` 会把这几处覆盖掉，重新生成后要带回来，`ui/a11y.test.ts` 与 `Progress.test.ts` 守着）；界面文案一律经 `t()` 取自 `web/src/locales`，不在源码里写中文（有测试盯着：`web/src/locales/hardcoded.test.ts`）
   - 页面布局按标准后台：页面根是 `p-4 md:p-6`（块与块之间 `flex flex-col gap-4`），铺满内容区、不设最大宽度；列表页宽屏用带表头的多列 `DataTable`，手机宽度（`useIsMobile`，不到 768px）仍是"名称加说明、操作换到下面"的单列。行内启停/编辑/删除用 `RowActions.vue`（开关是 `EnableSwitch`）；表单用 `FormField`、`FormDialog`、`NumberInput`、`PasswordInput`、`OptionalSelect`、`SwitchField`
   - 核心逻辑（配置生成、配额判定、订阅格式转换）配表驱动的单元测试
   - 注释说明"为什么"，不复述代码

@@ -27,7 +27,7 @@ const forwarded = useForwardProps(delegatedProps)
   <PaginationNext
     :aria-label="t('ui.next')"
     data-slot="pagination-next"
-    :class="cn(buttonVariants({ variant: 'ghost', size }), 'pr-1.5!', props.class)"
+    :class="cn(buttonVariants({ variant: 'ghost', size }), 'pr-2!', props.class)"
     v-bind="forwarded"
   >
     <slot>

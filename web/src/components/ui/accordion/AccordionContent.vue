@@ -14,11 +14,11 @@ const delegatedProps = reactiveOmit(props, 'class')
   <AccordionContent
     data-slot="accordion-content"
     v-bind="delegatedProps"
-    class="data-open:animate-accordion-down data-closed:animate-accordion-up text-sm overflow-hidden"
+    class="data-[state=open]:animate-accordion-down data-[state=closed]:animate-accordion-up px-4 text-sm overflow-hidden"
   >
     <div
       :class="cn(
-        'pt-0 pb-2.5 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4',
+        'pt-0 pb-4 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4',
         props.class,
       )"
     >
